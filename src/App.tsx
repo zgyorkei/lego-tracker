@@ -23,6 +23,8 @@ import { StorageStatus } from './components/StorageStatus';
 import { DataStatusBanner } from './components/DataStatusBanner';
 import { usePlannedList } from './hooks/usePlannedList';
 import { useRetiringWatch } from './hooks/useRetiringWatch';
+import { useTrayService } from './hooks/useTrayService';
+import { TRAY_COUNT } from './lib/trayService';
 import { RetiringBell, RetiringToast } from './components/RetiringNotices';
 import { firebaseSession } from './data/firebaseSession';
 import { desktopSession } from './data/desktopSession';
@@ -413,6 +415,10 @@ export default function App() {
   // Planned sets that LEGO lists as last chance carry retiringSince (and sort first).
   const retiring = useRetiringWatch(sets, !isDemoMode && !loading && !setsError);
   const activeSets = isDemoMode ? mockSets : retiring.sets;
+
+  // The local service's tray icon for the installed Chrome app: reports this app open and its notification count.
+  // No count is defined for Brick Tracker yet (CHROME.LT.COUNT sets it), so it reports 0.
+  useTrayService(!isDesktopApp && !isDemoMode, TRAY_COUNT);
 
   useEffect(() => {
     fetch('/api/exchange-rates')
