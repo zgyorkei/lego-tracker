@@ -10,13 +10,22 @@ interface Call {
 }
 
 /** A fake local service: /health answers, the event stream stays open until aborted, a POST is recorded. */
-function fakeService(): { fetch: typeof fetch; calls: Call[]; streams: () => number; aborted: () => number } {
+function fakeService(): {
+  fetch: typeof fetch;
+  calls: Call[];
+  streams: () => number;
+  aborted: () => number;
+} {
   const calls: Call[] = [];
   let open = 0;
   let abortedCount = 0;
   const fake = (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const url = String(input);
-    calls.push({ url, method: init?.method ?? 'GET', body: typeof init?.body === 'string' ? init.body : undefined });
+    calls.push({
+      url,
+      method: init?.method ?? 'GET',
+      body: typeof init?.body === 'string' ? init.body : undefined,
+    });
     if (url === `${BASE}/health`) return Promise.resolve(new Response('{}', { status: 200 }));
     if (url === `${BASE}/tray/${TRAY_APP_NAME}/events`) {
       open += 1;
@@ -32,7 +41,9 @@ function fakeService(): { fetch: typeof fetch; calls: Call[]; streams: () => num
           });
         },
       });
-      return Promise.resolve(new Response(body, { status: 200, headers: { 'content-type': 'text/event-stream' } }));
+      return Promise.resolve(
+        new Response(body, { status: 200, headers: { 'content-type': 'text/event-stream' } })
+      );
     }
     if (url === `${BASE}/tray/${TRAY_APP_NAME}` && init?.method === 'POST') {
       return Promise.resolve(new Response('{}', { status: 200 }));
