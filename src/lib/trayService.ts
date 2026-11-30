@@ -10,9 +10,6 @@ import { connectService, type ConnectServiceOptions } from 'pwa-kit/service';
 
 export const TRAY_APP_NAME = 'bricktracker';
 
-/** The notification count the tray icon shows: none is defined for Brick Tracker yet (CHROME.LT.COUNT defines it). */
-export const TRAY_COUNT = 0;
-
 export interface TrayLink {
   /** Tells the service the count when it differs from the last one told. */
   setCount(count: number): void;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { startTrayService, TRAY_APP_NAME, TRAY_COUNT } from './trayService';
+import { startTrayService, TRAY_APP_NAME } from './trayService';
 
 const BASE = 'http://127.0.0.1:47380';
 
@@ -65,18 +65,17 @@ const posts = (calls: Call[]): unknown[] =>
   calls.filter((c) => c.method === 'POST').map((c) => JSON.parse(c.body ?? '{}'));
 
 describe('trayService', () => {
-  it('names the app the way the service knows it, and reports no notifications for now', () => {
+  it('names the app the way the service knows it', () => {
     expect(TRAY_APP_NAME).toMatch(/^[a-z0-9][a-z0-9-]{0,47}$/);
-    expect(TRAY_COUNT).toBe(0);
   });
 
   it('connects once: one health probe, one event stream, and its first report carries the count', async () => {
     const svc = fakeService();
-    const link = startTrayService(TRAY_COUNT, { fetch: svc.fetch, retryMs: 10 });
+    const link = startTrayService(2, { fetch: svc.fetch, retryMs: 10 });
     await until(() => posts(svc.calls).length >= 1);
     expect(svc.calls.filter((c) => c.url === `${BASE}/health`)).toHaveLength(1);
     expect(svc.streams()).toBe(1);
-    expect(posts(svc.calls)[0]).toEqual({ count: 0 });
+    expect(posts(svc.calls)[0]).toEqual({ count: 2 });
     link.stop();
   });
 

@@ -24,7 +24,8 @@ import { DataStatusBanner } from './components/DataStatusBanner';
 import { usePlannedList } from './hooks/usePlannedList';
 import { useRetiringWatch } from './hooks/useRetiringWatch';
 import { useTrayService } from './hooks/useTrayService';
-import { TRAY_COUNT } from './lib/trayService';
+import { useAppBadge } from './hooks/useAppBadge';
+import { usePriceDrops } from './hooks/usePriceDrops';
 import { RetiringBell, RetiringToast } from './components/RetiringNotices';
 import { firebaseSession } from './data/firebaseSession';
 import { desktopSession } from './data/desktopSession';
@@ -416,9 +417,13 @@ export default function App() {
   const retiring = useRetiringWatch(sets, !isDemoMode && !loading && !setsError);
   const activeSets = isDemoMode ? mockSets : retiring.sets;
 
-  // The local service's tray icon for the installed Chrome app: reports this app open and its notification count.
-  // No count is defined for Brick Tracker yet (CHROME.LT.COUNT sets it), so it reports 0.
-  useTrayService(!isDesktopApp && !isDemoMode, TRAY_COUNT);
+  // The count on the tray icon and the installed Chrome app's icon: the planned sets whose price dropped at the last
+  // refresh (CHROME.LT.COUNT). It is null (icon left as it was) while loading, after a load error and in demo mode.
+  // The desktop app (Electron) has its own tray and takes neither.
+  const priceDrops = usePriceDrops(sets, !isDemoMode && !loading && !setsError);
+  useAppBadge(isDesktopApp ? null : priceDrops);
+  // The local service's tray icon for the installed Chrome app: reports this app open and the same count.
+  useTrayService(!isDesktopApp && !isDemoMode, priceDrops ?? 0);
 
   useEffect(() => {
     fetch('/api/exchange-rates')
