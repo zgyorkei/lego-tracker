@@ -196,6 +196,11 @@ falls back to the website's route on the host's own "No such service" /
 "Service not running" or no answer; the scraper's `scraperUnavailable` 503
 passes through. With the service up the page reads shops itself instead of
 handing the refresh to a desktop app, and says "local browser" not Gemini.
+Teaching (CHROME.LT.TEACH) goes the same way but never to the website
+(`localBrowserUrl`): lt-lookup also serves `/api/teach-source`, with Gemini
+from the `GEMINI_API_KEY` environment variable of the service (set by the
+user on the PC; no key store), and `GET /teach` says only whether it is set.
+Without it the Teach panel shows a note, never a key field.
 
 **Routing is hand-rolled** in `src/main.tsx` by matching `window.location.pathname`.
 There is no router library. `App` and `RegistryView` are lazy-loaded and mutually
@@ -354,7 +359,8 @@ exclusive.
   off-screen, `locale: 'en-US'`) each fix a real block; see
   `desktop/README.md` before changing them. Recipes are declarative data
   (`lib/scrapeRecipe.ts`), never code; `/api/teach-source` has Gemini write
-  one and test-runs it, and it 404s on the web (no browser there).
+  one and test-runs it, and it 404s on the web (no browser there; the
+  website teaches through the local service's lt-lookup).
 - **Recipes, teaching and the Gemini key are shared code.** The recipe
   format, matching rules, teaching loop and in-page helpers live in the
   `shop-teacher` package (github.com/zgyorkei/shop-teacher), also used by
