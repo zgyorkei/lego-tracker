@@ -230,13 +230,13 @@ export default function RegistryView({ registryId }: { registryId: string }) {
                               <span className="font-black text-xs uppercase group-hover:text-lego-blue transition-colors">
                                 {lp.sourceName}
                               </span>
-                              <span className="flex flex-col items-end gap-0.5">
+                              <span className="flex flex-col items-end gap-0.5 min-w-0 text-right">
+                                {lp.clubcard && (
+                                  <span className="text-[9px] font-black uppercase tracking-wider text-violet-700">
+                                    Clubcard
+                                  </span>
+                                )}
                                 <span className="font-bold text-sm bg-lego-yellow px-2 py-0.5 border border-black">
-                                  {lp.clubcard && (
-                                    <span className="text-[9px] font-black uppercase tracking-wider text-violet-700 mr-1">
-                                      Clubcard
-                                    </span>
-                                  )}
                                   {lp.priceText}
                                 </span>
                                 {lp.clubcard && lp.regularPriceText && (

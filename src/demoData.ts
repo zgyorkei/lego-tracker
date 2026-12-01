@@ -38,6 +38,13 @@ const bricklink = (n: string, price: number, condition: 'sealed' | 'complete') =
   );
 const arukereso = (n: string, price: number) =>
   huf(price, 'Arukereso', `https://www.arukereso.hu/CategorySearch.php?st=${n}`);
+// A Clubcard price running for another week, shown beside the regular one.
+const tesco = (n: string, price: number, clubcard: number): PriceQuote => ({
+  ...huf(price, 'Tesco', `https://bevasarlas.tesco.hu/shop/hu-HU/search?query=${n}`),
+  clubcardPrice: clubcard,
+  clubcardPriceHuf: clubcard,
+  clubcardUntil: iso(-7),
+});
 
 function prices(quotes: Record<string, PriceQuote>): MarketPrices {
   return { ...quotes, exchangeRate: RATE };
@@ -92,6 +99,7 @@ export const DEMO_SETS: LegoSet[] = [
       amazon: amazon('21348', 289.99),
       bricklink: bricklink('21348', 315, 'sealed'),
       arukereso: arukereso('21348', 129990),
+      tesco: tesco('21348', 139990, 109990),
     }),
   },
   {
