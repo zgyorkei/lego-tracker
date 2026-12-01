@@ -1331,7 +1331,13 @@ async function scrapeSourcesWithBrowser(
  */
 export async function batchMarketPrices(
   setNumbers: string[],
-  sources: any[],
+  sources: {
+    id: string;
+    urlTemplate: string;
+    currency: string;
+    name?: string;
+    scraper?: unknown;
+  }[],
   options: { scraper?: PriceScraper } = {}
 ): Promise<Record<string, Record<string, unknown>>> {
   const rates = await getRates();
