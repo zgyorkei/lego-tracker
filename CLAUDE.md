@@ -186,7 +186,7 @@ exclusive.
 - **Price history stores two columns per source:** `<id>Price` in the source's
   own currency and `<id>PriceHuf` normalised to HUF. Only the HUF column is
   comparable across sources, so the chart reads that one. If you add a writer,
-  write both.
+  write both (and the Clubcard pair, through `priceHistoryColumns`).
 - **`marketPrices` is a mixed map.** It holds per-source `PriceQuote` objects
   alongside `exchangeRate` (number) and `error` (boolean). Narrow with
   `isPriceQuote` from `src/types.ts` rather than indexing and casting.
@@ -243,7 +243,7 @@ exclusive.
   as a container, so adding a source never needs a rules change; keep the
   15-entry cap in step with `MAX_SOURCES`.
 - **A default added later reaches existing lists once.** `ADDED_DEFAULT_IDS`
-  in `lib/priceSources.ts` (kocka.hu so far) are appended by
+  in `lib/priceSources.ts` (kocka.hu, kockaaruhaz.hu and Tesco so far) are appended by
   `ensureBrickLinkSources`, which records them in `offeredDefaults` on the
   BrickLink entry (the doc allows no other key), so a removed one stays
   removed and Reset Defaults brings it back. `toStoredSource` must keep that
@@ -256,6 +256,41 @@ exclusive.
   the desktop browser and teaching. Never hard-code or store the token. On
   the web a batch stops starting kocka.hu lookups after 40 s
   (`KOCKA_WEB_BUDGET_MS`), within Vercel's 60 s.
+- **Built-in shops are found by id or by address.** `builtInLookupOf`
+  (`lib/priceSources.ts`) names a source's lookup from its id, else from its
+  shop (`LOOKUP_BY_SHOP`, `shopOf` = the last two host labels), so a user's
+  own template or taught source for the same shop is read the built-in way
+  too. `builtInQuotes` (`lib/server-api.ts`) reads each shop once per batch
+  and gives the quote to every source naming it; only `isRecipeSource`
+  sources go to Gemini or the browser recipes. A default is not added to a
+  list that already has its own source for that shop (it is still marked
+  offered).
+- **kockaaruhaz.hu is a different shop from kocka.hu** (`lib/kockaaruhaz.ts`).
+  Its search is a plain GET (the source's URL template), but a discounted
+  card shows the old price inside the price element, so the server reads the
+  cards' schema.org microdata (exact `mpn`, LEGO, HUF, in stock) with plain
+  HTTP, no cookies sent back, 1.5 s apart, under the same web budget.
+- **Tesco is desktop-only** (`lib/tesco.ts`, `DESKTOP_ONLY_LOOKUPS`). Its
+  shop is behind Akamai, which refuses plain HTTP and headless browsers with
+  a 403, so the desktop reads it with `fetchFreshPageHtml`
+  (`desktop/src/scraper/engine.ts`): the installed Edge, headed off-screen,
+  `hu-HU`, a temporary profile whose cookies and storage are cleared after
+  each read and which is deleted on close, on the scraper's one queue. The
+  data is the page's Apollo cache (`ProductType`: LEGO plus the exact set
+  number, `isForSale`); a page without one is a refusal, never worked
+  around. The web has no Tesco reader: `keepDesktopOnlyQuotes`
+  (`src/lib/prices.ts`) keeps the quote the desktop last found, and only
+  fresh quotes go into history rows.
+- **A Clubcard price sits beside the regular one, never instead of it.**
+  `PriceQuote.clubcardPrice` / `clubcardPriceHuf` / `clubcardUntil`, read
+  only when the offer is running and below the regular price; `liveClubcard`
+  (`lib/priceQuote.ts`) drops an expired one. It is the best price and the
+  deal marks' price (`getLowestPrices`, `SetCard`), labelled Clubcard, with
+  the regular price always shown under it (card tile, registry, planned
+  list). History stores it as its own pair `<id>ClubcardPrice` /
+  `<id>ClubcardPriceHuf` (`priceHistoryColumns`), and the chart's lowest line
+  reads it (`lowestHistoryHuf`). The planned list stays ordered by the
+  regular price, since BrickBudget reads `prices[0]`.
 - **The desktop app is the website's scraper when it runs.** The desktop
   writes a heartbeat (`desktopStatus/{uid}`); the website hands "Update all"
   and card refreshes to it as `refreshRequests` docs, and the desktop claims
