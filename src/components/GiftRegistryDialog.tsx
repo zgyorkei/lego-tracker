@@ -140,7 +140,12 @@ export function GiftRegistryDialog({
         // Prices are baked into the shared doc at creation time, rendered in
         // the owner's chosen display currency.
         const lowestPrices = getLowestPrices(s, priceSources, displayCurrency, exchangeRates).map(
-          ({ sourceName, url, priceText }) => ({ sourceName, url, priceText })
+          ({ sourceName, url, priceText, clubcard, regularPriceText }) => ({
+            sourceName,
+            url,
+            priceText,
+            ...(clubcard && regularPriceText ? { clubcard, regularPriceText } : {}),
+          })
         );
 
         // Registry docs are world-readable by design (that is the share
@@ -201,7 +206,8 @@ export function GiftRegistryDialog({
             {saveError}
           </div>
         )}
-        <button title="Close"
+        <button
+          title="Close"
           onClick={onClose}
           aria-label="Close"
           className="absolute top-4 right-4 text-gray-400 hover:text-gray-900 z-10"

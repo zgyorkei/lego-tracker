@@ -76,6 +76,7 @@ import {
   DEFAULT_PRICE_SOURCES,
   PERMANENT_SOURCE_IDS,
   builtInLookupOf,
+  isDesktopOnlySource,
   LegoSet,
   PriceHistory,
   SUPPORTED_CURRENCIES,
@@ -88,6 +89,7 @@ import { usePriceSources } from './hooks/usePriceSources';
 import { desktopMode, isDesktopApp, openDesktopSettings } from './lib/platform';
 import { scraperFailureOf } from './lib/desktopWorker';
 import { firebaseAvailable } from './lib/firebase';
+import { keepDesktopOnlyQuotes, priceHistoryColumns } from './lib/prices';
 
 // The desktop app works from its copy on this PC (desktop/src/store, through
 // the preload bridge) with its own session. The website signs in to Firebase
@@ -715,7 +717,9 @@ export default function App() {
               if (marketPrices) {
                 setUpdates.push(
                   updateSet(set.id, {
-                    marketPrices,
+                    marketPrices: isDesktopApp
+                      ? marketPrices
+                      : keepDesktopOnlyQuotes(set.marketPrices, marketPrices, priceSources),
                     lastPricesRefreshTime: Date.now(),
                     // Name and image from a shop listing, only where the set
                     // still has none (e.g. promotional items like 633412).
@@ -727,21 +731,12 @@ export default function App() {
                   })
                 );
 
+                // Only what this refresh found: a kept desktop-only quote is not a new reading.
                 const historyEntry: PriceHistory = {
                   date: today,
                   exchangeRate: marketPrices.exchangeRate ?? 0,
+                  ...priceHistoryColumns(marketPrices, priceSources),
                 };
-
-                priceSources.forEach((s) => {
-                  const quote = marketPrices[s.id];
-                  if (isPriceQuote(quote)) {
-                    historyEntry[`${s.id}Price`] = quote.price;
-                    // Also store the HUF-normalised value: '...Price' is
-                    // in the source's own currency, so it cannot be
-                    // compared across sources or charted on one axis.
-                    historyEntry[`${s.id}PriceHuf`] = quote.priceHuf;
-                  }
-                });
 
                 historyEntries.push({ setId: set.id, entry: historyEntry });
               }
@@ -1655,6 +1650,8 @@ export default function App() {
                         <p className="mt-2 text-[10px] font-bold text-gray-500">
                           Built-in lookup: prices come from the shop&apos;s own search, so this
                           source needs no teaching.
+                          {isDesktopOnlySource(source) &&
+                            ' Only the desktop app can read this shop; the website shows the price it last found, with any Clubcard price beside the regular one.'}
                         </p>
                       )}
                       {isDesktopApp && !isPermanent && !isBuiltInLookup && (

@@ -35,6 +35,12 @@ import { formatPrice as formatPriceUtil, convertFromHuf } from '../lib/currency'
 import { Modal } from './Modal';
 import { isDesktopApp } from '../lib/platform';
 import { identityFromQuotes, mergeLookupName } from '../lib/setIdentity';
+import {
+  keepDesktopOnlyQuotes,
+  liveClubcard,
+  lowestHistoryHuf,
+  priceHistoryColumns,
+} from '../lib/prices';
 import type { DelegateOutcome } from '../lib/desktopWorker';
 
 // Lazy so recharts (~350 kB with its d3 deps) is only fetched when a user
@@ -216,16 +222,13 @@ const SetCardComponent: React.FC<SetCardProps> = ({
   }, [showHistory, set.id, getPriceHistory]);
 
   // Flattens the per-source history rows into chart points. Each row stores
-  // one '<sourceId>PriceHuf' key per source (see the writer in App.tsx and
-  // submitOrder below), so pick the cheapest available price per date.
+  // one '<sourceId>PriceHuf' key per source, and a Clubcard price as its own
+  // pair (priceHistoryColumns), so pick the cheapest available price per date.
   const chartData = useMemo(() => {
     return history
       .map((entry) => {
-        const prices = priceSources
-          .map((s) => entry[`${s.id}PriceHuf`])
-          .filter((v): v is number => typeof v === 'number' && v > 0);
-        if (prices.length === 0) return null;
-        const lowestHuf = Math.min(...prices);
+        const lowestHuf = lowestHistoryHuf(entry, priceSources);
+        if (lowestHuf === null) return null;
         return {
           date: entry.date,
           label: (() => {
@@ -389,7 +392,9 @@ const SetCardComponent: React.FC<SetCardProps> = ({
       const data = await res.json();
 
       onUpdate(set.id, {
-        marketPrices: data,
+        marketPrices: isDesktopApp
+          ? data
+          : keepDesktopOnlyQuotes(set.marketPrices, data, priceSources),
         lastPricesRefreshTime: Date.now(),
         // A shop's listing names and pictures a set LEGO.com and Brickset
         // know nothing about; only fills what is still missing.
@@ -401,16 +406,8 @@ const SetCardComponent: React.FC<SetCardProps> = ({
         const historyEntry: PriceHistory = {
           date: today,
           exchangeRate: data.exchangeRate ?? 0,
+          ...priceHistoryColumns(data, priceSources),
         };
-        priceSources.forEach((s) => {
-          const quote = data[s.id];
-          if (isPriceQuote(quote)) {
-            historyEntry[`${s.id}Price`] = quote.price;
-            // HUF-normalised companion so the chart can compare sources on
-            // a single axis; '...Price' is in the source's own currency.
-            historyEntry[`${s.id}PriceHuf`] = quote.priceHuf;
-          }
-        });
         onAddPriceHistory(set.id, historyEntry).catch(() => {
           /* surfaced by useSets */
         });
@@ -957,10 +954,13 @@ const SetCardComponent: React.FC<SetCardProps> = ({
                                     </div>
                                   );
 
+                                // A Clubcard price (Tesco) is the best price while it runs
+                                // and sets the deal marks; it needs a Clubcard, so the
+                                // regular price stays on the tile beside it.
+                                const clubcard = liveClubcard(priceData);
+                                const bestHuf = clubcard?.priceHuf ?? priceData.priceHuf;
                                 const priceDiff =
-                                  priceData.priceHuf && set.legoPriceHuf
-                                    ? calculateDiff(priceData.priceHuf)
-                                    : 0;
+                                  bestHuf && set.legoPriceHuf ? calculateDiff(bestHuf) : 0;
                                 const isGreatDeal = priceDiff <= -30 && set.legoPriceHuf > 0;
 
                                 // The source link and the "mark as purchased" action are
@@ -1004,29 +1004,41 @@ const SetCardComponent: React.FC<SetCardProps> = ({
                                       disabled={readOnly}
                                       onClick={() =>
                                         openOrderDialog(
-                                          priceData.priceHuf,
+                                          bestHuf,
                                           source.currency,
-                                          priceData.price
+                                          clubcard?.price ?? priceData.price
                                         )
                                       }
-                                      aria-label={`Mark as purchased at the ${source.name} price`}
+                                      aria-label={`Mark as purchased at the ${source.name}${clubcard ? ' Clubcard' : ''} price`}
                                       className={`text-left px-4 pb-4 pt-2 mt-auto w-full transition-colors ${readOnly ? 'cursor-default' : `cursor-pointer ${isGreatDeal ? 'hover:bg-green-600' : 'hover:bg-gray-50'}`}`}
                                     >
                                       <div className="flex justify-between items-end">
                                         <div>
                                           <p
-                                            className={`text-sm font-black ${isGreatDeal ? 'text-white' : 'text-gray-700'} tracking-tight`}
+                                            className={`text-sm font-black ${isGreatDeal ? 'text-white' : 'text-gray-700'} tracking-tight flex items-center gap-1`}
                                           >
-                                            {priceData.priceHuf
-                                              ? formatPrice(priceData.priceHuf)
-                                              : '-'}
+                                            {bestHuf ? formatPrice(bestHuf) : '-'}
+                                            {clubcard && (
+                                              <span
+                                                className={`text-[8px] font-black uppercase tracking-wider px-1 py-0.5 rounded ${isGreatDeal ? 'bg-green-700 text-white' : 'bg-violet-100 text-violet-700'}`}
+                                              >
+                                                Clubcard
+                                              </span>
+                                            )}
                                           </p>
+                                          {clubcard && (
+                                            <p
+                                              className={`text-[9px] font-bold ${isGreatDeal ? 'text-green-50' : 'text-gray-500'} mt-0.5`}
+                                            >
+                                              Regular {formatPrice(priceData.priceHuf)}
+                                            </p>
+                                          )}
                                         </div>
                                         <div
-                                          className={`text-[10px] font-bold flex items-center gap-0.5 ${priceData.priceHuf && priceDiff <= 0 ? (isGreatDeal ? 'text-white bg-green-600 px-1.5 py-0.5 rounded' : 'text-green-500') : 'text-red-500'}`}
+                                          className={`text-[10px] font-bold flex items-center gap-0.5 ${bestHuf && priceDiff <= 0 ? (isGreatDeal ? 'text-white bg-green-600 px-1.5 py-0.5 rounded' : 'text-green-500') : 'text-red-500'}`}
                                         >
-                                          {priceData.priceHuf ? priceDiff.toFixed(1) : 0}%
-                                          {priceData.priceHuf && priceDiff <= 0 ? (
+                                          {bestHuf ? priceDiff.toFixed(1) : 0}%
+                                          {bestHuf && priceDiff <= 0 ? (
                                             <TrendingDown size={10} />
                                           ) : (
                                             <TrendingUp size={10} />
@@ -1212,7 +1224,8 @@ const SetCardComponent: React.FC<SetCardProps> = ({
                   exit={{ scale: 0.95 }}
                   className="bg-white rounded-xl shadow-2xl p-6 w-full max-w-sm relative"
                 >
-                  <button title="Close"
+                  <button
+                    title="Close"
                     onClick={() => setShowOrderDialog(false)}
                     aria-label="Close"
                     className="absolute top-4 right-4 text-gray-400 hover:text-gray-900"

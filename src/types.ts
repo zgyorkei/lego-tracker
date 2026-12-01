@@ -70,6 +70,7 @@ export {
   DEFAULT_PRICE_SOURCES,
   PERMANENT_SOURCE_IDS,
   builtInLookupOf,
+  isDesktopOnlySource,
 } from '../lib/priceSources';
 
 export interface MarketPrices {
@@ -149,7 +150,14 @@ export interface LegoSet {
   minifiguresStatus?: Record<string, MinifigureStatus>;
   marketPrices?: MarketPrices;
   prices?: Record<string, number>;
-  lowestPrices?: { sourceName: string; url: string; priceText: string }[];
+  lowestPrices?: {
+    sourceName: string;
+    url: string;
+    priceText: string;
+    /** priceText is a Clubcard price; regularPriceText is the price without one. */
+    clubcard?: true;
+    regularPriceText?: string;
+  }[];
   legoPriceError?: boolean;
   /**
    * Planned sets only, derived on this device (src/lib/retiring.ts): the date the

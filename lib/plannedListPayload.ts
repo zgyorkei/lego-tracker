@@ -1,4 +1,4 @@
-import { isPriceQuote } from './priceQuote';
+import { isPriceQuote, liveClubcard } from './priceQuote';
 
 // The public planned list served by GET /api/planned-sets/:token: the owner's
 // planned sets and, for BrickBudget, their purchases. Built by the web app
@@ -15,6 +15,13 @@ export interface PlannedListPrice {
   currency: string;
   priceHuf: number;
   url: string | null;
+  /**
+   * A Clubcard price (Tesco) running when the list was built, beside the
+   * regular price above, which stays the one the list is ordered by.
+   */
+  clubcardPrice?: number;
+  clubcardPriceHuf?: number;
+  clubcardUntil?: string;
 }
 
 // One set as published in a planned list. This is the public, world-readable
@@ -95,7 +102,8 @@ export interface PayloadSource {
  */
 export function buildPlannedListSets(
   sets: readonly PayloadSet[],
-  priceSources: readonly PayloadSource[]
+  priceSources: readonly PayloadSource[],
+  now: number = Date.now()
 ): PlannedListSet[] {
   return sets
     .filter((s) => s.status === 'planned')
@@ -108,6 +116,7 @@ export function buildPlannedListSets(
         // HUF figure (and say so) rather than writing undefined, which
         // Firestore rejects outright.
         const hasNative = Number.isFinite(quote.price);
+        const clubcard = liveClubcard(quote, now);
         prices.push({
           sourceId: source.id,
           sourceName: source.name,
@@ -115,8 +124,18 @@ export function buildPlannedListSets(
           currency: hasNative ? source.currency : 'HUF',
           priceHuf: quote.priceHuf,
           url: quote.url || null,
+          // Never undefined: Firestore rejects it.
+          ...(clubcard
+            ? {
+                clubcardPrice: hasNative ? clubcard.price : clubcard.priceHuf,
+                clubcardPriceHuf: clubcard.priceHuf,
+                ...(clubcard.until ? { clubcardUntil: clubcard.until } : {}),
+              }
+            : {}),
         });
       }
+      // By the regular price: BrickBudget reads the first entry as the price
+      // anyone pays, and a Clubcard price needs a Clubcard.
       prices.sort((a, b) => a.priceHuf - b.priceHuf);
 
       return {

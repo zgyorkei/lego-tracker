@@ -96,6 +96,45 @@ describe('buildPlannedListSets', () => {
     ]);
   });
 
+  it('adds a running Clubcard price beside the regular one, still ordering by the regular price', () => {
+    const tesco: PriceSource = {
+      id: 'tesco',
+      name: 'Tesco',
+      urlTemplate: 'https://t/{setNumber}',
+      currency: 'HUF',
+      color: '#000',
+    };
+    const marketPrices = {
+      arukereso: { price: 135000, priceHuf: 135000 },
+      tesco: {
+        price: 139990,
+        priceHuf: 139990,
+        url: 'https://t/p/1',
+        clubcardPrice: 99990,
+        clubcardPriceHuf: 99990,
+        clubcardUntil: '2026-12-08T23:00:00.000Z',
+      },
+    };
+    const during = Date.parse('2026-12-01T12:00:00Z');
+    const [set] = buildPlannedListSets([makeSet({ marketPrices })], [...sources, tesco], during);
+    expect(set.prices.map((p) => p.sourceId)).toEqual(['arukereso', 'tesco']);
+    expect(set.prices[0]).not.toHaveProperty('clubcardPrice');
+    expect(set.prices[1]).toEqual({
+      sourceId: 'tesco',
+      sourceName: 'Tesco',
+      price: 139990,
+      currency: 'HUF',
+      priceHuf: 139990,
+      url: 'https://t/p/1',
+      clubcardPrice: 99990,
+      clubcardPriceHuf: 99990,
+      clubcardUntil: '2026-12-08T23:00:00.000Z',
+    });
+    const after = Date.parse('2026-12-09T00:00:00Z');
+    const [later] = buildPlannedListSets([makeSet({ marketPrices })], [...sources, tesco], after);
+    expect(later.prices[1]).not.toHaveProperty('clubcardPrice');
+  });
+
   it('uses null rather than undefined for absent optional fields', () => {
     const [set] = buildPlannedListSets(
       [makeSet({ legoPriceHuf: 0, legoUrl: null, productImage: null, releaseDate: undefined })],
