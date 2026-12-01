@@ -261,10 +261,10 @@ const SetCardComponent: React.FC<SetCardProps> = ({
       });
     }
 
-    // Website: the desktop app looks the set up with its own browser when it
-    // runs; the details arrive through the sets subscription.
+    // Website: the desktop app (or the local service) looks the set up with its
+    // own browser when it runs; the details arrive through the sets subscription.
     if (delegateRefresh) {
-      onStatusUpdate?.({ setId: set.setNumber, message: 'Looking up the set in the desktop app' });
+      onStatusUpdate?.({ setId: set.setNumber, message: 'Looking up the set on your PC' });
       if ((await delegateRefresh('details', [set.id])) === 'done') {
         if (updateInfo) setLoadingLegoInfo(false);
         if (updatePrice) setLoadingLegoPrice(false);
@@ -359,12 +359,13 @@ const SetCardComponent: React.FC<SetCardProps> = ({
       });
     }
 
-    // Website: the desktop app reads the shops with its own browser when it
-    // runs (no AI); prices and history arrive through the sets subscription.
+    // Website: the desktop app (or the local service) reads the shops with its
+    // own browser when it runs (no AI); prices and history arrive through the
+    // sets subscription.
     if (delegateRefresh) {
       onStatusUpdate?.({
         setId: set.setNumber,
-        message: 'Reading market prices in the desktop app',
+        message: 'Reading market prices on your PC',
       });
       if ((await delegateRefresh('prices', [set.id])) === 'done') {
         setLoadingMarketPrices(false);
@@ -1212,7 +1213,8 @@ const SetCardComponent: React.FC<SetCardProps> = ({
                   exit={{ scale: 0.95 }}
                   className="bg-white rounded-xl shadow-2xl p-6 w-full max-w-sm relative"
                 >
-                  <button title="Close"
+                  <button
+                    title="Close"
                     onClick={() => setShowOrderDialog(false)}
                     aria-label="Close"
                     className="absolute top-4 right-4 text-gray-400 hover:text-gray-900"

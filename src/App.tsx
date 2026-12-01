@@ -537,13 +537,14 @@ export default function App() {
     let release: (() => void) | undefined;
 
     try {
-      // Website: hand the whole job to the desktop app when it is running. It
+      // Website: hand the whole job to the desktop app, or the local service on
+      // the PC that holds the lease (service/worker.ts), when one is running. It
       // reads the shops in its own browser, so no AI is spent, and the results
       // arrive through the live sets subscription. Gemini only if it can't.
       if (!opts.targets && !isDesktopApp && desktopReachable) {
         setActiveOperation({
           setId: 'Bulk',
-          message: `Refreshing ${targets.length} sets in the desktop app (local browser, no AI). This can take a while...`,
+          message: `Refreshing ${targets.length} sets on your PC (its own browser, no AI). This can take a while...`,
         });
         const outcome = await delegateRefresh(
           skipLegoInfo ? 'prices' : 'all',
@@ -551,9 +552,7 @@ export default function App() {
         );
         if (outcome === 'done') return true;
         if (outcome === 'failed')
-          setActionError(
-            'The desktop app could not finish the refresh, so Gemini is used instead.'
-          );
+          setActionError('Your PC could not finish the refresh, so Gemini is used instead.');
       }
       // Through Drive the results reach the desktop as one batch, sent when the run ends.
       release = driveBackend?.hold();
