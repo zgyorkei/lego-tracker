@@ -21,6 +21,7 @@ import { useSession } from './hooks/useSession';
 import { useDesktopSync } from './hooks/useDesktopSync';
 import { StorageStatus } from './components/StorageStatus';
 import { DataStatusBanner } from './components/DataStatusBanner';
+import { ServiceRefreshPanel } from './components/ServiceRefreshPanel';
 import { usePlannedList } from './hooks/usePlannedList';
 import { useRetiringWatch } from './hooks/useRetiringWatch';
 import { RetiringBell, RetiringToast } from './components/RetiringNotices';
@@ -69,6 +70,7 @@ import { priceRefreshWrites } from './lib/priceRefresh';
 import { withSetDates } from './lib/setDates';
 import { compareSets } from './lib/sortSets';
 import { scheduleDailyRun, useDesktopWorker, type RunRefresh } from './hooks/useDesktopWorker';
+import { useRefreshService } from './hooks/useRefreshService';
 import { withUrlTemplate } from './lib/priceSources';
 import { Modal } from './components/Modal';
 import {
@@ -300,6 +302,9 @@ export default function App() {
   const [mockSets, setMockSets] = useState<LegoSet[]>(() => getMockSets());
   // Desktop app: keeps the copy on this PC and Firestore in step.
   const desktopSync = useDesktopSync(user, isDemoMode);
+  // Website: the local service's 04:00 refresh (service/), which writes Firestore.
+  const refreshServiceOn = !isDesktopApp && !isDemoMode && firebaseUser != null;
+  const refreshService = useRefreshService(firebaseUser?.uid ?? null, refreshServiceOn);
   const firebaseProblemRef = useRef(false);
   useEffect(() => {
     firebaseProblemRef.current = isProblem(desktopSync.health);
@@ -1297,6 +1302,9 @@ export default function App() {
             )}
           </div>
         </div>
+        {refreshServiceOn && (
+          <ServiceRefreshPanel service={refreshService} uid={firebaseUser?.uid ?? null} />
+        )}
 
         {/* Stats */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
