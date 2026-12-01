@@ -1,5 +1,5 @@
-import { useEffect, useSyncExternalStore } from 'react';
-import { checkLookupService } from '../lib/localService';
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { checkLookupService, checkServiceGemini } from '../lib/localService';
 import {
   isDesktopApp,
   localBrowser,
@@ -38,4 +38,24 @@ export function useLocalBrowser(watch: boolean): LocalBrowser {
     };
   }, [watch]);
   return useSyncExternalStore(subscribeLocalBrowser, localBrowser);
+}
+
+/**
+ * Whether the local service has a Gemini key to teach with, asked each time
+ * `ask` turns on (the Price Sources dialog opens with the service up): null
+ * until it first answers, or when it does not.
+ */
+export function useServiceGemini(ask: boolean): boolean | null {
+  const [gemini, setGemini] = useState<boolean | null>(null);
+  useEffect(() => {
+    if (!ask) return;
+    let stopped = false;
+    void checkServiceGemini().then((answer) => {
+      if (!stopped) setGemini(answer);
+    });
+    return () => {
+      stopped = true;
+    };
+  }, [ask]);
+  return gemini;
 }

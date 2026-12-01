@@ -71,7 +71,7 @@ import { withSetDates } from './lib/setDates';
 import { compareSets } from './lib/sortSets';
 import { scheduleDailyRun, useDesktopWorker, type RunRefresh } from './hooks/useDesktopWorker';
 import { useRefreshService } from './hooks/useRefreshService';
-import { useLocalBrowser } from './hooks/useLocalBrowser';
+import { useLocalBrowser, useServiceGemini } from './hooks/useLocalBrowser';
 import { withUrlTemplate } from './lib/priceSources';
 import { Modal } from './components/Modal';
 import {
@@ -452,6 +452,8 @@ export default function App() {
     );
     return [...new Set(ordered)].slice(0, 3);
   }, [sets]);
+  // Teaching through the local service needs its GEMINI_API_KEY; asked when the dialog opens.
+  const serviceGemini = useServiceGemini(showPriceSourcesSetting && localReader === 'service');
 
   // Lives here rather than in its dialog so the published list keeps syncing
   // whenever the app is open, not only while the dialog is showing. Held back
@@ -1471,7 +1473,7 @@ export default function App() {
                 {localReader === 'desktop'
                   ? 'The desktop app reads these pages with its own browser. Teach a new shop once, and it is remembered on every device.'
                   : localReader === 'service'
-                    ? 'The local service on this PC reads these pages with its own browser, no AI.'
+                    ? 'The local service on this PC reads these pages with its own browser. Teach a new shop once, and it is remembered on every device.'
                     : 'Gemini will scrape these URLs.'}
               </p>
               {priceSourcesError && (
@@ -1651,10 +1653,11 @@ export default function App() {
                           source needs no teaching.
                         </p>
                       )}
-                      {isDesktopApp && !isPermanent && !isBuiltInLookup && (
+                      {localReader && !isPermanent && !isBuiltInLookup && (
                         <TeachSourcePanel
                           source={source}
                           sampleSetNumbers={teachSamples}
+                          geminiMissing={localReader === 'service' && serviceGemini === false}
                           onSave={(recipe) =>
                             savePriceSources(
                               priceSources.map((s) =>

@@ -90,6 +90,17 @@ export function subscribeLocalBrowser(listener: () => void): () => void {
   };
 }
 
+const serviceUrl = (path: string) => `${LOCAL_SERVICE_URL}/services/${LOOKUP_SERVICE}${path}`;
+
+/**
+ * Where a route only the local browser answers (/api/teach-source) is asked:
+ * the desktop app's own server, the local service, or nowhere (null).
+ */
+export function localBrowserUrl(path: string): string | null {
+  const reader = localBrowser();
+  return reader === 'desktop' ? path : reader === 'service' ? serviceUrl(path) : null;
+}
+
 /** The host's own answers for a service that is not there or not running (desktop-kit's host.ts). */
 async function serviceAbsent(res: Response): Promise<boolean> {
   if (res.status !== 404 && res.status !== 503) return false;
@@ -114,7 +125,7 @@ export async function lookupFetch(
 ): Promise<Response> {
   if (localBrowser() !== 'service') return fetchFn(path, init);
   try {
-    const res = await fetchFn(`${LOCAL_SERVICE_URL}/services/${LOOKUP_SERVICE}${path}`, {
+    const res = await fetchFn(serviceUrl(path), {
       ...init,
       cache: 'no-store',
     });

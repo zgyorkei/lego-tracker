@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   checkLocalService,
   checkLookupService,
+  checkServiceGemini,
   lastRunLine,
   LOCAL_SERVICE_URL,
   lookupRunning,
@@ -131,5 +132,20 @@ describe('the lookup service, as the website sees it', () => {
     ) as unknown as typeof fetch;
     expect(await checkLookupService(up)).toBe(true);
     expect(vi.mocked(up).mock.calls[0][0]).toBe(`${LOCAL_SERVICE_URL}/health?app=lego-tracker`);
+  });
+
+  it('asks lt-lookup whether it has a Gemini key to teach with', async () => {
+    const answer = (body: unknown, status = 200) =>
+      vi.fn(async () => new Response(JSON.stringify(body), { status })) as unknown as typeof fetch;
+    const yes = answer({ gemini: true });
+    expect(await checkServiceGemini(yes)).toBe(true);
+    expect(vi.mocked(yes).mock.calls[0][0]).toBe(`${LOCAL_SERVICE_URL}/services/lt-lookup/teach`);
+    expect(await checkServiceGemini(answer({ gemini: false }))).toBe(false);
+    expect(await checkServiceGemini(answer({ error: 'Service not running' }, 503))).toBeNull();
+    expect(await checkServiceGemini(answer({ gemini: 'yes' }))).toBeNull();
+    const refused = vi.fn(async () => {
+      throw new TypeError('Failed to fetch');
+    }) as unknown as typeof fetch;
+    expect(await checkServiceGemini(refused)).toBeNull();
   });
 });

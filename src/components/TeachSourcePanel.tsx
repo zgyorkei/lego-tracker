@@ -4,13 +4,19 @@ import type { PriceSource } from '../types';
 import type { ScrapeRecipe } from '../../lib/scrapeRecipe';
 import type { TeachResult } from '../../lib/teachSource';
 import { scrapingStatus } from '../lib/priceSources';
+import { localBrowser, localBrowserUrl } from '../lib/platform';
 
 interface TeachSourcePanelProps {
   source: PriceSource;
   /** Planned set numbers to try the shop with (up to three). */
   sampleSetNumbers: string[];
   onSave: (recipe: ScrapeRecipe) => void;
+  /** The local service has no GEMINI_API_KEY: a note instead of the Teach button. */
+  geminiMissing?: boolean;
 }
+
+export const GEMINI_MISSING_NOTE =
+  'Teaching needs a Gemini key: set the GEMINI_API_KEY environment variable on this PC and restart the local service.';
 
 const STATUS_LABEL = {
   taught: { text: 'Taught', cls: 'bg-green-100 text-green-700' },
@@ -19,12 +25,19 @@ const STATUS_LABEL = {
 } as const;
 
 /**
- * Desktop only. Teaches the app how to read a shop: the local browser opens
- * the source's search page for a few planned sets, Gemini writes a recipe, and
- * the recipe is run on those pages. The prices it found are shown before the
- * user decides to save it, so a bad recipe never silently feeds the chart.
+ * With a local browser only: the desktop app, or the local service on this PC
+ * (src/lib/platform.ts). Teaches the app how to read a shop: the local browser
+ * opens the source's search page for a few planned sets, Gemini writes a
+ * recipe, and the recipe is run on those pages. The prices it found are shown
+ * before the user decides to save it, so a bad recipe never silently feeds the
+ * chart.
  */
-export function TeachSourcePanel({ source, sampleSetNumbers, onSave }: TeachSourcePanelProps) {
+export function TeachSourcePanel({
+  source,
+  sampleSetNumbers,
+  onSave,
+  geminiMissing = false,
+}: TeachSourcePanelProps) {
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState<TeachResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -34,12 +47,20 @@ export function TeachSourcePanel({ source, sampleSetNumbers, onSave }: TeachSour
     source.urlTemplate.includes('{setNumber}') && /^https?:\/\//.test(source.urlTemplate);
   const found = result?.samples.filter((s) => s.result?.price != null).length ?? 0;
 
+  const reader = localBrowser() === 'service' ? 'the local service' : 'the desktop app';
+
   const teach = async () => {
+    // Never the website's route: it has no browser to teach with.
+    const url = localBrowserUrl('/api/teach-source');
+    if (!url) {
+      setError('The local service is not running on this PC.');
+      return;
+    }
     setRunning(true);
     setResult(null);
     setError(null);
     try {
-      const res = await fetch('/api/teach-source', {
+      const res = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -54,11 +75,23 @@ export function TeachSourcePanel({ source, sampleSetNumbers, onSave }: TeachSour
       }
       setResult(body as TeachResult);
     } catch {
-      setError('Could not reach the desktop app. Try again.');
+      setError(`Could not reach ${reader}. Try again.`);
     } finally {
       setRunning(false);
     }
   };
+
+  if (geminiMissing)
+    return (
+      <div className="mt-3 pt-3 border-t border-gray-200">
+        <span className={`text-[10px] font-black uppercase px-2 py-0.5 rounded ${status.cls}`}>
+          {status.text}
+        </span>
+        <p className="mt-2 text-xs font-bold text-gray-500" role="note">
+          {GEMINI_MISSING_NOTE}
+        </p>
+      </div>
+    );
 
   return (
     <div className="mt-3 pt-3 border-t border-gray-200">

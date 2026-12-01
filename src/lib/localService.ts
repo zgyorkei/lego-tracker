@@ -134,6 +134,21 @@ export async function checkLookupService(fetchFn: typeof fetch = fetch): Promise
   }
 }
 
+/**
+ * Whether lt-lookup can teach a shop: true or false for whether GEMINI_API_KEY
+ * is set on this PC (the service never sends the key), null when it does not answer.
+ */
+export async function checkServiceGemini(fetchFn: typeof fetch = fetch): Promise<boolean | null> {
+  try {
+    const res = await call(`/services/${LOOKUP_SERVICE}/teach`, {}, fetchFn);
+    if (!res.ok) return null;
+    const body = (await res.json()) as { gemini?: unknown } | null;
+    return typeof body?.gemini === 'boolean' ? body.gemini : null;
+  } catch {
+    return null;
+  }
+}
+
 const servicePath = (route: string) => `/services/${PRICES_SERVICE}${route}`;
 
 async function json<T>(res: Response): Promise<T> {

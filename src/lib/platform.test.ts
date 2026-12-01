@@ -3,6 +3,7 @@ import { LOCAL_SERVICE_URL } from './localService';
 import {
   hasLocalBrowser,
   localBrowser,
+  localBrowserUrl,
   lookupFetch,
   setLookupServiceUp,
   subscribeLocalBrowser,
@@ -100,6 +101,12 @@ describe('the local browser on the website', () => {
     const bad = fetchWith(async () => json({ error: 'Not found' }, 404));
     expect((await lookupFetch('/api/lego/31393', undefined, bad)).status).toBe(404);
     expect(localBrowser()).toBe('service');
+  });
+
+  it("sends teaching only to a local browser, never to the website's route", () => {
+    expect(localBrowserUrl('/api/teach-source')).toBeNull();
+    setLookupServiceUp(true);
+    expect(localBrowserUrl('/api/teach-source')).toBe(`${SERVICE_ROUTE}/api/teach-source`);
   });
 
   it('does not ask the website again for a request the page cancelled', async () => {
