@@ -1,3 +1,6 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { BrowserContext, Page } from 'playwright';
 import {
   capturePage as captureOpenPage,
@@ -49,16 +52,35 @@ const politePause = () => sleep(1500 + Math.random() * 2000);
  *   The display currency is pinned separately by the i18n-prefs cookie.
  * - A persistent profile, so consent and Cloudflare clearance cookies survive
  *   between runs, as they would for a person.
- * All page loads go through one queue: one tab, one page at a time.
+ * Shops whose bot wall refuses that browser (Tesco's Akamai answers it, plain
+ * HTTP and headless browsers alike with a 403) are read by fetchFreshPageHtml
+ * in a second session: the installed Microsoft Edge in Hungarian, which Tesco
+ * serves in full, keeping nothing between reads.
+ * All page loads, in either session, go through one queue: one page at a time.
  */
 export type Launch = (profileDir: string, timeoutMs: number) => Promise<BrowserContext>;
 
 export interface ScraperOptions {
   /** Tests: the browser launch (default: Playwright's bundled Chromium, below). */
   launch?: Launch;
+  /** Tests: the fresh session's launch (default: the installed Edge, below). */
+  launchFresh?: Launch;
+  /** Tests: where the fresh session's temporary profile is made (default: the OS temp folder). */
+  freshProfileRoot?: string;
+  /** Tests: the gap before each page load (default: a person-paced 1.5 to 3.5 s). */
+  pause?: () => Promise<void>;
   launchRetryMs?: number;
   now?: () => number;
 }
+
+const WINDOW_ARGS = [
+  '--window-position=-32000,-32000',
+  '--window-size=1280,900',
+  '--disable-blink-features=AutomationControlled',
+  '--no-first-run',
+  '--no-default-browser-check',
+  '--mute-audio',
+];
 
 /**
  * Playwright's bundled Chromium with the settings above. Loaded on first use,
@@ -76,22 +98,58 @@ const launchChromium: Launch = (profileDir, timeout) =>
       // Real window size rather than an emulated viewport, which is an
       // automation tell in a headed browser.
       viewport: null,
-      args: [
-        '--window-position=-32000,-32000',
-        '--window-size=1280,900',
-        '--disable-blink-features=AutomationControlled',
-        '--no-first-run',
-        '--no-default-browser-check',
-        '--mute-audio',
-      ],
+      args: WINDOW_ARGS,
       // Without this the browser sets navigator.webdriver and shows the
       // "controlled by automated software" bar.
       ignoreDefaultArgs: ['--enable-automation'],
     })
   );
 
+/**
+ * The installed Microsoft Edge (part of Windows), headed off-screen like the
+ * bundled browser, in Hungarian: in live trials Tesco served Edge its full
+ * page, while the bundled Chromium in English got a partial one.
+ */
+const launchEdge: Launch = (profileDir, timeout) =>
+  import('playwright').then(({ chromium }) =>
+    chromium.launchPersistentContext(profileDir, {
+      timeout,
+      channel: 'msedge',
+      headless: false,
+      locale: 'hu-HU',
+      viewport: null,
+      args: WINDOW_ARGS,
+      ignoreDefaultArgs: ['--enable-automation'],
+    })
+  );
+
+const removeProfile = (dir: string) =>
+  // Edge holds its files for a moment after it closes.
+  rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }).catch((e) =>
+    console.warn(`Could not remove ${dir}:`, (e as Error)?.message || e)
+  );
+
+/** Drops what a read left in the session: the site's storage, then every cookie. */
+const forgetPage = async (page: Page) => {
+  await page
+    .evaluate(async () => {
+      localStorage.clear();
+      sessionStorage.clear();
+      for (const db of (await indexedDB.databases?.()) ?? []) {
+        if (db.name) indexedDB.deleteDatabase(db.name);
+      }
+    })
+    .catch(() => {});
+  await page.goto('about:blank').catch(() => {});
+  await page
+    .context()
+    .clearCookies()
+    .catch(() => {});
+};
+
 export class PlaywrightScraper implements PriceScraper {
   private context: Promise<BrowserContext> | null = null;
+  private fresh: Promise<{ context: BrowserContext; dir: string }> | null = null;
   private queue: Promise<unknown> = Promise.resolve();
   private idleTimer: ReturnType<typeof setTimeout> | null = null;
   private cookiesSet = new Set<string>();
@@ -132,6 +190,28 @@ export class PlaywrightScraper implements PriceScraper {
     });
   }
 
+  /**
+   * The rendered HTML of a page read in the fresh session (the installed
+   * Edge), for a shop whose bot wall refuses the usual browser. Its cookies
+   * and storage are dropped after every read, and its temporary profile is
+   * deleted when the browser closes. Null if the page was blocked or failed;
+   * throws if Edge did not start.
+   */
+  fetchFreshPageHtml(url: string): Promise<string | null> {
+    return this.enqueue(
+      async (page) => {
+        try {
+          if (!(await this.open(page, url))) return null;
+          await page.waitForLoadState('networkidle', { timeout: 6000 }).catch(() => {});
+          return await page.content();
+        } finally {
+          await forgetPage(page);
+        }
+      },
+      () => this.getFreshContext()
+    );
+  }
+
   /** Runs a candidate recipe on a live page and reports what it saw. */
   testRecipe(url: string, setNumber: string, recipe: ScrapeRecipe): Promise<RecipeTestResult> {
     return this.enqueue((page) => this.runRecipe(page, url, setNumber, recipe));
@@ -153,15 +233,25 @@ export class PlaywrightScraper implements PriceScraper {
   async close(): Promise<void> {
     if (this.idleTimer) clearTimeout(this.idleTimer);
     const ctx = this.context;
+    const fresh = this.fresh;
     this.context = null;
+    this.fresh = null;
     this.cookiesSet.clear();
     if (ctx) await (await ctx).close().catch(() => {});
+    const session = fresh ? await fresh.catch(() => null) : null;
+    if (session) {
+      await session.context.close().catch(() => {});
+      await removeProfile(session.dir);
+    }
   }
 
-  private enqueue<T>(task: (page: Page) => Promise<T>): Promise<T> {
+  private enqueue<T>(
+    task: (page: Page) => Promise<T>,
+    context: () => Promise<BrowserContext> = () => this.getContext()
+  ): Promise<T> {
     const run = this.queue.then(async () => {
       if (this.idleTimer) clearTimeout(this.idleTimer);
-      const ctx = await this.getContext();
+      const ctx = await context();
       const page = ctx.pages()[0] ?? (await ctx.newPage());
       try {
         return await task(page);
@@ -200,6 +290,32 @@ export class PlaywrightScraper implements PriceScraper {
       );
     }
     return this.context;
+  }
+
+  /**
+   * The fresh session, started on first use in a new temporary profile. A
+   * failed start removes the profile and fails only this read: the usual
+   * browser and its sources are not affected.
+   */
+  private async getFreshContext(): Promise<BrowserContext> {
+    if (!this.fresh) {
+      const started = (async () => {
+        const dir = await mkdtemp(join(this.opts.freshProfileRoot ?? tmpdir(), 'brick-tracker-'));
+        try {
+          const context = await (this.opts.launchFresh ?? launchEdge)(dir, LAUNCH_TIMEOUT_MS);
+          return { context, dir };
+        } catch (e) {
+          await removeProfile(dir);
+          const why = String((e as Error)?.message || e).split('\n')[0];
+          throw new Error(`Microsoft Edge did not start: ${why}`);
+        }
+      })();
+      this.fresh = started;
+      started.catch(() => {
+        if (this.fresh === started) this.fresh = null;
+      });
+    }
+    return (await this.fresh).context;
   }
 
   private async runRecipe(
@@ -290,7 +406,7 @@ export class PlaywrightScraper implements PriceScraper {
 
   /** Navigates and waits out cookie banners and Cloudflare. False if blocked. */
   private async open(page: Page, url: string, consentSelector?: string): Promise<boolean> {
-    await politePause();
+    await (this.opts.pause ?? politePause)();
     const resp = await page
       .goto(url, { waitUntil: 'domcontentloaded', timeout: NAV_TIMEOUT_MS })
       .catch((e) => {

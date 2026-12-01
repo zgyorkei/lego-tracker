@@ -1097,6 +1097,11 @@ export interface PriceScraper {
    * Gemini fallbacks for set details, images and minifigures on desktop.
    */
   fetchPageHtml?(url: string): Promise<string | null>;
+  /**
+   * A page's HTML read in a session that keeps no cookies or storage between
+   * reads, for a shop whose bot wall refuses the usual browser (Tesco).
+   */
+  fetchFreshPageHtml?(url: string): Promise<string | null>;
   /** For teaching: a compact HTML excerpt of a page, centred on `focus`. */
   capturePage?(url: string, focus: string): Promise<PageCapture | null>;
   /** For teaching: runs a candidate recipe on a live page. */

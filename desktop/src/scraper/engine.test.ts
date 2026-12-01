@@ -1,4 +1,7 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { BrowserContext } from 'playwright';
 import { PlaywrightScraper, type Launch } from './engine';
 import { isScraperUnavailable } from '../../../lib/scraperErrors';
@@ -63,5 +66,114 @@ describe('PlaywrightScraper when the browser does not start', () => {
     fail = false;
     await expect(scraper.fetchPageHtml('https://example.test/c')).resolves.toBeNull();
     expect(launches).toBe(2);
+  });
+});
+
+describe('PlaywrightScraper.fetchFreshPageHtml', () => {
+  let root = '';
+  let scraper: PlaywrightScraper | null = null;
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'engine-test-'));
+  });
+  afterEach(async () => {
+    await scraper?.close();
+    scraper = null;
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  /** A stub session whose page answers `status`, recording what is done with it. */
+  const freshSession = (status: number, calls: string[]) => {
+    const context = {
+      pages: () => [page],
+      newPage: async () => page,
+      clearCookies: async () => void calls.push('clear cookies'),
+      close: async () => void calls.push('close'),
+    };
+    const page = {
+      goto: async (url: string) => {
+        calls.push(`goto ${url}`);
+        return url === 'about:blank' ? null : { status: () => status };
+      },
+      title: async () => 'LEGO - Tesco',
+      locator: () => ({ count: async () => 0 }),
+      waitForLoadState: async () => {},
+      content: async () => '<html>the page</html>',
+      evaluate: async () => void calls.push('clear storage'),
+      context: () => context,
+    };
+    return context as unknown as BrowserContext;
+  };
+
+  const noPause = async () => {};
+
+  it('reads in its own session in a new temporary profile, and forgets the read', async () => {
+    const calls: string[] = [];
+    const dirs: string[] = [];
+    const launchFresh: Launch = async (dir, timeoutMs) => {
+      expect(existsSync(dir)).toBe(true);
+      expect(timeoutMs).toBe(60_000);
+      dirs.push(dir);
+      return freshSession(200, calls);
+    };
+    const launch: Launch = async () => {
+      throw new Error('the usual browser is not used');
+    };
+    scraper = new PlaywrightScraper('profile', {
+      launch,
+      launchFresh,
+      freshProfileRoot: root,
+      pause: noPause,
+    });
+    const url = 'https://bevasarlas.tesco.hu/shop/hu-HU/search?query=10370';
+    expect(await scraper.fetchFreshPageHtml(url)).toBe('<html>the page</html>');
+    expect(await scraper.fetchFreshPageHtml(url)).toBe('<html>the page</html>');
+    const oneRead = [`goto ${url}`, 'clear storage', 'goto about:blank', 'clear cookies'];
+    expect(calls).toEqual([...oneRead, ...oneRead]);
+    // one session for both reads, in a profile of its own under the given root
+    expect(dirs).toHaveLength(1);
+    expect(dirs[0].startsWith(join(root, 'brick-tracker-'))).toBe(true);
+
+    await scraper.close();
+    expect(calls.at(-1)).toBe('close');
+    expect(readdirSync(root)).toEqual([]);
+  });
+
+  it('answers null for a refused page, still forgetting it', async () => {
+    const calls: string[] = [];
+    scraper = new PlaywrightScraper('profile', {
+      launchFresh: async () => freshSession(403, calls),
+      freshProfileRoot: root,
+      pause: noPause,
+    });
+    expect(await scraper.fetchFreshPageHtml('https://bevasarlas.tesco.hu/x')).toBeNull();
+    expect(calls.slice(-2)).toEqual(['goto about:blank', 'clear cookies']);
+  });
+
+  it('fails only the read when Edge does not start, removing its profile, and tries again later', async () => {
+    let starts = 0;
+    const launchFresh: Launch = async () => {
+      starts += 1;
+      throw new Error("Chromium distribution 'msedge' is not found\nRun npx playwright install");
+    };
+    scraper = new PlaywrightScraper('profile', {
+      launch: async () => fakeContext(),
+      launchFresh,
+      freshProfileRoot: root,
+      pause: noPause,
+    });
+    const failed = await scraper
+      .fetchFreshPageHtml('https://bevasarlas.tesco.hu/x')
+      .catch((e) => e);
+    expect(failed.message).toBe(
+      "Microsoft Edge did not start: Chromium distribution 'msedge' is not found"
+    );
+    expect(isScraperUnavailable(failed)).toBe(false);
+    expect(readdirSync(root)).toEqual([]);
+    // the usual browser still reads
+    await expect(scraper.fetchPageHtml('https://example.test/a')).resolves.toBeNull();
+    await expect(scraper.fetchFreshPageHtml('https://bevasarlas.tesco.hu/x')).rejects.toThrow(
+      /did not start/
+    );
+    expect(starts).toBe(2);
   });
 });

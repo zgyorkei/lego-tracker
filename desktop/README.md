@@ -167,7 +167,24 @@ takes precedence over a built-in one.
 
 kocka.hu never goes through the browser: its search is a form posted with a
 token, so the app's server reads it with plain HTTP (`lib/kocka.ts`), as the
-website does, and the source cannot be taught.
+website does, and the source cannot be taught. kockaaruhaz.hu is read the
+same way (`lib/kockaaruhaz.ts`, from its search cards' microdata).
+
+Tesco (`lib/tesco.ts`) is the one shop read in a second browser session,
+`fetchFreshPageHtml`. Its Akamai bot wall answered plain HTTP, headless
+browsers and the bundled Chromium in English with a 403 or a partial page in
+the trials of 2026-12-01; the installed Edge in Hungarian got the full page.
+
+| Setting | Why |
+| --- | --- |
+| `channel: 'msedge'` (the installed Edge, part of Windows) | The bundled Chromium got a partial Tesco page |
+| `locale: 'hu-HU'` | The Hungarian shop, as a Hungarian visitor sees it |
+| Headed off-screen, same flags as above | Headless answered 403 Access Denied |
+| A new temporary profile; storage and cookies cleared after every read, the profile deleted when the browser closes | No cookie is kept beyond one lookup, and nothing is signed in to |
+
+The page's own product data (the `application/discover+json` script) gives
+the regular price and any Clubcard price, which is kept beside it. The website
+has no browser, so it never reads Tesco; nor does Gemini.
 
 ## Teaching a new source
 
