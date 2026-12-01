@@ -257,7 +257,9 @@ const SetCardComponent: React.FC<SetCardProps> = ({
 
   // A series without figures (added before Brickset listed them) asks again
   // when its card shows; checkSeriesFigures paces it.
-  const seriesWithoutFigures = !readOnly && !set.minifigures?.length && isMinifigureSeries(set);
+  const hasFigures = !!set.minifigures?.length;
+  const hasChecklist = hasFigures || isMinifigureSeries(set);
+  const seriesWithoutFigures = !readOnly && hasChecklist && !hasFigures;
   useEffect(() => {
     if (!seriesWithoutFigures) return;
     void checkSeriesFigures({ setNumber: set.setNumber, name: set.name }).then((figures) => {
@@ -267,6 +269,27 @@ const SetCardComponent: React.FC<SetCardProps> = ({
       });
     });
   }, [seriesWithoutFigures, set.id, set.setNumber, set.name, onUpdate]);
+
+  const [checkingFigures, setCheckingFigures] = useState(false);
+  const [figureCheckNote, setFigureCheckNote] = useState<string | null>(null);
+  const checkFiguresNow = async () => {
+    setCheckingFigures(true);
+    setFigureCheckNote(null);
+    const figures = await fetchSetFigures(set.setNumber).catch(() => null);
+    if (figures?.length) {
+      await onUpdate(set.id, {
+        minifigures: figures,
+        minifiguresStatus: set.minifiguresStatus || {},
+      }).catch(() => {
+        /* useSets already surfaced the failure */
+      });
+    } else {
+      setFigureCheckNote(
+        figures ? 'Still none listed.' : 'The check did not get through. Try again later.'
+      );
+    }
+    setCheckingFigures(false);
+  };
 
   const refreshLegoData = async (updateInfo: boolean, updatePrice: boolean) => {
     if (updateInfo) setLoadingLegoInfo(true);
@@ -580,7 +603,7 @@ const SetCardComponent: React.FC<SetCardProps> = ({
                         <span className="text-xs uppercase font-bold mt-1">No Image</span>
                       </div>
                     )}
-                    {set.minifigures && set.minifigures.length > 0 && (
+                    {hasChecklist && (
                       <button
                         onClick={() => setIsFlipped(true)}
                         className="absolute bottom-2 left-2 right-2 z-20 bg-lego-blue hover:bg-blue-600 text-white text-[10px] font-black uppercase tracking-wider py-1.5 rounded opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity"
@@ -1133,79 +1156,104 @@ const SetCardComponent: React.FC<SetCardProps> = ({
                     Back to Info <ArrowRight size={12} />
                   </button>
                 </div>
-                <div className="p-4 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4 max-h-[60vh] overflow-y-auto w-full">
-                  {set.minifigures?.map((fig) => {
-                    const status = set.minifiguresStatus?.[fig.id] || 'none';
-                    return (
-                      <div
-                        key={fig.id}
-                        className="bg-white border-2 border-black rounded shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] flex flex-col group relative overflow-hidden transition-all hover:-translate-y-1 hover:shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] min-h-[220px]"
+                {!hasFigures ? (
+                  <div className="p-6 flex flex-col items-center gap-3 text-center">
+                    <p className="text-sm font-bold text-gray-700">
+                      No figures are listed for this series yet.
+                    </p>
+                    <p className="text-xs text-gray-500 max-w-xs">
+                      They usually appear around its release. This card looks again every day.
+                    </p>
+                    {!readOnly && (
+                      <button
+                        onClick={checkFiguresNow}
+                        disabled={checkingFigures}
+                        className="text-[10px] font-black uppercase text-white bg-lego-blue hover:bg-blue-600 py-1.5 px-3 rounded transition-colors disabled:opacity-50"
                       >
-                        <div className="h-32 min-h-32 bg-gray-50 p-2 relative flex items-center justify-center border-b-2 border-black shrink-0">
-                          {fig.image ? (
-                            <img
-                              src={fig.image}
-                              alt={fig.name}
-                              className="w-full h-full object-contain"
-                              referrerPolicy="no-referrer"
-                            />
-                          ) : (
-                            <AlertCircle className="text-gray-300" />
-                          )}
-                          {status === 'got' && (
-                            <div className="absolute inset-0 bg-green-500/20 backdrop-blur-[1px] flex items-center justify-center">
-                              <CheckCircle className="text-green-600 drop-shadow-[0_4px_4px_rgba(0,0,0,0.5)] w-12 h-12" />
-                            </div>
-                          )}
-                          {status === 'wanted' && (
-                            <div className="absolute inset-0 bg-lego-blue/10 flex items-start justify-end p-2 pointer-events-none">
-                              <Star className="text-lego-blue fill-lego-blue drop-shadow w-5 h-5" />
-                            </div>
-                          )}
-                        </div>
-                        <div className="p-2 flex-grow flex flex-col">
-                          <span className="text-[9px] font-black text-gray-400 leading-none uppercase shrink-0">
-                            {fig.id}
-                          </span>
-                          <h4 className="text-[11px] font-bold leading-tight my-1.5 shrink-0 line-clamp-3">
-                            {fig.name}
-                          </h4>
-                          <div className="mt-auto flex gap-1 content-end pt-2 shrink-0">
-                            <button
-                              onClick={() =>
-                                toggleMinifigureStatus(
-                                  fig.id,
-                                  status === 'wanted' ? 'wanted' : 'none'
-                                )
-                              }
-                              className={`flex-1 py-1.5 flex items-center justify-center rounded border border-black transition-colors ${status === 'wanted' ? 'bg-lego-blue text-white shadow-[1px_1px_0px_0px_rgba(0,0,0,1)]' : 'bg-gray-50 text-gray-400 hover:bg-gray-100'}`}
-                              title="Want it"
-                              aria-label="Mark minifigure as wanted"
-                            >
-                              <Star
-                                size={12}
-                                className={status === 'wanted' ? 'fill-current' : ''}
+                        {checkingFigures ? 'Checking...' : 'Check now'}
+                      </button>
+                    )}
+                    {figureCheckNote && (
+                      <p className="text-xs text-gray-500" role="status">
+                        {figureCheckNote}
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <div className="p-4 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4 max-h-[60vh] overflow-y-auto w-full">
+                    {set.minifigures?.map((fig) => {
+                      const status = set.minifiguresStatus?.[fig.id] || 'none';
+                      return (
+                        <div
+                          key={fig.id}
+                          className="bg-white border-2 border-black rounded shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] flex flex-col group relative overflow-hidden transition-all hover:-translate-y-1 hover:shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] min-h-[220px]"
+                        >
+                          <div className="h-32 min-h-32 bg-gray-50 p-2 relative flex items-center justify-center border-b-2 border-black shrink-0">
+                            {fig.image ? (
+                              <img
+                                src={fig.image}
+                                alt={fig.name}
+                                className="w-full h-full object-contain"
+                                referrerPolicy="no-referrer"
                               />
-                            </button>
-                            <button
-                              onClick={() =>
-                                toggleMinifigureStatus(
-                                  fig.id,
-                                  status === 'got' ? 'got' : status === 'wanted' ? 'got' : 'none'
-                                )
-                              }
-                              className={`flex-1 py-1.5 flex items-center justify-center rounded border border-black transition-colors ${status === 'got' ? 'bg-green-500 text-white shadow-[1px_1px_0px_0px_rgba(0,0,0,1)]' : 'bg-gray-50 text-gray-400 hover:bg-gray-100'}`}
-                              title="Got it"
-                              aria-label="Mark minifigure as collected"
-                            >
-                              <Check size={12} strokeWidth={status === 'got' ? 3 : 2} />
-                            </button>
+                            ) : (
+                              <AlertCircle className="text-gray-300" />
+                            )}
+                            {status === 'got' && (
+                              <div className="absolute inset-0 bg-green-500/20 backdrop-blur-[1px] flex items-center justify-center">
+                                <CheckCircle className="text-green-600 drop-shadow-[0_4px_4px_rgba(0,0,0,0.5)] w-12 h-12" />
+                              </div>
+                            )}
+                            {status === 'wanted' && (
+                              <div className="absolute inset-0 bg-lego-blue/10 flex items-start justify-end p-2 pointer-events-none">
+                                <Star className="text-lego-blue fill-lego-blue drop-shadow w-5 h-5" />
+                              </div>
+                            )}
+                          </div>
+                          <div className="p-2 flex-grow flex flex-col">
+                            <span className="text-[9px] font-black text-gray-400 leading-none uppercase shrink-0">
+                              {fig.id}
+                            </span>
+                            <h4 className="text-[11px] font-bold leading-tight my-1.5 shrink-0 line-clamp-3">
+                              {fig.name}
+                            </h4>
+                            <div className="mt-auto flex gap-1 content-end pt-2 shrink-0">
+                              <button
+                                onClick={() =>
+                                  toggleMinifigureStatus(
+                                    fig.id,
+                                    status === 'wanted' ? 'wanted' : 'none'
+                                  )
+                                }
+                                className={`flex-1 py-1.5 flex items-center justify-center rounded border border-black transition-colors ${status === 'wanted' ? 'bg-lego-blue text-white shadow-[1px_1px_0px_0px_rgba(0,0,0,1)]' : 'bg-gray-50 text-gray-400 hover:bg-gray-100'}`}
+                                title="Want it"
+                                aria-label="Mark minifigure as wanted"
+                              >
+                                <Star
+                                  size={12}
+                                  className={status === 'wanted' ? 'fill-current' : ''}
+                                />
+                              </button>
+                              <button
+                                onClick={() =>
+                                  toggleMinifigureStatus(
+                                    fig.id,
+                                    status === 'got' ? 'got' : status === 'wanted' ? 'got' : 'none'
+                                  )
+                                }
+                                className={`flex-1 py-1.5 flex items-center justify-center rounded border border-black transition-colors ${status === 'got' ? 'bg-green-500 text-white shadow-[1px_1px_0px_0px_rgba(0,0,0,1)]' : 'bg-gray-50 text-gray-400 hover:bg-gray-100'}`}
+                                title="Got it"
+                                aria-label="Mark minifigure as collected"
+                              >
+                                <Check size={12} strokeWidth={status === 'got' ? 3 : 2} />
+                              </button>
+                            </div>
                           </div>
                         </div>
-                      </div>
-                    );
-                  })}
-                </div>
+                      );
+                    })}
+                  </div>
+                )}
               </motion.div>
             )}
           </AnimatePresence>
