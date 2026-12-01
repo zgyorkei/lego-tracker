@@ -63,12 +63,13 @@ export interface PriceSource {
 }
 
 // The default shops, the permanent BrickLink id and the sources the server
-// looks up by id (lib/priceSources.ts, shared with the desktop's Planned Sets
-// route).
+// reads with its own lookups (lib/priceSources.ts, shared with the desktop's
+// Planned Sets route).
 export {
   BUILT_IN_LOOKUP_IDS,
   DEFAULT_PRICE_SOURCES,
   PERMANENT_SOURCE_IDS,
+  builtInLookupOf,
 } from '../lib/priceSources';
 
 export interface MarketPrices {

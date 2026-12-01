@@ -78,4 +78,14 @@ describe('scrapingStatus', () => {
       })
     ).toBe('built-in');
   });
+
+  it('counts a source the user made for kockaaruhaz.hu as built in, even with a taught recipe', () => {
+    expect(
+      scrapingStatus({
+        ...shop,
+        id: 'ka',
+        urlTemplate: 'https://www.kockaaruhaz.hu/kereses?search_keywords={setNumber}',
+      })
+    ).toBe('built-in');
+  });
 });

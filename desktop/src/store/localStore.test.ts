@@ -202,25 +202,47 @@ describe('LocalStore', () => {
 
   describe('publishes the prices of every shop the page shows (IDEA-7dfb29)', () => {
     const SHOP = { id: 'shop', name: 'Shop', currency: 'EUR' };
-    const ALL = ['amazon', 'bricklink', 'arukereso', 'kocka', 'shop', 'bricklink-new'];
+    const ALL = [
+      'amazon',
+      'bricklink',
+      'arukereso',
+      'kocka',
+      'shop',
+      'bricklink-new',
+      'kockaaruhaz',
+    ];
     const token = 'f'.repeat(24);
     /** A store with one planned set priced at every shop named in ALL. */
     const pricedEverywhere = async () => {
       const s = store();
       await s.open(SUB);
-      const marketPrices = Object.fromEntries(ALL.map((id, i) => [id, { price: 10 + i, priceHuf: 4000 + 100 * i }]));
-      s.applySets(snap([set('a', { status: 'planned', priority: 'high', setNumber: '10333', marketPrices })]));
+      const marketPrices = Object.fromEntries(
+        ALL.map((id, i) => [id, { price: 10 + i, priceHuf: 4000 + 100 * i }])
+      );
+      s.applySets(
+        snap([set('a', { status: 'planned', priority: 'high', setNumber: '10333', marketPrices })])
+      );
       s.setPlannedList({ token, title: 'Planned sets', createdAt: '2026-11-05T00:00:00.000Z' });
       return s;
     };
     const published = (s: LocalStore) =>
-      (s.plannedListResponse(token)?.sets[0] as { prices: { sourceId: string; sourceName: string }[] }).prices;
+      (
+        s.plannedListResponse(token)?.sets[0] as {
+          prices: { sourceId: string; sourceName: string }[];
+        }
+      ).prices;
 
     it('adds BrickLink to a list stored before it was permanent', async () => {
       const s = await pricedEverywhere();
       s.putPriceSources([SHOP]);
       expect(published(s)).toEqual(
-        expect.arrayContaining([expect.objectContaining({ sourceId: 'bricklink', sourceName: 'BrickLink', priceHuf: 4100 })])
+        expect.arrayContaining([
+          expect.objectContaining({
+            sourceId: 'bricklink',
+            sourceName: 'BrickLink',
+            priceHuf: 4100,
+          }),
+        ])
       );
     });
 
@@ -231,24 +253,24 @@ describe('LocalStore', () => {
         published(s)
           .map((p) => p.sourceId)
           .sort()
-      ).toEqual(['amazon', 'arukereso', 'bricklink', 'kocka']);
+      ).toEqual(['amazon', 'arukereso', 'bricklink', 'kocka', 'kockaaruhaz']);
       s.putPriceSources(null);
       expect(
         published(s)
           .map((p) => p.sourceId)
           .sort()
-      ).toEqual(['amazon', 'arukereso', 'bricklink', 'kocka']);
+      ).toEqual(['amazon', 'arukereso', 'bricklink', 'kocka', 'kockaaruhaz']);
     });
 
     it('keeps a stored shop the defaults lack', async () => {
       const s = await pricedEverywhere();
-      // A list stored before kocka.hu was a default is given it once (LT.KOCKA.SOURCE).
+      // A list stored before kocka.hu and kockaaruhaz.hu were defaults is given each once.
       s.putPriceSources([{ id: 'amazon', name: 'Amazon EU', currency: 'EUR' }, SHOP]);
       expect(
         published(s)
           .map((p) => p.sourceId)
           .sort()
-      ).toEqual(['amazon', 'bricklink', 'kocka', 'shop']);
+      ).toEqual(['amazon', 'bricklink', 'kocka', 'kockaaruhaz', 'shop']);
     });
 
     it('publishes kocka.hu (tracker:kocka in BrickBudget) and leaves it out once removed', async () => {
@@ -258,9 +280,9 @@ describe('LocalStore', () => {
           expect.objectContaining({ sourceId: 'kocka', sourceName: 'kocka.hu', priceHuf: 4300 }),
         ])
       );
-      // The list as the page saves it after the user removed kocka.hu: BrickLink carries the marker.
+      // The list as the page saves it after the user removed both: BrickLink carries the marker.
       const bricklink = DEFAULT_PRICE_SOURCES.find((x) => x.id === 'bricklink')!;
-      s.putPriceSources([{ ...bricklink, offeredDefaults: ['kocka'] }, SHOP]);
+      s.putPriceSources([{ ...bricklink, offeredDefaults: ['kocka', 'kockaaruhaz'] }, SHOP]);
       expect(
         published(s)
           .map((p) => p.sourceId)
@@ -274,15 +296,24 @@ describe('LocalStore', () => {
         null,
         [],
         [SHOP],
-        [{ id: 'bricklink-new', name: 'BrickLink new', currency: 'EUR' }, { id: 'arukereso', name: 'Arukereso', currency: 'HUF' }],
+        [
+          { id: 'bricklink-new', name: 'BrickLink new', currency: 'EUR' },
+          { id: 'arukereso', name: 'Arukereso', currency: 'HUF' },
+        ],
         [{ id: 'bricklink', name: 'Old BrickLink name', currency: 'HUF' }, SHOP],
       ];
       for (const list of lists) {
         s.putPriceSources(list);
-        const page = ensureBrickLinkSources<{ id: string; name: string }>(list ?? DEFAULT_PRICE_SOURCES);
+        const page = ensureBrickLinkSources<{ id: string; name: string }>(
+          list ?? DEFAULT_PRICE_SOURCES
+        );
         const desktop = published(s);
-        expect(desktop.map((p) => p.sourceId).sort(), JSON.stringify(list)).toEqual(page.map((x) => x.id).sort());
-        expect(desktop.map((p) => p.sourceName).sort(), JSON.stringify(list)).toEqual(page.map((x) => x.name).sort());
+        expect(desktop.map((p) => p.sourceId).sort(), JSON.stringify(list)).toEqual(
+          page.map((x) => x.id).sort()
+        );
+        expect(desktop.map((p) => p.sourceName).sort(), JSON.stringify(list)).toEqual(
+          page.map((x) => x.name).sort()
+        );
       }
     });
   });

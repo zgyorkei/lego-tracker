@@ -73,9 +73,9 @@ import { Modal } from './components/Modal';
 import {
   Status,
   Priority,
-  BUILT_IN_LOOKUP_IDS,
   DEFAULT_PRICE_SOURCES,
   PERMANENT_SOURCE_IDS,
+  builtInLookupOf,
   LegoSet,
   PriceHistory,
   SUPPORTED_CURRENCIES,
@@ -1491,9 +1491,10 @@ export default function App() {
               <div className="overflow-y-auto space-y-4 mb-4 pr-2">
                 {priceSources.map((source, index) => {
                   const isPermanent = PERMANENT_SOURCE_IDS.includes(source.id);
-                  // kocka.hu is looked up by id on the server: its fields are
-                  // fixed and it is not taught, but it can be removed.
-                  const isBuiltInLookup = BUILT_IN_LOOKUP_IDS.includes(source.id);
+                  // kocka.hu and the like are read by the server's own lookups:
+                  // their fields are fixed and they are not taught, but they can
+                  // be removed.
+                  const isBuiltInLookup = builtInLookupOf(source) !== null;
                   const lockEdit = isDemoMode || isPermanent || isBuiltInLookup;
                   return (
                     // Keyed by id, not index: deleting a source mid-list used to

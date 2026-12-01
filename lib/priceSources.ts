@@ -52,29 +52,78 @@ export const DEFAULT_PRICE_SOURCES: DefaultPriceSource[] = [
     currency: 'HUF',
     color: '#e11d48',
   },
+  {
+    // KockaÁruház, a different shop from kocka.hu: a plain GET search, read
+    // by its own lookup (lib/kockaaruhaz.ts) from the cards' microdata.
+    id: 'kockaaruhaz',
+    name: 'kockaaruhaz.hu',
+    urlTemplate: 'https://www.kockaaruhaz.hu/kereses?search_keywords={setNumber}',
+    currency: 'HUF',
+    color: '#f97316',
+  },
 ];
 
 // Sources that are always present and cannot be edited/removed in the UI. The
 // backend distinguishes them by id, so their ids must stay stable.
 export const PERMANENT_SOURCE_IDS = ['bricklink'];
 
-// Sources the server prices by id with its own lookup, not from the URL
-// template, so the editor locks their fields and offers no teaching. kocka.hu
-// can still be removed, unlike BrickLink.
-export const BUILT_IN_LOOKUP_IDS = ['bricklink', 'kocka'];
+// Sources the server prices with its own lookup, not from the URL template, so
+// the editor locks their fields and offers no teaching. They can still be
+// removed, unlike BrickLink.
+export const BUILT_IN_LOOKUP_IDS = ['bricklink', 'kocka', 'kockaaruhaz'] as const;
+export type BuiltInLookup = (typeof BUILT_IN_LOOKUP_IDS)[number];
+
+// Shops whose lookup also reads a source the user made for them, whatever its
+// id: a list that already had the shop keeps its own entry (and its price
+// history) and gets the lookup, with no second entry for the same shop.
+const LOOKUP_BY_SHOP: Record<string, BuiltInLookup> = {
+  'kockaaruhaz.hu': 'kockaaruhaz',
+};
 
 // Defaults added after users already had lists: each is given to an existing
 // list once. A source the user removes stays removed, as amazon and arukereso
 // do; Reset Defaults brings it back.
-export const ADDED_DEFAULT_IDS = ['kocka'];
+export const ADDED_DEFAULT_IDS = ['kocka', 'kockaaruhaz'];
 
 /** The most sources a list holds (the editor's limit, checked in lib/data/ops.ts). */
 export const MAX_PRICE_SOURCES = 15;
+
+/** A source address's shop: the last two labels of its host (www.kockaaruhaz.hu is kockaaruhaz.hu), or ''. */
+export const shopOf = (urlTemplate: unknown): string => {
+  if (typeof urlTemplate !== 'string') return '';
+  try {
+    const host = new URL(urlTemplate.replace('{setNumber}', '0')).hostname.toLowerCase();
+    return host.split('.').slice(-2).join('.');
+  } catch {
+    return '';
+  }
+};
+
+/**
+ * The built-in lookup that prices a source: by its id, or for the shops in
+ * LOOKUP_BY_SHOP by its address; null for a source read from its template.
+ * Sources come from the page, so neither field is trusted to be a string.
+ */
+export function builtInLookupOf(source: {
+  id?: unknown;
+  urlTemplate?: unknown;
+}): BuiltInLookup | null {
+  const id = source?.id;
+  const byId = BUILT_IN_LOOKUP_IDS.find((known) => known === id);
+  return byId ?? LOOKUP_BY_SHOP[shopOf(source?.urlTemplate)] ?? null;
+}
 
 const offeredDefaultsOf = (source: unknown): string[] => {
   const v = (source as { offeredDefaults?: unknown } | undefined)?.offeredDefaults;
   return Array.isArray(v) ? v.filter((id): id is string => typeof id === 'string') : [];
 };
+
+/** Whether the list already has, under its own id, a source the default's lookup reads (its shop). */
+const hasShopOf = (list: readonly { id: string }[], def: DefaultPriceSource): boolean =>
+  !!LOOKUP_BY_SHOP[shopOf(def.urlTemplate)] &&
+  list.some(
+    (s) => shopOf((s as { urlTemplate?: unknown }).urlTemplate) === shopOf(def.urlTemplate)
+  );
 
 // Ensures the permanent BrickLink source is always present and bricklink-new is
 // removed (migration for existing users), and gives a list each default added
@@ -104,10 +153,10 @@ export const ensureBrickLinkSources = <S extends { id: string }>(
   }
   for (const id of ADDED_DEFAULT_IDS) {
     if (offered.includes(id)) continue;
-    if (!result.some((s) => s.id === id)) {
-      const def = DEFAULT_PRICE_SOURCES.find((s) => s.id === id);
+    const def = DEFAULT_PRICE_SOURCES.find((s) => s.id === id);
+    if (def && !result.some((s) => s.id === id) && !hasShopOf(result, def)) {
       // A full list is left alone and asked again once it has room.
-      if (!def || result.length >= MAX_PRICE_SOURCES) continue;
+      if (result.length >= MAX_PRICE_SOURCES) continue;
       result.push({ ...def });
     }
     offered.push(id);

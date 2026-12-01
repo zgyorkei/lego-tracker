@@ -1,7 +1,7 @@
 import type { PriceSource } from '../types';
 import { parseRecipe as parseTaughtRecipe, type ScrapeRecipe } from '../../lib/scrapeRecipe';
 import { builtinRecipeFor } from '../../lib/builtinRecipes';
-import { BUILT_IN_LOOKUP_IDS } from '../../lib/priceSources';
+import { builtInLookupOf } from '../../lib/priceSources';
 
 /** The source's recipe when it is well-formed, else null (a recipe is untrusted model output). */
 const parseRecipe = (raw: PriceSource['scraper']): ScrapeRecipe | null => parseTaughtRecipe(raw);
@@ -61,11 +61,11 @@ export type ScrapingStatus = 'taught' | 'built-in' | 'not-taught';
 
 /**
  * How the desktop app will read a source: its own recipe, a built-in one (a
- * built-in recipe, or a lookup the server runs by id, as for kocka.hu), or not
+ * built-in recipe, or a lookup of the server's own, as for kocka.hu), or not
  * at all.
  */
 export const scrapingStatus = (s: PriceSource): ScrapingStatus =>
-  BUILT_IN_LOOKUP_IDS.includes(s.id)
+  builtInLookupOf(s) !== null
     ? 'built-in'
     : parseRecipe(s.scraper)
       ? 'taught'
