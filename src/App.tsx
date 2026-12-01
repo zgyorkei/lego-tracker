@@ -64,7 +64,8 @@ import { GiftRegistryDialog } from './components/GiftRegistryDialog';
 import { PlannedListDialog } from './components/PlannedListDialog';
 import { TeachSourcePanel } from './components/TeachSourcePanel';
 import { SourceIdInput } from './components/SourceIdInput';
-import { identityFromQuotes, mergeLookupName } from './lib/setIdentity';
+import { mergeLookupName } from './lib/setIdentity';
+import { priceRefreshWrites } from './lib/priceRefresh';
 import { withSetDates } from './lib/setDates';
 import { compareSets } from './lib/sortSets';
 import { scheduleDailyRun, useDesktopWorker, type RunRefresh } from './hooks/useDesktopWorker';
@@ -713,36 +714,13 @@ export default function App() {
             for (const set of targets) {
               const marketPrices = batchPrices[set.setNumber];
               if (marketPrices) {
-                setUpdates.push(
-                  updateSet(set.id, {
-                    marketPrices,
-                    lastPricesRefreshTime: Date.now(),
-                    // Name and image from a shop listing, only where the set
-                    // still has none (e.g. promotional items like 633412).
-                    ...identityFromQuotes(
-                      { ...set, ...resolved.get(set.id) },
-                      marketPrices,
-                      priceSources
-                    ),
-                  })
+                const { setUpdate, historyEntry } = priceRefreshWrites(
+                  { ...set, ...resolved.get(set.id) },
+                  marketPrices,
+                  priceSources,
+                  today
                 );
-
-                const historyEntry: PriceHistory = {
-                  date: today,
-                  exchangeRate: marketPrices.exchangeRate ?? 0,
-                };
-
-                priceSources.forEach((s) => {
-                  const quote = marketPrices[s.id];
-                  if (isPriceQuote(quote)) {
-                    historyEntry[`${s.id}Price`] = quote.price;
-                    // Also store the HUF-normalised value: '...Price' is
-                    // in the source's own currency, so it cannot be
-                    // compared across sources or charted on one axis.
-                    historyEntry[`${s.id}PriceHuf`] = quote.priceHuf;
-                  }
-                });
-
+                setUpdates.push(updateSet(set.id, setUpdate));
                 historyEntries.push({ setId: set.id, entry: historyEntry });
               }
             }
