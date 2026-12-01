@@ -15,18 +15,12 @@ import { getDb } from '../lib/firebase';
 import { desktopConfig, isDesktopApp } from '../lib/platform';
 import type { DesktopDriveBridge, DriveRefresh } from '../../lib/drive/bridge';
 import {
-  CLAIM_TIMEOUT_MS,
   DESKTOP_STATUS_COLLECTION,
   HEARTBEAT_MS,
   REFRESH_REQUESTS_COLLECTION,
-  RUN_TIMEOUT_MS,
-  canCancel,
-  dailyRequestId,
-  dailyRunAction,
   isDesktopOnline,
-  newRequest,
-  newRequestId,
-  outcomeFor,
+  refreshJobs,
+  requestSetIds,
   shouldClaim,
   type DailyRunAction,
   type DelegateOutcome,
@@ -36,6 +30,19 @@ import {
 
 /** Runs one claimed request on the desktop. Resolves when the refresh has finished. */
 export type RunRefresh = (kind: RefreshKind, setIds: string[]) => Promise<void>;
+
+/** The Firestore functions desktop-kit's jobs use, from this app's own SDK (never a second copy). */
+const JOBS_API = {
+  collection,
+  deleteDoc,
+  doc,
+  onSnapshot,
+  query,
+  runTransaction,
+  setDoc,
+  updateDoc,
+  where,
+};
 
 /**
  * Desktop scheduler: makes sure today's 4AM refresh exists as a request (see
@@ -48,14 +55,8 @@ export async function scheduleDailyRun(
   day: string,
   setIds: string[]
 ): Promise<DailyRunAction> {
-  const db = getDb();
-  const ref = doc(db, REFRESH_REQUESTS_COLLECTION, dailyRequestId(uid, day));
-  return runTransaction(db, async (tx) => {
-    const snap = await tx.get(ref);
-    const action = dailyRunAction(snap.exists() ? (snap.data() as RefreshRequest) : undefined);
-    // A full replacement, so a retry starts clean (no stale claim or error).
-    if (action === 'create' || action === 'retry') tx.set(ref, newRequest(uid, 'prices', setIds));
-    return action;
+  return refreshJobs(JOBS_API, getDb()).scheduleDaily(uid, day, 'prices', {
+    setIds: requestSetIds(setIds),
   });
 }
 
@@ -74,7 +75,11 @@ interface WorkerChannel {
   start(submit: (job: RefreshJob) => void): () => void;
 }
 
-/** Today's protocol: heartbeat in desktopStatus, claims on refreshRequests. */
+/**
+ * Today's protocol: heartbeat in desktopStatus, claims on refreshRequests. Not desktop-kit's jobs.serve: that claims
+ * in a queue of its own, and here a request is claimed only when the one run queue it shares with the Drive mailbox
+ * reaches it, so a desktop busy with a Drive refresh lets the website fall back after CLAIM_TIMEOUT_MS as before.
+ */
 function firestoreChannel(uid: string): WorkerChannel {
   return {
     start(submit) {
@@ -253,85 +258,26 @@ export function useDesktopWorker(
       lastSeenRef.current = null;
       return;
     }
-    return onSnapshot(
-      doc(getDb(), DESKTOP_STATUS_COLLECTION, uid),
-      (snap) => {
-        const seen = (snap.data()?.lastSeenAt as string | undefined) ?? null;
-        lastSeenRef.current = seen;
-        setLastSeenAt(seen);
-      },
-      () => {
-        // Rule not deployed yet, or offline: behave as if there is no desktop.
-        lastSeenRef.current = null;
-        setLastSeenAt(null);
-      }
-    );
+    // A missing rule or being offline reads as no desktop (null).
+    return refreshJobs(JOBS_API, getDb()).watchDesktop(uid, (seen) => {
+      lastSeenRef.current = seen;
+      setLastSeenAt(seen);
+    });
   }, [active, uid]);
 
-  // Stable identity: SetCard is memoised and receives this as a prop.
+  // Stable identity: SetCard is memoised and receives this as a prop. desktop-kit's delegate writes the request,
+  // waits CLAIM_TIMEOUT_MS for a claim (then cancels it in a transaction) and RUN_TIMEOUT_MS for the run, and deletes
+  // the request once it has served its purpose (the results are in the sets).
   const delegate = useCallback(
     async (kind: RefreshKind, setIds: string[]): Promise<DelegateOutcome> => {
       if (!uid || isDesktopApp || setIds.length === 0 || !isDesktopOnline(lastSeenRef.current))
         return 'unavailable';
-
-      const db = getDb();
-      const ref = doc(db, REFRESH_REQUESTS_COLLECTION, newRequestId());
-      try {
-        await setDoc(ref, newRequest(uid, kind, setIds));
-      } catch (err) {
-        console.warn('Could not hand the refresh to the desktop app; using the web route', err);
-        return 'unavailable';
-      }
-
-      const outcome = await new Promise<DelegateOutcome>((resolve) => {
-        let settled = false;
-        let runTimer: ReturnType<typeof setTimeout> | undefined;
-        const finish = (o: DelegateOutcome) => {
-          if (settled) return;
-          settled = true;
-          clearTimeout(claimTimer);
-          clearTimeout(runTimer);
-          unsubscribe();
-          resolve(o);
-        };
-
-        const unsubscribe = onSnapshot(
-          ref,
-          (snap) => {
-            const req = snap.data() as RefreshRequest | undefined;
-            const o = outcomeFor(req?.status);
-            if (o) return finish(o);
-            if (req?.status === 'running' && !runTimer) {
-              clearTimeout(claimTimer);
-              runTimer = setTimeout(() => finish('failed'), RUN_TIMEOUT_MS);
-            }
-          },
-          () => finish('unavailable')
-        );
-
-        // Not claimed in time: cancel, so the desktop cannot start it after
-        // the caller has moved on to the web route. If the desktop claimed it
-        // in the meantime, the transaction leaves it alone and waiting goes on.
-        // Declared after the subscription it is cleared from: Firestore never
-        // calls a snapshot listener synchronously, so finish() cannot run first.
-        const claimTimer = setTimeout(async () => {
-          try {
-            const cancelled = await runTransaction(db, async (tx) => {
-              const snap = await tx.get(ref);
-              if (!canCancel(snap.data() as RefreshRequest | undefined)) return false;
-              tx.update(ref, { status: 'cancelled', finishedAt: new Date().toISOString() });
-              return true;
-            });
-            if (cancelled) finish('unavailable');
-          } catch {
-            finish('unavailable');
-          }
-        }, CLAIM_TIMEOUT_MS);
-      });
-
-      // The request has served its purpose; the results are in the sets.
-      await deleteDoc(ref).catch(() => {});
-      return outcome;
+      return refreshJobs(JOBS_API, getDb()).delegate(
+        uid,
+        kind,
+        { setIds: requestSetIds(setIds) },
+        lastSeenRef.current
+      );
     },
     [uid]
   );
