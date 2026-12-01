@@ -24,9 +24,20 @@ describe('quick actions', () => {
     });
   });
 
+  it("reads the tray's Settings... as the storage dialog, and takes it out of the address", () => {
+    expect(readQuickAction('?open=storage')).toEqual({
+      add: false,
+      filter: null,
+      refreshPrices: false,
+      storage: true,
+    });
+    expect(readQuickAction('?filter=planned&refresh=prices')?.storage).toBeUndefined();
+    expect(withoutQuickAction('https://x.test/?open=storage&utm=1')).toBe('/?utm=1');
+  });
+
   it('is null for an ordinary open or an unknown value', () => {
     expect(readQuickAction('')).toBeNull();
-    expect(readQuickAction('?add=other&filter=all&refresh=x')).toBeNull();
+    expect(readQuickAction('?add=other&filter=all&refresh=x&open=other')).toBeNull();
   });
 
   it('takes the action out of the address and keeps the rest', () => {
