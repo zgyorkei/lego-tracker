@@ -15,6 +15,8 @@ const STATUS: RefreshStatus = {
 function fakeJob(o: Partial<RefreshJob> = {}): RefreshJob {
   return {
     runDaily: vi.fn(),
+    runRequest: vi.fn(),
+    account: vi.fn(async () => null),
     refreshNow: vi.fn(() => ({ started: true })),
     status: vi.fn(async () => STATUS),
     setAccount: vi.fn(async () => 'set' as const),

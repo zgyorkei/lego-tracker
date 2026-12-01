@@ -11,6 +11,10 @@
 // desktop app still signed in somewhere and this service run the day once
 // between them, and every device sees when it is done.
 //
+// The same queue runs the refreshes the website hands over (CHROME.LT.WORKER,
+// service/worker.ts finds them): runRequest claims one when its turn comes, as
+// the desktop app's worker does, and reads set details as well as prices.
+//
 // Which account: BRICK_TRACKER_UID when the user set it on this PC, else the
 // one the Chrome app named (POST /account), kept in Firestore at
 // localService/lego-tracker so the other machine's service knows it too. No
@@ -19,21 +23,35 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { newAutoId, isValidDocId } from '../lib/data/ids.js';
+import { isSetUpdatableField } from '../lib/data/setFields.js';
 import { shownPriceSources } from '../lib/priceSources.js';
 import { isScraperUnavailable } from '../lib/scraperErrors.js';
 import { SET_NUMBER_RE } from '../lib/setNumber.js';
 import { quotaDay } from '../src/lib/dailyRun';
+import {
+  detailsRefreshWrites,
+  wantsMinifigures,
+  type SetDetailsAnswer,
+} from '../src/lib/detailsRefresh';
 import {
   dailyRequestId,
   dailyRunAction,
   newRequest,
   REFRESH_REQUESTS_COLLECTION,
   shouldClaim,
+  type RefreshKind,
   type RefreshRequest,
 } from '../src/lib/desktopWorker';
 import { priceRefreshWrites } from '../src/lib/priceRefresh';
-import type { LegoSet, MarketPrices, PriceSource } from '../src/types';
+import type {
+  LegoSet,
+  MarketPrices,
+  Minifigure,
+  MinifigureStatus,
+  PriceSource,
+} from '../src/types';
 import type { FirestoreRest, RestWrite } from './firestoreRest';
 
 export const DAILY_AT = '04:00';
@@ -42,10 +60,18 @@ export const UID_VARIABLE = 'BRICK_TRACKER_UID';
 export const STATUS_FILE = 'status.json';
 /** Sets priced per batch: each batch's results are written before the next starts. */
 export const CHUNK = 10;
+/** Between two sets' details, as the page's refresh waits. */
+export const SET_GAP_MS = 500;
 export const NO_ACCOUNT =
   'No account to refresh yet: open Brick Tracker on a PC where the service holds the lease, or set BRICK_TRACKER_UID';
+const STOPPED = 'The service stopped before the refresh ended';
+const NOT_CLAIMED = 'Another device took the request, or the website stopped waiting';
+/** The sets rule's cap on a name. */
+const MAX_NAME = 200;
+const REFRESH_KINDS: readonly string[] = ['all', 'details', 'prices'] satisfies RefreshKind[];
 
-export type RunKind = 'daily' | 'manual';
+/** daily: the 04:00 run. manual: "Refresh now". request: a refresh the website handed over. */
+export type RunKind = 'daily' | 'manual' | 'request';
 
 export interface LastRun {
   kind: RunKind;
@@ -57,9 +83,18 @@ export interface LastRun {
   /** The machine that ran it (the service's machine name). */
   machine: string;
   sets: number;
-  /** Sets whose prices were written. */
+  /** Sets whose prices were written (their details, for a request for details only). */
   priced: number;
   note?: string;
+}
+
+/** Set details through the service's browser, as the set-details, minifigure and image routes read them. */
+export interface DetailsReader {
+  /** GET /api/lego/:setNumber's answer, or null when neither LEGO.com nor Brickset knows the set. */
+  set(setNumber: string): Promise<SetDetailsAnswer | null>;
+  minifigures(setNumber: string): Promise<Minifigure[]>;
+  /** Adds the images it finds to `found`, by set number. */
+  images(setNumbers: string[], found: Record<string, string>): Promise<void>;
 }
 
 export interface RefreshStatus {
@@ -75,14 +110,42 @@ export interface RefreshDeps {
   store: () => FirestoreRest;
   /** The sets' market prices from the sources, as POST /api/prices-batch answers (lib/server-api.ts). */
   prices: (setNumbers: string[], sources: PriceSource[]) => Promise<Record<string, MarketPrices>>;
+  /** For the website's requests that ask for set details. */
+  details?: DetailsReader;
   machine: { id: string; name: string };
   dataDir: string;
   log: { info(message: string): void; warn(message: string): void };
   env?: Record<string, string | undefined>;
   now?: () => Date;
+  setGapMs?: number;
 }
 
-type SetRow = Pick<LegoSet, 'id' | 'setNumber' | 'name' | 'productImage'>;
+type SetRow = Pick<
+  LegoSet,
+  'id' | 'setNumber' | 'name' | 'productImage' | 'legoUrl' | 'legoPriceHuf' | 'minifiguresStatus'
+>;
+
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/**
+ * A refresh's write to a set: those fields only, and the server's time as
+ * updatedAt. The service account is not held to the rules, so it keeps to the
+ * fields the sets update rule allows (and the name to the rule's cap).
+ */
+function setWrite(id: string, update: Partial<LegoSet>): RestWrite {
+  const fields: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(update))
+    if (v !== undefined && isSetUpdatableField(k)) fields[k] = v;
+  if (typeof fields.name === 'string') fields.name = fields.name.slice(0, MAX_NAME);
+  return {
+    path: `sets/${id}`,
+    fields,
+    mask: Object.keys(fields),
+    serverTime: ['updatedAt'],
+    precondition: { exists: true },
+  };
+}
 
 const firstLine = (e: unknown) =>
   (e instanceof Error ? e.message : String(e)).split('\n')[0].slice(0, 300);
@@ -138,14 +201,21 @@ export function createRefreshJob(deps: RefreshDeps) {
     uid: string
   ): Promise<{ sets: SetRow[]; sources: PriceSource[] }> => {
     const db = deps.store();
-    const docs = await db.where('sets', 'userId', uid);
+    const docs = await db.where('sets', { userId: uid });
     const sets = docs
-      .map((d) => ({
-        id: d.id,
-        setNumber: d.data.setNumber as string,
-        name: typeof d.data.name === 'string' ? d.data.name : '',
-        productImage: typeof d.data.productImage === 'string' ? d.data.productImage : null,
-      }))
+      .map(
+        (d): SetRow => ({
+          id: d.id,
+          setNumber: d.data.setNumber as string,
+          name: typeof d.data.name === 'string' ? d.data.name : '',
+          productImage: typeof d.data.productImage === 'string' ? d.data.productImage : null,
+          legoUrl: typeof d.data.legoUrl === 'string' ? d.data.legoUrl : null,
+          legoPriceHuf: typeof d.data.legoPriceHuf === 'number' ? d.data.legoPriceHuf : 0,
+          minifiguresStatus: isRecord(d.data.minifiguresStatus)
+            ? (d.data.minifiguresStatus as Record<string, MinifigureStatus>)
+            : undefined,
+        })
+      )
       .filter((s) => typeof s.setNumber === 'string' && SET_NUMBER_RE.test(s.setNumber));
     const settings = await db.get(`userSettings/${uid}`);
     const stored = Array.isArray(settings?.data.priceSources)
@@ -160,7 +230,7 @@ export function createRefreshJob(deps: RefreshDeps) {
     const today = now().toISOString().split('T')[0];
     let priced = 0;
     for (let i = 0; i < sets.length; i += CHUNK) {
-      if (signal?.aborted) throw new Error('The service stopped before the refresh ended');
+      if (signal?.aborted) throw new Error(STOPPED);
       const chunk = sets.slice(i, i + CHUNK);
       const prices = await deps.prices([...new Set(chunk.map((s) => s.setNumber))], sources);
       for (const set of chunk) {
@@ -174,13 +244,7 @@ export function createRefreshJob(deps: RefreshDeps) {
           now().getTime()
         );
         const writes: RestWrite[] = [
-          {
-            path: `sets/${set.id}`,
-            fields: setUpdate,
-            mask: Object.keys(setUpdate),
-            serverTime: ['updatedAt'],
-            precondition: { exists: true },
-          },
+          setWrite(set.id, setUpdate),
           {
             path: `sets/${set.id}/priceHistory/${newAutoId()}`,
             fields: historyEntry,
@@ -194,6 +258,73 @@ export function createRefreshJob(deps: RefreshDeps) {
       if (running) running = { ...running, done: Math.min(i + CHUNK, sets.length) };
     }
     return priced;
+  };
+
+  /**
+   * Each set's details, minifigures and missing image, read and written as the
+   * page's refresh does (App.tsx, src/lib/detailsRefresh.ts). It updates the
+   * rows it writes, so a price step after it sees the new name and image. The
+   * count written. A browser that does not start stops it at once: every later
+   * page would fail the same way.
+   */
+  const detailSets = async (sets: SetRow[], signal?: AbortSignal): Promise<number> => {
+    const reader = deps.details;
+    if (!reader) throw new Error('This service does not read set details');
+    const db = deps.store();
+    const imaged = new Set(sets.filter((s) => s.productImage).map((s) => s.setNumber));
+    let written = 0;
+    for (const [i, set] of sets.entries()) {
+      if (i > 0) await sleep(deps.setGapMs ?? SET_GAP_MS, undefined, { signal }).catch(() => {});
+      if (signal?.aborted) throw new Error(STOPPED);
+      if (running) running = { ...running, done: i };
+      let update: Partial<LegoSet> | null;
+      try {
+        const details = await reader.set(set.setNumber);
+        if (details?.image) imaged.add(set.setNumber);
+        update = detailsRefreshWrites(set, details, now().getTime());
+        if (update && wantsMinifigures(set, update.name ?? '')) {
+          const figures = await reader.minifigures(set.setNumber).catch((e: unknown) => {
+            if (isScraperUnavailable(e)) throw e;
+            return [];
+          });
+          if (figures.length > 0) {
+            update.minifigures = figures;
+            update.minifiguresStatus = set.minifiguresStatus || {};
+          }
+        }
+      } catch (e) {
+        if (isScraperUnavailable(e)) throw e;
+        deps.log.warn(
+          `prices: the details of ${set.setNumber} could not be read (${firstLine(e)})`
+        );
+        continue;
+      }
+      if (!update) continue;
+      // false: the set was deleted while the run was on
+      if (await db.commit([setWrite(set.id, update)])) {
+        written++;
+        if (update.name) set.name = update.name;
+        if (update.productImage) set.productImage = update.productImage;
+      }
+    }
+    if (running) running = { ...running, done: sets.length };
+
+    const missing = [...new Set(sets.map((s) => s.setNumber))].filter((n) => !imaged.has(n));
+    if (missing.length === 0) return written;
+    if (signal?.aborted) throw new Error(STOPPED);
+    const found: Record<string, string> = {};
+    try {
+      await reader.images(missing, found);
+    } catch (e) {
+      if (isScraperUnavailable(e)) throw e;
+      deps.log.warn(`prices: the missing images could not be read (${firstLine(e)})`);
+    }
+    for (const set of sets) {
+      const image = imaged.has(set.setNumber) ? undefined : found[set.setNumber];
+      if (image && (await db.commit([setWrite(set.id, { productImage: image })])))
+        set.productImage = image;
+    }
+    return written;
   };
 
   /**
@@ -241,7 +372,39 @@ export function createRefreshJob(deps: RefreshDeps) {
     return 'elsewhere';
   };
 
-  const finishDaily = async (uid: string, day: string, error?: string) => {
+  /**
+   * Claims a request a website made (refreshRequests/{id}) as the desktop
+   * app's worker does in a transaction: one write on the version it read, so
+   * only one device takes it. The request, or null when it is not this
+   * account's to run now (taken, cancelled, stale, or not a request at all).
+   */
+  const claimRequest = async (uid: string, id: string): Promise<RefreshRequest | null> => {
+    if (!isValidDocId(id)) return null;
+    const db = deps.store();
+    const at = `${REFRESH_REQUESTS_COLLECTION}/${id}`;
+    const doc = await db.get(at);
+    const request = doc?.data as RefreshRequest | undefined;
+    const t = now();
+    if (
+      !doc ||
+      !request ||
+      request.userId !== uid ||
+      !REFRESH_KINDS.includes(request.kind) ||
+      !Array.isArray(request.setIds) ||
+      !shouldClaim(request, t.getTime())
+    )
+      return null;
+    const claim: RestWrite = {
+      path: at,
+      fields: { status: 'running', claimedAt: t.toISOString() },
+      mask: ['status', 'claimedAt'],
+      precondition: { version: doc.version },
+    };
+    return (await db.commit([claim])) ? request : null;
+  };
+
+  /** Ends a claimed request, as the desktop app's worker does: done, or failed with the reason. */
+  const finishRequest = async (id: string, error?: string) => {
     const fields: Record<string, unknown> = {
       status: error ? 'failed' : 'done',
       finishedAt: now().toISOString(),
@@ -249,7 +412,7 @@ export function createRefreshJob(deps: RefreshDeps) {
     };
     await deps.store().commit([
       {
-        path: `${REFRESH_REQUESTS_COLLECTION}/${dailyRequestId(uid, day)}`,
+        path: `${REFRESH_REQUESTS_COLLECTION}/${id}`,
         fields,
         mask: Object.keys(fields),
         precondition: { exists: true },
@@ -257,21 +420,58 @@ export function createRefreshJob(deps: RefreshDeps) {
     ]);
   };
 
-  /** One run, after the one before it (a refresh drives one browser). Rejects when it failed. */
-  const run = (kind: RunKind, signal?: AbortSignal): Promise<LastRun> => {
-    const next = queue.then(async () => {
+  /**
+   * One run, after the one before it (a refresh drives one browser). Rejects
+   * when it failed. A website's request (`requestId`) is claimed only when its
+   * turn comes, so a website waiting on a busy service gives up after 45 s and
+   * uses its own path, as with a busy desktop app; one it could not claim ends
+   * as skipped and is not recorded.
+   */
+  const run = (kind: RunKind, signal?: AbortSignal, requestId?: string): Promise<LastRun> => {
+    const next = queue.then(async (): Promise<LastRun> => {
       const startedAt = now().toISOString();
-      const base = { kind, startedAt, machine: deps.machine.name, sets: 0, priced: 0 };
+      let shown = kind;
+      const base = () => ({
+        kind: shown,
+        startedAt,
+        machine: deps.machine.name,
+        sets: 0,
+        priced: 0,
+      });
       let day: string | undefined;
       let uid: string | undefined;
-      let claimed = false;
-      running = { kind, done: 0, total: 0 };
+      // The request this run took and must finish.
+      let claimed: string | null = null;
+      if (!requestId) running = { kind, done: 0, total: 0 };
       try {
         const acct = await loadAccount();
         if (!acct) throw new Error(NO_ACCOUNT);
         uid = acct.uid;
-        const { sets, sources } = await loadAccountData(uid);
-        running = { kind, done: 0, total: sets.length };
+        let what: RefreshKind = 'prices';
+        let only: Set<string> | null = null;
+        if (requestId) {
+          const request = await claimRequest(uid, requestId);
+          if (!request)
+            return {
+              ...base(),
+              finishedAt: now().toISOString(),
+              outcome: 'skipped',
+              note: NOT_CLAIMED,
+            };
+          claimed = requestId;
+          what = request.kind;
+          only = new Set(request.setIds);
+          // A desktop app's 04:00 request (scheduleDailyRun) is the day's run.
+          const daily = dailyRequestId(uid, '');
+          if (requestId.startsWith(daily)) {
+            shown = 'daily';
+            day = requestId.slice(daily.length);
+          }
+          running = { kind: shown, done: 0, total: 0 };
+        }
+        const account = await loadAccountData(uid);
+        const sets = only ? account.sets.filter((s) => only.has(s.id)) : account.sets;
+        running = { kind: shown, done: 0, total: sets.length };
         if (kind === 'daily') {
           day = quotaDay(now());
           const claim = await claimDaily(
@@ -286,7 +486,7 @@ export function createRefreshJob(deps: RefreshDeps) {
                 : "A desktop app is running today's refresh";
             deps.log.info(`prices: ${note.toLowerCase()}; nothing to do here`);
             const skipped: LastRun = {
-              ...base,
+              ...base(),
               day,
               finishedAt: now().toISOString(),
               outcome: 'skipped',
@@ -295,27 +495,29 @@ export function createRefreshJob(deps: RefreshDeps) {
             record(skipped);
             return skipped;
           }
-          claimed = true;
+          claimed = dailyRequestId(uid, day);
         }
-        const priced = await priceSets(sets, sources, signal);
-        if (claimed && uid && day) await finishDaily(uid, day);
+        let written = 0;
+        if (what !== 'prices') written = await detailSets(sets, signal);
+        if (what !== 'details') written = await priceSets(sets, account.sources, signal);
+        if (claimed) await finishRequest(claimed);
         const done: LastRun = {
-          ...base,
+          ...base(),
           ...(day ? { day } : {}),
           finishedAt: now().toISOString(),
           outcome: 'done',
           sets: sets.length,
-          priced,
+          priced: written,
         };
-        deps.log.info(`prices: ${kind} refresh done, ${priced} of ${sets.length} sets written`);
+        deps.log.info(`prices: ${shown} refresh done, ${written} of ${sets.length} sets written`);
         record(done);
         return done;
       } catch (e) {
         const why = isScraperUnavailable(e) ? e.message : firstLine(e);
-        if (claimed && uid && day) await finishDaily(uid, day, why).catch(() => {});
-        deps.log.warn(`prices: the ${kind} refresh failed: ${why}`);
+        if (claimed) await finishRequest(claimed, why).catch(() => {});
+        deps.log.warn(`prices: the ${shown} refresh failed: ${why}`);
         record({
-          ...base,
+          ...base(),
           ...(day ? { day } : {}),
           finishedAt: now().toISOString(),
           outcome: 'failed',
@@ -335,6 +537,10 @@ export function createRefreshJob(deps: RefreshDeps) {
   return {
     /** The 04:00 run (the kit claims its slot through the lease first). */
     runDaily: (signal?: AbortSignal) => run('daily', signal),
+    /** A refresh the website asked for (refreshRequests/{id}), claimed when its turn comes. */
+    runRequest: (id: string, signal?: AbortSignal) => run('request', signal, id),
+    /** The account to refresh: the environment's, else the one the app named (one read). */
+    account: () => loadAccount(),
     /** "Refresh now": starts a run unless one is on; the page follows it through status(). */
     refreshNow(signal?: AbortSignal): { started: boolean } {
       if (running) return { started: false };

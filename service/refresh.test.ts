@@ -2,11 +2,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { isSetUpdatableField } from '../lib/data/setFields';
 import { scraperUnavailable } from '../lib/scraperErrors';
 import { quotaDay } from '../src/lib/dailyRun';
-import { dailyRequestId } from '../src/lib/desktopWorker';
+import { dailyRequestId, type RefreshRequest } from '../src/lib/desktopWorker';
 import type { MarketPrices, PriceSource } from '../src/types';
-import type { FirestoreRest, RestDoc, RestWrite } from './firestoreRest';
 import {
   ACCOUNT_DOC,
   CHUNK,
@@ -14,54 +14,9 @@ import {
   NO_ACCOUNT,
   STATUS_FILE,
   UID_VARIABLE,
+  type DetailsReader,
 } from './refresh';
-
-const SERVER_TIME = 'SERVER_TIME';
-
-/** Firestore in memory: versions, preconditions and server times as the REST commit applies them. */
-function memoryStore(seed: Record<string, Record<string, unknown>> = {}) {
-  const docs = new Map<string, { data: Record<string, unknown>; version: number }>();
-  let clock = 0;
-  for (const [p, data] of Object.entries(seed)) docs.set(p, { data, version: ++clock });
-  const commits: RestWrite[][] = [];
-  const store: FirestoreRest = {
-    async get(p) {
-      const d = docs.get(p);
-      return d
-        ? { id: p.split('/').pop()!, data: structuredClone(d.data), version: String(d.version) }
-        : null;
-    },
-    async where(collection, field, value) {
-      const out: RestDoc[] = [];
-      for (const [p, d] of docs) {
-        const parts = p.split('/');
-        if (parts.length === 2 && parts[0] === collection && d.data[field] === value)
-          out.push({ id: parts[1], data: structuredClone(d.data), version: String(d.version) });
-      }
-      return out;
-    },
-    async commit(writes) {
-      commits.push(writes);
-      for (const w of writes) {
-        const d = docs.get(w.path);
-        const pre = w.precondition;
-        if (pre && 'exists' in pre && pre.exists !== Boolean(d)) return false;
-        if (pre && 'version' in pre && (!d || String(d.version) !== pre.version)) return false;
-      }
-      for (const w of writes) {
-        const d = docs.get(w.path);
-        const fields = structuredClone(w.fields);
-        const data = w.mask
-          ? { ...(d?.data ?? {}), ...Object.fromEntries(w.mask.map((k) => [k, fields[k]])) }
-          : fields;
-        for (const k of w.serverTime ?? []) data[k] = SERVER_TIME;
-        docs.set(w.path, { data, version: ++clock });
-      }
-      return true;
-    },
-  };
-  return { store, docs, commits };
-}
+import { memoryStore, SERVER_TIME } from './testStore';
 
 const SOURCES: PriceSource[] = [
   {
@@ -381,6 +336,204 @@ describe('the local service refresh job', () => {
       },
     });
     await expect(job.runDaily(controller.signal)).rejects.toThrow(/stopped/);
+    expect(prices).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("the website's refresh requests in the local service", () => {
+  let dataDir: string;
+  const NOW = new Date('2026-12-01T10:00:00');
+  const uid = 'user1';
+  const at = 'refreshRequests/r1';
+
+  beforeEach(() => {
+    dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lt-requests-'));
+  });
+  afterEach(() => {
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  });
+
+  const request = (o: Partial<RefreshRequest> = {}) => ({
+    userId: uid,
+    kind: 'prices',
+    setIds: ['s0'],
+    status: 'pending',
+    requestedAt: new Date(NOW.getTime() - 5_000).toISOString(),
+    ...o,
+  });
+
+  function setup(seed: Record<string, Record<string, unknown>>, o: Partial<DetailsReader> = {}) {
+    const mem = memoryStore({
+      [ACCOUNT_DOC]: { uid },
+      [`userSettings/${uid}`]: { priceSources: SOURCES },
+      'sets/s0': { userId: uid, setNumber: '10305', name: 'Castle', productImage: null },
+      'sets/s1': {
+        userId: uid,
+        setNumber: '71045',
+        name: 'Minifigures Series 25',
+        productImage: 'https://img/kept.png',
+        legoPriceHuf: 1990,
+      },
+      'sets/s2': { userId: uid, setNumber: '42143', name: 'Ferrari', productImage: null },
+      ...seed,
+    });
+    const prices = vi.fn(async (setNumbers: string[]) =>
+      Object.fromEntries(setNumbers.map((n) => [n, quoteFor(n)]))
+    );
+    const set = vi.fn(
+      o.set ??
+        (async (n: string) => ({
+          name: `Set ${n}`,
+          priceHuf: 1000,
+          image: null,
+          url: `https://www.lego.com/hu-hu/product/${n}`,
+        }))
+    );
+    const minifigures = vi.fn(async () => [{ id: 'col25-1', name: 'Knight', image: null }]);
+    const images = vi.fn(async (setNumbers: string[], found: Record<string, string>) => {
+      for (const n of setNumbers) found[n] = `https://img/${n}.png`;
+    });
+    const job = createRefreshJob({
+      store: () => mem.store,
+      prices,
+      details: { set, minifigures, images },
+      machine: { id: 'm1', name: 'MINI-PC' },
+      dataDir,
+      log: { info: vi.fn(), warn: vi.fn() },
+      env: {},
+      now: () => NOW,
+      setGapMs: 0,
+    });
+    return { ...mem, job, prices, set, minifigures, images };
+  }
+
+  it('claims a pending request, prices only its sets and finishes it done', async () => {
+    const { job, docs, prices, set } = setup({ [at]: request({ setIds: ['s0', 's2'] }) });
+    expect(await job.runRequest('r1')).toMatchObject({
+      kind: 'request',
+      outcome: 'done',
+      sets: 2,
+      priced: 2,
+    });
+    expect(prices.mock.calls.map((c) => c[0])).toEqual([['10305', '42143']]);
+    expect(set).not.toHaveBeenCalled();
+    expect(docs.get(at)!.data).toEqual({
+      ...request({ setIds: ['s0', 's2'] }),
+      status: 'done',
+      claimedAt: NOW.toISOString(),
+      finishedAt: NOW.toISOString(),
+    });
+    expect(docs.get('sets/s0')!.data.marketPrices).toBeDefined();
+    expect(docs.get('sets/s1')!.data.marketPrices).toBeUndefined();
+    expect((await job.status()).lastRun).toMatchObject({ kind: 'request', machine: 'MINI-PC' });
+  });
+
+  it('reads details, minifigures and missing images for a details request, as the page does', async () => {
+    const { job, docs, prices, minifigures, images, commits } = setup({
+      [at]: request({ kind: 'details', setIds: ['s0', 's1'] }),
+    });
+    expect(await job.runRequest('r1')).toMatchObject({ outcome: 'done', sets: 2, priced: 2 });
+    expect(prices).not.toHaveBeenCalled();
+    expect(docs.get('sets/s0')!.data).toMatchObject({
+      name: 'Set 10305',
+      legoUrl: 'https://www.lego.com/hu-hu/product/10305',
+      legoPriceHuf: 1000,
+      hasFetchedLegoInfo: true,
+      lastLegoPriceRefreshTime: NOW.getTime(),
+      productImage: 'https://img/10305.png',
+      updatedAt: SERVER_TIME,
+    });
+    expect(docs.get('sets/s0')!.data.minifigures).toBeUndefined();
+    expect(docs.get('sets/s1')!.data).toMatchObject({
+      minifigures: [{ id: 'col25-1', name: 'Knight', image: null }],
+      minifiguresStatus: {},
+      productImage: 'https://img/kept.png',
+    });
+    expect(minifigures).toHaveBeenCalledTimes(1);
+    expect(images.mock.calls[0][0]).toEqual(['10305']);
+    const setWrites = commits.flat().filter((w) => w.path.startsWith('sets/'));
+    expect(setWrites.every((w) => w.mask!.every(isSetUpdatableField))).toBe(true);
+    expect(setWrites.every((w) => !('userId' in w.fields))).toBe(true);
+  });
+
+  it("runs the details, then the prices with the new name, for 'all'", async () => {
+    const { job, docs, prices, set } = setup({ [at]: request({ kind: 'all' }) });
+    expect(await job.runRequest('r1')).toMatchObject({ outcome: 'done', priced: 1 });
+    expect(set.mock.invocationCallOrder[0]).toBeLessThan(prices.mock.invocationCallOrder[0]);
+    expect(docs.get('sets/s0')!.data).toMatchObject({
+      name: 'Set 10305',
+      hasFetchedLegoInfo: true,
+    });
+    expect(docs.get('sets/s0')!.data.marketPrices).toBeDefined();
+  });
+
+  it("keeps a set's name to the rule's cap", async () => {
+    const { job, docs } = setup(
+      { [at]: request({ kind: 'details' }) },
+      { set: async () => ({ name: 'x'.repeat(300), priceHuf: 1 }) }
+    );
+    await job.runRequest('r1');
+    expect((docs.get('sets/s0')!.data.name as string).length).toBe(200);
+  });
+
+  it.each([
+    ['one another device is running', { status: 'running' as const }],
+    ['a cancelled one', { status: 'cancelled' as const }],
+    ['a stale one', { requestedAt: new Date(NOW.getTime() - 2 * 60_000).toISOString() }],
+    ["another account's", { userId: 'someone' }],
+    ['one of a kind it does not know', { kind: 'everything' as RefreshRequest['kind'] }],
+  ])('leaves alone %s', async (_, change) => {
+    const { job, docs, prices } = setup({ [at]: request(change) });
+    const before = structuredClone(docs.get(at));
+    expect(await job.runRequest('r1')).toMatchObject({ outcome: 'skipped' });
+    expect(docs.get(at)).toEqual(before);
+    expect(prices).not.toHaveBeenCalled();
+    expect((await job.status()).lastRun).toBeNull();
+  });
+
+  it('loses the claim to a website that cancelled it first', async () => {
+    const { job, docs, store, prices } = setup({ [at]: request() });
+    const get = store.get.bind(store);
+    store.get = async (p) => {
+      const doc = await get(p);
+      if (p === at && doc)
+        docs.set(at, { data: { ...doc.data, status: 'cancelled' }, version: 999 });
+      return doc;
+    };
+    expect(await job.runRequest('r1')).toMatchObject({ outcome: 'skipped' });
+    expect(docs.get(at)!.data.status).toBe('cancelled');
+    expect(prices).not.toHaveBeenCalled();
+  });
+
+  it('fails the request with the reason when the browser does not start, and stops there', async () => {
+    const { job, docs, set, images } = setup(
+      { [at]: request({ kind: 'details', setIds: ['s0', 's2'] }) },
+      {
+        set: async () => {
+          throw scraperUnavailable("The local service's browser did not start");
+        },
+      }
+    );
+    await expect(job.runRequest('r1')).rejects.toThrow(/did not start/);
+    expect(set).toHaveBeenCalledTimes(1);
+    expect(images).not.toHaveBeenCalled();
+    expect(docs.get(at)!.data).toMatchObject({
+      status: 'failed',
+      error: "The local service's browser did not start",
+    });
+  });
+
+  it("runs a desktop app's 04:00 request as the day's run", async () => {
+    const day = quotaDay(NOW);
+    const daily = `refreshRequests/${dailyRequestId(uid, day)}`;
+    const { job, docs, prices } = setup({ [daily]: request() });
+    expect(await job.runRequest(dailyRequestId(uid, day))).toMatchObject({
+      kind: 'daily',
+      day,
+      outcome: 'done',
+    });
+    expect(docs.get(daily)!.data.status).toBe('done');
+    expect(await job.runDaily()).toMatchObject({ outcome: 'skipped' });
     expect(prices).toHaveBeenCalledTimes(1);
   });
 });

@@ -78,7 +78,7 @@ describe("the local service's Firestore REST client", () => {
         ],
       },
     ]);
-    const rows = await client(f).where('sets', 'userId', 'u1');
+    const rows = await client(f).where('sets', { userId: 'u1' });
     expect(rows).toEqual([{ id: 'a', data: { userId: 'u1' }, version: 't1' }]);
     expect(calls[0].url).toBe(`${DOCS}:runQuery`);
     expect(JSON.parse(String(calls[0].init.body))).toEqual({
@@ -93,6 +93,20 @@ describe("the local service's Firestore REST client", () => {
         },
       },
     });
+  });
+
+  it('queries by several fields at once, all of them equal', async () => {
+    const { f, calls } = fakeFetch([{ status: 200, body: [{ readTime: 't' }] }]);
+    expect(await client(f).where('refreshRequests', { userId: 'u1', status: 'pending' })).toEqual(
+      []
+    );
+    const equal = (field: string, value: string) => ({
+      fieldFilter: { field: { fieldPath: field }, op: 'EQUAL', value: { stringValue: value } },
+    });
+    expect(JSON.parse(String(calls[0].init.body)).structuredQuery.where).toEqual({
+      compositeFilter: { op: 'AND', filters: [equal('userId', 'u1'), equal('status', 'pending')] },
+    });
+    await expect(client(f).where('sets', {})).rejects.toThrow(/at least one/);
   });
 
   it('commits masks, server times and preconditions in one request', async () => {
