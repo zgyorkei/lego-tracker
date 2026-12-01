@@ -948,6 +948,72 @@ async function scrapeLegoInfoViaBrowser(
   };
 }
 
+// The local-browser branches of the set-details, minifigure and image routes,
+// as functions: the routes call them with the desktop app's scraper, and the
+// local service (service/) runs them for the refreshes it answers.
+
+/** A set's details as GET /api/lego/:setNumber answers them. */
+export type SetDetails = LegoInfo;
+
+/**
+ * GET /api/lego/:setNumber with a local browser, no AI: LEGO.com first,
+ * Brickset for gaps, and a name without a price returned provisional (the
+ * way Gemini results from fan sites are). Null when neither knows the set.
+ */
+export async function setDetailsViaBrowser(
+  setNumber: string,
+  skipImage: boolean,
+  browserHtml: HtmlFetcher
+): Promise<SetDetails | null> {
+  const info = await scrapeLegoInfoViaBrowser(setNumber, skipImage, browserHtml);
+  if (info.result) return info.result;
+  if (!info.name) return null;
+  return {
+    name: info.name,
+    priceHuf: 0,
+    image: info.image,
+    url: `https://www.lego.com/hu-hu/product/${setNumber}`,
+    isTemporary: true,
+    releaseDate: null,
+  };
+}
+
+/** GET /api/minifigures/:setNumber with a local browser: Brickset by plain request, then through the browser. */
+export async function minifiguresViaBrowser(
+  setNumber: string,
+  browserHtml: HtmlFetcher
+): Promise<MinifigureInfo[]> {
+  const figures = await scrapeMinifigures(setNumber, axiosHtml);
+  return figures.length ? figures : scrapeMinifigures(setNumber, browserHtml);
+}
+
+/**
+ * POST /api/batch-images' scraping into `found`: a plain request for every
+ * set (bounded concurrency), then, with a local browser, LEGO.com and
+ * Brickset in it for the misses, one at a time. Returns the sets still
+ * without an image.
+ */
+export async function scrapeSetImages(
+  setNumbers: string[],
+  browserHtml: HtmlFetcher | null,
+  found: Record<string, string>
+): Promise<string[]> {
+  const missing: string[] = [];
+  await mapWithConcurrency(setNumbers, OUTBOUND_CONCURRENCY, async (setNumber) => {
+    const img = await scrapeSetImage(setNumber);
+    if (img) found[setNumber] = img;
+    else missing.push(setNumber);
+  });
+  if (!browserHtml) return missing;
+  const still: string[] = [];
+  for (const setNumber of missing) {
+    const img = await scrapeSetImage(setNumber, browserHtml, true);
+    if (img) found[setNumber] = img;
+    else still.push(setNumber);
+  }
+  return still;
+}
+
 /**
  * Set details from Brickset, then LEGO.com. `result` is set when a usable
  * answer was found; otherwise the best name and image seen are returned so a
@@ -1475,13 +1541,11 @@ export function registerApiRoutes(app: Express, options: ApiOptions = {}): void 
       return res.status(400).json({ error: 'setNumber must be alphanumeric, max 20 chars' });
     }
     try {
-      // 1-2. Brickset's minifigs-in-set page, then its series search.
-      let results: any[] = await scrapeMinifigures(setNumber, axiosHtml);
-
-      // 3a. Desktop: the same Brickset pages through the local browser.
-      if (results.length === 0 && browserHtml) {
-        results = await scrapeMinifigures(setNumber, browserHtml);
-      }
+      // 1-2. Brickset's minifigs-in-set page, then its series search; 3a. on
+      // the desktop, the same Brickset pages through the local browser.
+      let results: any[] = browserHtml
+        ? await minifiguresViaBrowser(setNumber, browserHtml)
+        : await scrapeMinifigures(setNumber, axiosHtml);
 
       // 3b. Web: Gemini search if still empty.
       if (results.length === 0 && !browserHtml && process.env.GEMINI_API_KEY) {
@@ -1535,21 +1599,9 @@ export function registerApiRoutes(app: Express, options: ApiOptions = {}): void 
     const results: Record<string, string> = {};
 
     try {
-      // 1. Scrape each set's image with cheerio first, bounded concurrency.
-      const missing: string[] = [];
-      await mapWithConcurrency(setNumbers as string[], OUTBOUND_CONCURRENCY, async (setNumber) => {
-        const img = await scrapeSetImage(setNumber);
-        if (img) results[setNumber] = img;
-        else missing.push(setNumber);
-      });
-
-      // 2a. Desktop: retry the misses through the local browser, one at a time.
-      if (missing.length > 0 && browserHtml) {
-        for (const setNumber of missing) {
-          const img = await scrapeSetImage(setNumber, browserHtml, true);
-          if (img) results[setNumber] = img;
-        }
-      }
+      // 1. Scrape each set's image with cheerio first, bounded concurrency;
+      // 2a. on the desktop, the misses through the local browser, one at a time.
+      const missing = await scrapeSetImages(setNumbers as string[], browserHtml, results);
 
       // 2b. Web: Gemini fallback only for the sets scraping could not resolve.
       if (missing.length > 0 && !browserHtml && process.env.GEMINI_API_KEY) {
@@ -1712,49 +1764,49 @@ Return ONLY a JSON object mapping each set number to its image URL. Example form
     }
 
     const legoUrlHuf = `https://www.lego.com/hu-hu/product/${setNumber}`;
-
-    // 1-2. Desktop: LEGO.com in the local browser first, Brickset for gaps.
-    // Web: Brickset, then LEGO.com, by plain request (LEGO.com often blocks
-    // or renders its price client-side, hence Brickset first there).
     // Express 4 does not catch an async handler's rejection: unanswered, the
     // request would hang and the process log an unhandled rejection.
-    let info: Awaited<ReturnType<typeof scrapeLegoInfo>>;
-    try {
-      info = browserHtml
-        ? await scrapeLegoInfoViaBrowser(setNumber, skipImage, browserHtml)
-        : await scrapeLegoInfo(setNumber, skipImage, axiosHtml);
-    } catch (e) {
+    const lookupFailed = (e: unknown) => {
       if (answerScraperUnavailable(res, e)) return;
       console.error(`Set info lookup failed for ${setNumber}:`, e);
-      return res
+      res
         .status(500)
         .json({ error: `Set info lookup failed: ${(e as Error)?.message || String(e)}` });
-    }
-    if (info.result) {
-      console.log(`Set info fetched for ${setNumber}:`, info.result);
-      return res.json(info.result);
-    }
-    // The best name and image seen, for the fallbacks below.
-    const fallbackName = info.name;
-    const fallbackImage = info.image;
+    };
 
-    // 3a. Desktop: no AI. A name without a price still beats an error, so it
-    // is returned marked provisional, the way Gemini results from fan sites are.
+    // 1-3a. Desktop: LEGO.com in the local browser first, Brickset for gaps,
+    // no AI (setDetailsViaBrowser).
     if (browserHtml) {
-      if (fallbackName) {
-        return res.json({
-          name: fallbackName,
-          priceHuf: 0,
-          image: fallbackImage,
-          url: legoUrlHuf,
-          isTemporary: true,
-          releaseDate: null,
-        });
+      let details: SetDetails | null;
+      try {
+        details = await setDetailsViaBrowser(setNumber, skipImage, browserHtml);
+      } catch (e) {
+        return lookupFailed(e);
+      }
+      if (details) {
+        console.log(`Set info fetched for ${setNumber}:`, details);
+        return res.json(details);
       }
       return res
         .status(404)
         .json({ error: `Set ${setNumber} was not found on Brickset or LEGO.com.` });
     }
+
+    // 1-2. Web: Brickset, then LEGO.com, by plain request (LEGO.com often
+    // blocks or renders its price client-side, hence Brickset first there).
+    let info: Awaited<ReturnType<typeof scrapeLegoInfo>>;
+    try {
+      info = await scrapeLegoInfo(setNumber, skipImage, axiosHtml);
+    } catch (e) {
+      return lookupFailed(e);
+    }
+    if (info.result) {
+      console.log(`Set info fetched for ${setNumber}:`, info.result);
+      return res.json(info.result);
+    }
+    // The best name and image seen, for the fallback below.
+    const fallbackName = info.name;
+    const fallbackImage = info.image;
 
     // 3b. Web: Gemini search.
     console.warn(
