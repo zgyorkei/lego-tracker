@@ -283,6 +283,16 @@ exclusive.
   origins are never touched; updates take over at once (`update: 'auto'`). The
   worker is registered on the production website only (`src/lib/pwa.ts`), not
   in dev or the desktop build (`--mode desktop` has no PWA).
+- **The installed Chrome app has a tray icon from desktop-kit's local service**
+  (`src/lib/trayService.ts`, `useTrayService`; off in the desktop app and Demo
+  Mode). Its menu is the desktop tray's: Open, Refresh prices now and
+  Settings... (quick actions: `/?filter=planned&refresh=prices` and
+  `/?open=storage`, which opens `WebStorageDialog`), Start with Windows (the
+  service's own start at sign-in, not the app's) and Quit (`window.close()`).
+  The tooltip is `storageLine` (`src/lib/storageSummary.ts`). pwa-kit 0.6.0's
+  `connectService` drops fields it does not know, so the page posts `status`
+  and `menu` to `/tray/bricktracker` itself; keep both in step with
+  desktop-kit's `MENU_TOKEN`.
 - **Automatic refresh is desktop-only**, daily at 04:00 local. The scheduler
   in `App.tsx` is gated on `isDesktopApp` (`src/lib/platform.ts`, set by the
   Electron preload). The web app refreshes only when asked, so it does not
