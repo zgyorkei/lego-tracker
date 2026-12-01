@@ -20,10 +20,12 @@ import { useSets } from './hooks/useSets';
 import { useSession } from './hooks/useSession';
 import { useDesktopSync } from './hooks/useDesktopSync';
 import { StorageStatus } from './components/StorageStatus';
+import { WebStorageDialog } from './components/WebStorageDialog';
 import { DataStatusBanner } from './components/DataStatusBanner';
 import { usePlannedList } from './hooks/usePlannedList';
 import { useRetiringWatch } from './hooks/useRetiringWatch';
 import { useTrayService } from './hooks/useTrayService';
+import { useOnline } from './hooks/useOnline';
 import { TRAY_COUNT } from './lib/trayService';
 import { RetiringBell, RetiringToast } from './components/RetiringNotices';
 import { firebaseSession } from './data/firebaseSession';
@@ -40,7 +42,7 @@ import {
 } from './data/googleWebSession';
 import type { DataBackend, SessionProvider } from './data/types';
 import { DataSourceBanner } from './components/DataSourceBanner';
-import { classifyFirebaseError, isProblem, type Health } from './lib/dataHealth';
+import { classifyFirebaseError, isProblem, stepsFor, type Health } from './lib/dataHealth';
 import {
   FIRESTORE_PROBE_MS,
   canChooseSource,
@@ -90,6 +92,8 @@ import { usePriceSources } from './hooks/usePriceSources';
 import { desktopMode, isDesktopApp, openDesktopSettings } from './lib/platform';
 import { scraperFailureOf } from './lib/desktopWorker';
 import { firebaseAvailable } from './lib/firebase';
+import { firebaseConfig } from './lib/firebaseConfig';
+import { storageLine } from './lib/storageSummary';
 
 // The desktop app works from its copy on this PC (desktop/src/store, through
 // the preload bridge) with its own session. The website signs in to Firebase
@@ -415,10 +419,6 @@ export default function App() {
   // Planned sets that LEGO lists as last chance carry retiringSince (and sort first).
   const retiring = useRetiringWatch(sets, !isDemoMode && !loading && !setsError);
   const activeSets = isDemoMode ? mockSets : retiring.sets;
-
-  // The local service's tray icon for the installed Chrome app: reports this app open and its notification count.
-  // No count is defined for Brick Tracker yet (CHROME.LT.COUNT sets it), so it reports 0.
-  useTrayService(!isDesktopApp && !isDemoMode, TRAY_COUNT);
 
   useEffect(() => {
     fetch('/api/exchange-rates')
@@ -803,8 +803,9 @@ export default function App() {
     }
   }
   const quickRefresh = useRef(false);
-  // One window: an action chosen while the app is open (pwa-kit/launch) waits here like the first one, and runs
-  // once signed in. The tick makes the effects below look again when it arrives.
+  const [showStorage, setShowStorage] = useState(false);
+  // One window: an action chosen while the app is open (pwa-kit/launch, or the tray menu) waits here like the
+  // first one, and runs once signed in. The tick makes the effects below look again when it arrives.
   const [quickTick, setQuickTick] = useState(0);
   useEffect(
     () =>
@@ -816,6 +817,12 @@ export default function App() {
   );
   useEffect(() => {
     const action = quickAction.current;
+    if (action?.storage) {
+      quickAction.current = null;
+      if (isDesktopApp) openDesktopSettings();
+      else setShowStorage(true);
+      return;
+    }
     if (!action || !uid || loading) return;
     quickAction.current = null;
     if (action.filter) setFilter(action.filter);
@@ -827,6 +834,40 @@ export default function App() {
     quickRefresh.current = false;
     if (filteredSets.length > 0) void batchRefreshRef.current();
   }, [filter, loading, filteredSets.length, quickTick]);
+
+  // The local service's tray icon for the installed Chrome app: the desktop app's tray menu (Refresh prices now and
+  // Settings... arrive as quick actions, Quit closes the window) and a tooltip about this device's data. No count is
+  // defined for Brick Tracker yet (CHROME.LT.COUNT sets it), so it reports 0.
+  const online = useOnline();
+  const onTrayAction = useCallback((url: string) => {
+    let action: QuickAction | null;
+    try {
+      action = readQuickAction(new URL(url, window.location.href).search);
+    } catch {
+      return;
+    }
+    if (!action) return;
+    quickAction.current = action;
+    setQuickTick((n) => n + 1);
+  }, []);
+  const onTrayQuit = useCallback(() => window.close(), []);
+  const trayHandlers = useMemo(
+    () => ({ onQuickAction: onTrayAction, onQuit: onTrayQuit }),
+    [onTrayAction, onTrayQuit]
+  );
+  useTrayService(
+    !isDesktopApp && !isDemoMode,
+    TRAY_COUNT,
+    storageLine({
+      signedIn: Boolean(user),
+      loading,
+      source,
+      problem: firestoreHealth !== null,
+      online,
+      sets,
+    }),
+    trayHandlers
+  );
   // Daily refresh at 04:00 local time.
   //
   // Desktop app only. Automatic refreshes moved there because it scrapes with a
@@ -1464,6 +1505,25 @@ export default function App() {
       >
         <Plus size={24} />
       </button>
+
+      {showStorage && !isDesktopApp && (
+        <WebStorageDialog
+          onClose={() => setShowStorage(false)}
+          signedIn={Boolean(user)}
+          source={source}
+          projectId={source === 'firestore' ? (firebaseConfig?.projectId ?? null) : null}
+          problem={firestoreHealth ? stepsFor(firestoreHealth.kind).title : null}
+          switched={choice.switched}
+          online={online}
+          sets={sets}
+          canChoose={canChoose && !isDemoMode}
+          preference={preference}
+          onPreference={(next) => {
+            setPreference(next);
+            writeSourcePreference(next);
+          }}
+        />
+      )}
 
       <AnimatePresence>
         {showPriceSourcesSetting && (
