@@ -35,6 +35,12 @@ import { formatPrice as formatPriceUtil, convertFromHuf } from '../lib/currency'
 import { Modal } from './Modal';
 import { isDesktopApp } from '../lib/platform';
 import { identityFromQuotes, mergeLookupName } from '../lib/setIdentity';
+import {
+  checkSeriesFigures,
+  fetchSetFigures,
+  isMinifigureSeries,
+  wantsFigures,
+} from '../lib/minifigureSeries';
 import type { DelegateOutcome } from '../lib/desktopWorker';
 
 // Lazy so recharts (~350 kB with its d3 deps) is only fetched when a user
@@ -249,6 +255,19 @@ const SetCardComponent: React.FC<SetCardProps> = ({
     }
   }, [set.setNumber, set.status]);
 
+  // A series without figures (added before Brickset listed them) asks again
+  // when its card shows; checkSeriesFigures paces it.
+  const seriesWithoutFigures = !readOnly && !set.minifigures?.length && isMinifigureSeries(set);
+  useEffect(() => {
+    if (!seriesWithoutFigures) return;
+    void checkSeriesFigures({ setNumber: set.setNumber, name: set.name }).then((figures) => {
+      if (!figures) return;
+      onUpdate(set.id, { minifigures: figures }).catch(() => {
+        /* useSets already surfaced the failure */
+      });
+    });
+  }, [seriesWithoutFigures, set.id, set.setNumber, set.name, onUpdate]);
+
   const refreshLegoData = async (updateInfo: boolean, updatePrice: boolean) => {
     if (updateInfo) setLoadingLegoInfo(true);
     if (updatePrice) setLoadingLegoPrice(true);
@@ -295,27 +314,18 @@ const SetCardComponent: React.FC<SetCardProps> = ({
           updates.legoUrl = data.url || set.legoUrl;
         }
 
-        if (
-          (updates.name || '').toLowerCase().includes('minifigure') ||
-          set.setNumber.length > 5 ||
-          set.name.toLowerCase().includes('minifigure')
-        ) {
+        if (wantsFigures(set, updates.name)) {
           if (onStatusUpdate && !set.minifigures) {
             onStatusUpdate({
               setId: set.setNumber,
               message: 'Fetching Minifigures',
             });
           }
-          try {
-            const mfRes = await fetch(`/api/minifigures/${set.setNumber}`);
-            if (mfRes.ok) {
-              const mfData = await mfRes.json();
-              if (mfData.figures && mfData.figures.length > 0) {
-                updates.minifigures = mfData.figures;
-                updates.minifiguresStatus = set.minifiguresStatus || {};
-              }
-            }
-          } catch (e) {}
+          const figures = await fetchSetFigures(set.setNumber).catch(() => null);
+          if (figures && figures.length > 0) {
+            updates.minifigures = figures;
+            updates.minifiguresStatus = set.minifiguresStatus || {};
+          }
         }
       }
 
@@ -1212,7 +1222,8 @@ const SetCardComponent: React.FC<SetCardProps> = ({
                   exit={{ scale: 0.95 }}
                   className="bg-white rounded-xl shadow-2xl p-6 w-full max-w-sm relative"
                 >
-                  <button title="Close"
+                  <button
+                    title="Close"
                     onClick={() => setShowOrderDialog(false)}
                     aria-label="Close"
                     className="absolute top-4 right-4 text-gray-400 hover:text-gray-900"

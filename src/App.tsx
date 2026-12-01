@@ -65,6 +65,7 @@ import { PlannedListDialog } from './components/PlannedListDialog';
 import { TeachSourcePanel } from './components/TeachSourcePanel';
 import { SourceIdInput } from './components/SourceIdInput';
 import { identityFromQuotes, mergeLookupName } from './lib/setIdentity';
+import { fetchSetFigures, isMinifigureSeries, wantsFigures } from './lib/minifigureSeries';
 import { withSetDates } from './lib/setDates';
 import { compareSets } from './lib/sortSets';
 import { scheduleDailyRun, useDesktopWorker, type RunRefresh } from './hooks/useDesktopWorker';
@@ -155,9 +156,7 @@ const getMockSets = (): LegoSet[] => {
   const medium = sourceSets.filter((s) => s.priority === 'medium');
   const low = sourceSets.filter((s) => s.priority === 'low');
   const minifigs = sourceSets.filter(
-    (s) =>
-      (s.minifigures && s.minifigures.length > 0) ||
-      (s.name && s.name.toLowerCase().includes('minifigure'))
+    (s) => (s.minifigures && s.minifigures.length > 0) || isMinifigureSeries(s)
   );
   const purchased = sourceSets.filter((s) => s.status === 'ordered');
 
@@ -613,22 +612,13 @@ export default function App() {
                   updates.legoPriceHuf = legoData.priceHuf;
                 }
 
-                if (
-                  (finalName || '').toLowerCase().includes('minifigure') ||
-                  set.setNumber.length > 5 ||
-                  set.name.toLowerCase().includes('minifigure')
-                ) {
+                if (wantsFigures(set, finalName)) {
                   setActiveOperation({ setId: set.setNumber, message: 'Fetching Minifigures' });
-                  try {
-                    const mfRes = await fetch(`/api/minifigures/${set.setNumber}`);
-                    if (mfRes.ok) {
-                      const mfData = await mfRes.json();
-                      if (mfData.figures && mfData.figures.length > 0) {
-                        updates.minifigures = mfData.figures;
-                        updates.minifiguresStatus = set.minifiguresStatus || {};
-                      }
-                    }
-                  } catch (e) {}
+                  const figures = await fetchSetFigures(set.setNumber).catch(() => null);
+                  if (figures && figures.length > 0) {
+                    updates.minifigures = figures;
+                    updates.minifiguresStatus = set.minifiguresStatus || {};
+                  }
                 }
 
                 await updateSet(set.id, updates);
