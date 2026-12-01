@@ -160,6 +160,29 @@ Firestore's health: in Auto a classified Firestore failure switches to Drive
 when a Drive session exists, else the banner's "Use my desktop's copy" is
 the sign-in click; `probeFirestore` every 5 min offers "Switch back".
 
+**The 04:00 refresh also runs as a local service** (`service/`, CHROME.LT.REFRESH):
+`lt-prices`, a leased desktop-kit service (`service/prices.mjs`, registered
+once per machine with `desktop-kit-service services add`), runs on the
+machine holding lego-tracker's lease (the mini PC when the laptop is off).
+It is its own npm package (desktop-kit from `vendor/desktop-kit-0.1.0.tgz`,
+packed from desktop-kit f8c76b0, and playwright-core), so Playwright never
+reaches the Vercel install; the root typecheck and tests cover it, CI
+installs it first. It reads shops with `desktop-kit/scraper` (Playwright over
+its pipe; Playwright's Chromium, then the installed Edge, then Chrome; en-US,
+off-screen, person-paced) through `service/kitScraper.ts`, the same recipes
+and helpers as `desktop/src/scraper/engine.ts`, and prices through
+`batchMarketPrices` (`lib/server-api.ts`). Firestore is the lease's own
+service account over REST (`service/firestoreRest.ts`; the kit reads the key,
+this code only gets tokens), so it writes what the clients write
+(`priceRefreshWrites`, `src/lib/priceRefresh.ts`) and claims the day's
+`refreshRequests/daily-<uid>-<day>` first, which keeps a desktop app still
+signed in from running the day again. The account is `BRICK_TRACKER_UID`, else
+the one the website named (POST `/account`, kept at `localService/lego-tracker`,
+which no client rule reaches). The website shows it (`useRefreshService`,
+`ServiceRefreshPanel`): the last run and its machine with Refresh now on the
+lease holder, else which machine runs it. `npm run test:service-browser` runs
+the scraper on fixture pages on 127.0.0.1 with a real browser (not in CI).
+
 **Routing is hand-rolled** in `src/main.tsx` by matching `window.location.pathname`.
 There is no router library. `App` and `RegistryView` are lazy-loaded and mutually
 exclusive.
