@@ -33,7 +33,7 @@ import {
 import { format } from 'date-fns';
 import { formatPrice as formatPriceUtil, convertFromHuf } from '../lib/currency';
 import { Modal } from './Modal';
-import { isDesktopApp } from '../lib/platform';
+import { hasLocalBrowser, lookupFetch } from '../lib/platform';
 import { identityFromQuotes, mergeLookupName } from '../lib/setIdentity';
 import type { DelegateOutcome } from '../lib/desktopWorker';
 
@@ -276,7 +276,7 @@ const SetCardComponent: React.FC<SetCardProps> = ({
     try {
       const shouldSkipImage = !updateInfo;
 
-      const res = await fetch(`/api/lego/${set.setNumber}?skipImage=${shouldSkipImage}`);
+      const res = await lookupFetch(`/api/lego/${set.setNumber}?skipImage=${shouldSkipImage}`);
       if (res.status === 429) {
         throw new Error('Rate limit exceeded (429)');
       }
@@ -307,7 +307,7 @@ const SetCardComponent: React.FC<SetCardProps> = ({
             });
           }
           try {
-            const mfRes = await fetch(`/api/minifigures/${set.setNumber}`);
+            const mfRes = await lookupFetch(`/api/minifigures/${set.setNumber}`);
             if (mfRes.ok) {
               const mfData = await mfRes.json();
               if (mfData.figures && mfData.figures.length > 0) {
@@ -352,8 +352,9 @@ const SetCardComponent: React.FC<SetCardProps> = ({
     if (onStatusUpdate) {
       onStatusUpdate({
         setId: set.setNumber,
-        // The desktop app reads shop pages in its own browser, no AI involved.
-        message: isDesktopApp
+        // The desktop app or the local service reads shop pages in its own
+        // browser, no AI involved.
+        message: hasLocalBrowser()
           ? 'Reading market prices in the local browser'
           : 'Fetching Market Price using Gemini',
       });
@@ -376,7 +377,7 @@ const SetCardComponent: React.FC<SetCardProps> = ({
 
     try {
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      const res = await fetch(`/api/prices/${set.setNumber}`, {
+      const res = await lookupFetch(`/api/prices/${set.setNumber}`, {
         method: 'POST',
         headers,
         body: JSON.stringify({ sources: priceSources }),
@@ -1212,7 +1213,8 @@ const SetCardComponent: React.FC<SetCardProps> = ({
                   exit={{ scale: 0.95 }}
                   className="bg-white rounded-xl shadow-2xl p-6 w-full max-w-sm relative"
                 >
-                  <button title="Close"
+                  <button
+                    title="Close"
                     onClick={() => setShowOrderDialog(false)}
                     aria-label="Close"
                     className="absolute top-4 right-4 text-gray-400 hover:text-gray-900"

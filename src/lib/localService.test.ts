@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   checkLocalService,
+  checkLookupService,
   lastRunLine,
   LOCAL_SERVICE_URL,
+  lookupRunning,
   notHereLine,
   startServiceRefresh,
   viewFromHealth,
@@ -96,5 +98,38 @@ describe('the local service, as the website sees it', () => {
     expect(notHereLine({ kind: 'standby', holder: 'MINI-PC', state: 'waiting' })).toBe(
       "MINI-PC holds Brick Tracker's lease and runs the 04:00 refresh."
     );
+  });
+});
+
+describe('the lookup service, as the website sees it', () => {
+  const withLookup = (state: string, holds = false) => ({
+    ...health({ holds }),
+    services: [{ name: 'lt-lookup', app: 'lego-tracker', kind: 'local', state }],
+  });
+
+  it('is up when lt-lookup runs on this PC, whoever holds the lease', () => {
+    expect(lookupRunning(withLookup('running'))).toBe(true);
+    expect(lookupRunning(withLookup('running', true))).toBe(true);
+    expect(lookupRunning(withLookup('starting'))).toBe(false);
+    expect(lookupRunning(withLookup('failed'))).toBe(false);
+    expect(lookupRunning(health({ state: 'running', holds: true }))).toBe(false);
+    expect(lookupRunning({ ...withLookup('running'), service: 'something-else' })).toBe(false);
+    expect(lookupRunning(null)).toBe(false);
+  });
+
+  it('is down when nothing answers on 127.0.0.1 or the health route refuses', async () => {
+    const refused = vi.fn(async () => {
+      throw new TypeError('Failed to fetch');
+    }) as unknown as typeof fetch;
+    expect(await checkLookupService(refused)).toBe(false);
+    const forbidden = vi.fn(
+      async () => new Response(JSON.stringify({ error: 'Not allowed' }), { status: 403 })
+    ) as unknown as typeof fetch;
+    expect(await checkLookupService(forbidden)).toBe(false);
+    const up = vi.fn(
+      async () => new Response(JSON.stringify(withLookup('running')))
+    ) as unknown as typeof fetch;
+    expect(await checkLookupService(up)).toBe(true);
+    expect(vi.mocked(up).mock.calls[0][0]).toBe(`${LOCAL_SERVICE_URL}/health?app=lego-tracker`);
   });
 });

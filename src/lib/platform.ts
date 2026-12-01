@@ -1,6 +1,7 @@
 import { firebaseMissing, usesFirebase, type DesktopAppConfig } from '../../lib/appConfig';
 import type { DesktopStoreBridge } from '../../lib/data/storeBridge';
 import type { DesktopDriveBridge } from '../../lib/drive/bridge';
+import { LOCAL_SERVICE_URL, LOOKUP_SERVICE } from './localService';
 
 // The desktop (Electron) build exposes a bridge object on window from its
 // preload script. Its presence is the single switch between the two runtimes:
@@ -60,3 +61,67 @@ export const openDesktopSettings = (): void =>
   void window.legoTrackerDesktop?.openSettings?.().catch((err: unknown) => {
     console.error('Could not open the settings', err);
   });
+
+// Who reads LEGO.com, Brickset and the shops with a real browser, no AI: the
+// desktop app (its own server answers /api/*), or on the website the local
+// service on this PC (service/lookup.mjs) while its health route says it
+// runs. Without either, the website's routes answer, with Gemini where they
+// need it. The service's state is set by useLocalBrowser's health check.
+export type LocalBrowser = 'desktop' | 'service' | null;
+
+let lookupServiceUp = false;
+const localBrowserListeners = new Set<() => void>();
+
+export const localBrowser = (): LocalBrowser =>
+  isDesktopApp ? 'desktop' : lookupServiceUp ? 'service' : null;
+
+export const hasLocalBrowser = (): boolean => localBrowser() !== null;
+
+export function setLookupServiceUp(up: boolean): void {
+  if (up === lookupServiceUp) return;
+  lookupServiceUp = up;
+  localBrowserListeners.forEach((listener) => listener());
+}
+
+export function subscribeLocalBrowser(listener: () => void): () => void {
+  localBrowserListeners.add(listener);
+  return () => {
+    localBrowserListeners.delete(listener);
+  };
+}
+
+/** The host's own answers for a service that is not there or not running (desktop-kit's host.ts). */
+async function serviceAbsent(res: Response): Promise<boolean> {
+  if (res.status !== 404 && res.status !== 503) return false;
+  const body = (await res
+    .clone()
+    .json()
+    .catch(() => null)) as { error?: unknown } | null;
+  return body?.error === 'No such service' || body?.error === 'Service not running';
+}
+
+/**
+ * fetch for the lookup routes (/api/lego, /api/minifigures, /api/batch-images,
+ * /api/prices, /api/prices-batch): the local service's when it is up, else the
+ * website's. A service that stopped answering is marked down and the website's
+ * route asked instead; the scraper's own failures (503 scraperUnavailable)
+ * come back as they are.
+ */
+export async function lookupFetch(
+  path: string,
+  init?: RequestInit,
+  fetchFn: typeof fetch = fetch
+): Promise<Response> {
+  if (localBrowser() !== 'service') return fetchFn(path, init);
+  try {
+    const res = await fetchFn(`${LOCAL_SERVICE_URL}/services/${LOOKUP_SERVICE}${path}`, {
+      ...init,
+      cache: 'no-store',
+    });
+    if (!(await serviceAbsent(res))) return res;
+  } catch (err) {
+    if (init?.signal?.aborted) throw err;
+  }
+  setLookupServiceUp(false);
+  return fetchFn(path, init);
+}

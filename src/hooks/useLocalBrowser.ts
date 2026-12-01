@@ -1,0 +1,41 @@
+import { useEffect, useSyncExternalStore } from 'react';
+import { checkLookupService } from '../lib/localService';
+import {
+  isDesktopApp,
+  localBrowser,
+  setLookupServiceUp,
+  subscribeLocalBrowser,
+  type LocalBrowser,
+} from '../lib/platform';
+
+/** How often the website looks for the lookup service again while the page is visible. */
+const POLL_MS = 60_000;
+
+/**
+ * Who reads the shops with a real browser (src/lib/platform.ts): the desktop
+ * app, the local service on this PC, or nobody. On the website, while
+ * `watch` is on, the service's health route is asked at once, every minute
+ * while the page is visible and when it becomes visible again.
+ */
+export function useLocalBrowser(watch: boolean): LocalBrowser {
+  useEffect(() => {
+    if (!watch || isDesktopApp) return;
+    let stopped = false;
+    const check = async () => {
+      if (document.visibilityState !== 'visible') return;
+      const up = await checkLookupService();
+      if (!stopped) setLookupServiceUp(up);
+    };
+    void check();
+    const timer = setInterval(() => void check(), POLL_MS);
+    const onVisible = () => void check();
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+      setLookupServiceUp(false);
+    };
+  }, [watch]);
+  return useSyncExternalStore(subscribeLocalBrowser, localBrowser);
+}

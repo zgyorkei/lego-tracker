@@ -1,13 +1,16 @@
 // The desktop-kit local service on this PC (http://127.0.0.1:47380), as the
-// Chrome app sees it. Brick Tracker's service there, lt-prices (service/),
+// Chrome app sees it. Brick Tracker's services there (service/): lt-prices
 // runs the 04:00 price refresh on the machine that holds the app's lease, and
-// "Refresh now" asks it for one more. Every call is health-checked first: the
-// service answers only while it runs on this PC, and on a standby PC the
-// health route names the machine that runs it instead.
+// "Refresh now" asks it for one more; lt-lookup answers the set lookup and
+// price routes with the local browser on every PC it is switched on. Every
+// call is health-checked first: a service answers only while it runs on this
+// PC, and on a standby PC the health route names the machine that runs
+// lt-prices instead.
 
 export const LOCAL_SERVICE_URL = 'http://127.0.0.1:47380';
 export const SERVICE_APP = 'lego-tracker';
 export const PRICES_SERVICE = 'lt-prices';
+export const LOOKUP_SERVICE = 'lt-lookup';
 const TIMEOUT_MS = 2500;
 
 /** The service's last run, as GET /services/lt-prices/status reports it (service/refresh.ts). */
@@ -108,6 +111,26 @@ export async function checkLocalService(fetchFn: typeof fetch = fetch): Promise<
     return viewFromHealth(await res.json());
   } catch {
     return { kind: 'absent' };
+  }
+}
+
+/** Whether the health route says lt-lookup runs on this PC (it is local, so the lease does not matter). */
+export function lookupRunning(health: unknown): boolean {
+  const h = health as { ok?: unknown; service?: unknown; services?: unknown } | null;
+  if (!h || h.ok !== true || h.service !== 'desktop-kit-service' || !Array.isArray(h.services))
+    return false;
+  return (h.services as { name?: unknown; state?: unknown }[]).some(
+    (s) => s?.name === LOOKUP_SERVICE && s.state === 'running'
+  );
+}
+
+/** The lookup service's health check: never throws; false without the service. */
+export async function checkLookupService(fetchFn: typeof fetch = fetch): Promise<boolean> {
+  try {
+    const res = await call(`/health?app=${SERVICE_APP}`, {}, fetchFn);
+    return res.ok && lookupRunning(await res.json());
+  } catch {
+    return false;
   }
 }
 
