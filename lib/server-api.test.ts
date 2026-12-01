@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import express from 'express';
 import type { AddressInfo } from 'node:net';
 import {
@@ -20,6 +20,9 @@ import {
   parseBricksetMinifigs,
   parseBricksetSeriesSearch,
   registerApiRoutes,
+  builtInQuotes,
+  shopQuotes,
+  type BuiltInShop,
 } from './server-api.js';
 import { scraperUnavailable } from './scraperErrors.js';
 
@@ -381,6 +384,84 @@ describe('convertToHuf', () => {
 
   it('returns null for a currency missing from the rate table', () => {
     expect(convertToHuf(10, 'XYZ', rates)).toBeNull();
+  });
+});
+
+describe('built-in shop quotes', () => {
+  const rates = { HUF: 400 };
+  const fakeShop = (store: string, prices: Record<string, number>, asked: string[] = []) => ({
+    store,
+    budgetMs: null,
+    lookup: async (setNumber: string) => {
+      asked.push(setNumber);
+      const price = prices[setNumber];
+      return price ? { url: `https://${store}/${setNumber}`, price } : null;
+    },
+  });
+
+  it('quotes in forints, with the euro price from the rate, and skips sets the shop lacks', async () => {
+    const quotes = await shopQuotes(fakeShop('shop.hu', { '75461': 32490 }), ['75461', '1'], rates);
+    expect(quotes).toEqual({
+      '75461': {
+        price: 32490,
+        priceHuf: 32490,
+        priceEur: 32490 / 400,
+        store: 'shop.hu',
+        url: 'https://shop.hu/75461',
+      },
+    });
+  });
+
+  it('stops at the first failed check, never throwing', async () => {
+    const asked: string[] = [];
+    const shop: BuiltInShop = {
+      store: 'down.hu',
+      budgetMs: null,
+      lookup: async (setNumber) => {
+        asked.push(setNumber);
+        throw new Error('down.hu answered 503');
+      },
+    };
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      expect(await shopQuotes(shop, ['1', '2'], rates)).toEqual({});
+    } finally {
+      warn.mockRestore();
+    }
+    expect(asked).toEqual(['1']);
+  });
+
+  it('starts no lookup once the budget is spent', async () => {
+    const asked: string[] = [];
+    const shop = { ...fakeShop('slow.hu', {}, asked), budgetMs: 0 };
+    expect(await shopQuotes(shop, ['1'], rates)).toEqual({});
+    expect(asked).toEqual([]);
+  });
+
+  it('reads each named shop once and gives its quote to every source that names it', async () => {
+    const asked: string[] = [];
+    const shops = {
+      kocka: fakeShop('kocka.hu', { '10370': 30000 }),
+      kockaaruhaz: fakeShop('kockaaruhaz.hu', { '10370': 28990 }, asked),
+    };
+    const sources = [
+      { id: 'kockaaruhaz', urlTemplate: 'https://www.kockaaruhaz.hu/kereses?q={setNumber}' },
+      { id: 'mine', urlTemplate: 'https://kockaaruhaz.hu/kereses?search_keywords={setNumber}' },
+      { id: 'bricklink', urlTemplate: 'https://www.bricklink.com/v2/catalog/{setNumber}' },
+      { id: 'amazon', urlTemplate: 'https://www.amazon.de/s?k={setNumber}' },
+      null,
+      'kocka',
+    ];
+    const quotes = await builtInQuotes(sources, ['10370', '10370'], rates, shops);
+    expect(Object.keys(quotes)).toEqual(['10370']);
+    expect(Object.keys(quotes['10370'])).toEqual(['kockaaruhaz', 'mine']);
+    expect(quotes['10370'].mine).toMatchObject({ price: 28990, store: 'kockaaruhaz.hu' });
+    expect(asked).toEqual(['10370']);
+  });
+
+  it('leaves out a shop this server has no lookup for', async () => {
+    const quotes = await builtInQuotes([{ id: 'kocka' }], ['10370'], rates, {});
+    expect(quotes).toEqual({});
   });
 });
 

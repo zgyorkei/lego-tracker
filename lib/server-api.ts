@@ -9,6 +9,8 @@ import { GoogleGenAI } from '@google/genai';
 import type { PlannedListResponse } from './plannedListPayload.js';
 import type { PriceQuote } from './priceQuote.js';
 import { lookupKocka } from './kocka.js';
+import { lookupKockaAruhaz } from './kockaaruhaz.js';
+import { builtInLookupOf, type BuiltInLookup } from './priceSources.js';
 import { SET_NUMBER_RE } from './setNumber.js';
 import {
   LAST_CHANCE_TTL_MS,
@@ -446,33 +448,50 @@ const isParseableJson = (text: string): boolean => {
 // guide (the v2 catalog page is JS-rendered and has no prices), not via Gemini.
 const BRICKLINK_SOURCE_IDS = ['bricklink'];
 
-// kocka.hu (lib/kocka.ts): its search is a POST form with a CSRF token, so it
-// is read by its own lookup on the server, on the web and in the desktop app
-// alike, never by Gemini or the desktop browser. Must match the id in
-// lib/priceSources.ts.
-const KOCKA_SOURCE_ID = 'kocka';
-// The shop is read one request at a time, 1.5 s apart, so a large batch takes a
-// while. A web function has 60 s (api/index.ts), so it stops starting kocka.hu
-// lookups after this long; the sets it did not reach get no kocka.hu price this
-// run. The desktop app has no such limit.
+// Shops with a built-in lookup (builtInLookupOf in lib/priceSources.ts) are
+// read by their own code on the server, never by Gemini or the desktop
+// browser's recipes: kocka.hu (lib/kocka.ts, a POST form with a CSRF token)
+// and kockaaruhaz.hu (lib/kockaaruhaz.ts, its search cards' microdata), on the
+// web and in the desktop app alike.
+// Each shop is read one request at a time, 1.5 s apart, so a large batch takes
+// a while. A web function has 60 s (api/index.ts), so it stops starting a
+// shop's lookups after this long; the sets it did not reach get no price from
+// that shop this run. The shops run side by side, so each has the whole
+// budget. The desktop app has no such limit.
 const KOCKA_WEB_BUDGET_MS = 40_000;
 
 type Rates = Record<string, number>;
 
+/** What a built-in shop lookup found for a set: its link and price in forints. */
+export interface ShopFind {
+  url: string;
+  price: number;
+}
+
+export interface BuiltInShop {
+  /** The quote's store name. */
+  store: string;
+  lookup: (setNumber: string) => Promise<ShopFind | null>;
+  /** How long it may start lookups for; null for no limit. */
+  budgetMs: number | null;
+}
+
+export type BuiltInShops = Partial<Record<BuiltInLookup, BuiltInShop>>;
+
 /**
- * kocka.hu quotes for the sets, one lookup per set, in forints. A set the shop
- * does not list gets none, quietly. A failed check (the shop unreachable, a
- * second 419, an unknown answer) is logged once and ends the run, as does the
- * end of budgetMs when there is one. Never throws.
+ * A built-in shop's quotes for the sets, one lookup per set, in forints. A set
+ * the shop does not list gets none, quietly. A failed check (the shop
+ * unreachable, a refusal, an unknown answer) is logged once and ends the run,
+ * as does the end of the shop's budget when it has one. Never throws.
  */
-const kockaQuotes = async (
+export const shopQuotes = async (
+  shop: BuiltInShop,
   setNumbers: readonly string[],
-  rates: Rates,
-  budgetMs: number | null
+  rates: Rates
 ): Promise<Record<string, PriceQuote>> => {
   const out: Record<string, PriceQuote> = {};
   const hufRate = rates.HUF;
-  const deadline = budgetMs === null ? Infinity : Date.now() + budgetMs;
+  const deadline = shop.budgetMs === null ? Infinity : Date.now() + shop.budgetMs;
   for (const setNumber of new Set(setNumbers)) {
     const left = deadline - Date.now();
     if (left <= 0) break;
@@ -480,23 +499,23 @@ const kockaQuotes = async (
     try {
       const found = await (Number.isFinite(left)
         ? Promise.race([
-            lookupKocka(setNumber),
+            shop.lookup(setNumber),
             new Promise<'late'>((resolve) => {
               timer = setTimeout(() => resolve('late'), left);
             }),
           ])
-        : lookupKocka(setNumber));
+        : shop.lookup(setNumber));
       if (found === 'late') break;
       if (!found) continue;
       out[setNumber] = {
         price: found.price,
         priceHuf: found.price,
         ...(hufRate > 0 ? { priceEur: found.price / hufRate } : {}),
-        store: 'kocka.hu',
+        store: shop.store,
         url: found.url,
       };
     } catch (e) {
-      console.warn('kocka.hu price check failed:', e instanceof Error ? e.message : e);
+      console.warn(`${shop.store} price check failed:`, e instanceof Error ? e.message : e);
       break;
     } finally {
       if (timer) clearTimeout(timer);
@@ -504,6 +523,41 @@ const kockaQuotes = async (
   }
   return out;
 };
+
+/**
+ * Quotes from the built-in shops the sources name, by set number and then by
+ * source id. Each shop is read once, its quotes going to every source that
+ * names it (its default, or a source the user made for the same shop). BrickLink
+ * and shops without a lookup here are left to the caller. Never throws.
+ */
+export const builtInQuotes = async (
+  sources: readonly unknown[],
+  setNumbers: readonly string[],
+  rates: Rates,
+  shops: BuiltInShops
+): Promise<Record<string, Record<string, PriceQuote>>> => {
+  const idsByShop = new Map<BuiltInShop, string[]>();
+  for (const source of sources) {
+    if (!source || typeof source !== 'object') continue;
+    const id = (source as { id?: unknown }).id;
+    const kind = builtInLookupOf(source);
+    const shop = kind ? shops[kind] : undefined;
+    if (!shop || typeof id !== 'string') continue;
+    idsByShop.set(shop, [...(idsByShop.get(shop) ?? []), id]);
+  }
+  const out: Record<string, Record<string, PriceQuote>> = {};
+  await mapWithConcurrency([...idsByShop], idsByShop.size || 1, async ([shop, ids]) => {
+    const quotes = await shopQuotes(shop, setNumbers, rates);
+    for (const [setNumber, quote] of Object.entries(quotes)) {
+      for (const id of ids) (out[setNumber] ??= {})[id] = quote;
+    }
+  });
+  return out;
+};
+
+/** Sources that go to Gemini on the web, or to the browser's recipes on the desktop. */
+const isRecipeSource = (source: unknown): boolean =>
+  !!source && typeof source === 'object' && builtInLookupOf(source) === null;
 
 const FX_BASE_URL = 'https://api.frankfurter.app';
 const FX_TIMEOUT_MS = 5000;
@@ -1344,6 +1398,12 @@ export function registerApiRoutes(app: Express, options: ApiOptions = {}): void 
     ? (url) => options.scraper!.fetchPageHtml!(url)
     : null;
 
+  const shopBudgetMs = options.scraper ? null : KOCKA_WEB_BUDGET_MS;
+  const builtInShops: BuiltInShops = {
+    kocka: { store: 'kocka.hu', lookup: lookupKocka, budgetMs: shopBudgetMs },
+    kockaaruhaz: { store: 'kockaaruhaz.hu', lookup: lookupKockaAruhaz, budgetMs: shopBudgetMs },
+  };
+
   // API Route: Fetch Minifigure Series Items
   app.get('/api/minifigures/:setNumber', expensiveLimit, async (req, res) => {
     const { setNumber } = req.params;
@@ -1698,13 +1758,9 @@ Return ONLY a JSON object mapping each set number to its image URL. Example form
       const hufRate = rates.HUF;
 
       const blSources = sources.filter((s: any) => BRICKLINK_SOURCE_IDS.includes(s.id));
-      const geminiSources = sources.filter(
-        (s: { id: string }) => !BRICKLINK_SOURCE_IDS.includes(s.id) && s.id !== KOCKA_SOURCE_ID
-      );
-      // kocka.hu runs beside the other sources; it never throws.
-      const kocka = sources.some((s: { id?: unknown }) => s?.id === KOCKA_SOURCE_ID)
-        ? kockaQuotes(setNumbers, rates, options.scraper ? null : KOCKA_WEB_BUDGET_MS)
-        : null;
+      const geminiSources = sources.filter(isRecipeSource);
+      // The built-in shops run beside the other sources; they never throw.
+      const shopRun = builtInQuotes(sources, setNumbers, rates, builtInShops);
 
       const result: any = {};
       for (const setNumber of setNumbers) result[setNumber] = { exchangeRate: hufRate };
@@ -1792,13 +1848,10 @@ Return ONLY a JSON object mapping each set number to its image URL. Example form
         );
       }
 
-      // 3. kocka.hu: its own lookup, started above.
-      if (kocka) {
-        const quotes = await kocka;
-        for (const setNumber of setNumbers) {
-          if (quotes[setNumber]) result[setNumber][KOCKA_SOURCE_ID] = quotes[setNumber];
-        }
-      }
+      // 3. The built-in shops, started above.
+      const shopQuotesBySet = await shopRun;
+      for (const setNumber of setNumbers)
+        Object.assign(result[setNumber], shopQuotesBySet[setNumber]);
 
       res.json(result);
     } catch (error: any) {
@@ -1836,13 +1889,9 @@ Return ONLY a JSON object mapping each set number to its image URL. Example form
       const hufRate = rates.HUF;
 
       const blSources = sources.filter((s: any) => BRICKLINK_SOURCE_IDS.includes(s.id));
-      const geminiSources = sources.filter(
-        (s: { id: string }) => !BRICKLINK_SOURCE_IDS.includes(s.id) && s.id !== KOCKA_SOURCE_ID
-      );
-      // kocka.hu runs beside the other sources; it never throws.
-      const kocka = sources.some((s: { id?: unknown }) => s?.id === KOCKA_SOURCE_ID)
-        ? kockaQuotes([setNumber], rates, options.scraper ? null : KOCKA_WEB_BUDGET_MS)
-        : null;
+      const geminiSources = sources.filter(isRecipeSource);
+      // The built-in shops run beside the other sources; they never throw.
+      const shopRun = builtInQuotes(sources, [setNumber], rates, builtInShops);
 
       const responseData: any = { exchangeRate: hufRate };
 
@@ -1957,11 +2006,8 @@ Return ONLY a JSON object mapping each set number to its image URL. Example form
         }
       }
 
-      // 3. kocka.hu: its own lookup, started above.
-      if (kocka) {
-        const quotes = await kocka;
-        if (quotes[setNumber]) responseData[KOCKA_SOURCE_ID] = quotes[setNumber];
-      }
+      // 3. The built-in shops, started above.
+      Object.assign(responseData, (await shopRun)[setNumber]);
 
       res.json(responseData);
     } catch (error: any) {
