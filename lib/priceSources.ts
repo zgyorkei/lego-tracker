@@ -61,6 +61,16 @@ export const DEFAULT_PRICE_SOURCES: DefaultPriceSource[] = [
     currency: 'HUF',
     color: '#f97316',
   },
+  {
+    // Tesco's online shop, read by its own lookup (lib/tesco.ts) in the
+    // desktop app only: its bot wall refuses the website. A Clubcard price is
+    // kept beside the regular one.
+    id: 'tesco',
+    name: 'Tesco',
+    urlTemplate: 'https://bevasarlas.tesco.hu/shop/hu-HU/search?query={setNumber}',
+    currency: 'HUF',
+    color: '#7c3aed',
+  },
 ];
 
 // Sources that are always present and cannot be edited/removed in the UI. The
@@ -70,20 +80,25 @@ export const PERMANENT_SOURCE_IDS = ['bricklink'];
 // Sources the server prices with its own lookup, not from the URL template, so
 // the editor locks their fields and offers no teaching. They can still be
 // removed, unlike BrickLink.
-export const BUILT_IN_LOOKUP_IDS = ['bricklink', 'kocka', 'kockaaruhaz'] as const;
+export const BUILT_IN_LOOKUP_IDS = ['bricklink', 'kocka', 'kockaaruhaz', 'tesco'] as const;
 export type BuiltInLookup = (typeof BUILT_IN_LOOKUP_IDS)[number];
+
+// Lookups only the desktop app can run (it reads the shop in a browser); the
+// website keeps their last quote rather than dropping it on a refresh.
+export const DESKTOP_ONLY_LOOKUPS: readonly BuiltInLookup[] = ['tesco'];
 
 // Shops whose lookup also reads a source the user made for them, whatever its
 // id: a list that already had the shop keeps its own entry (and its price
 // history) and gets the lookup, with no second entry for the same shop.
 const LOOKUP_BY_SHOP: Record<string, BuiltInLookup> = {
   'kockaaruhaz.hu': 'kockaaruhaz',
+  'tesco.hu': 'tesco',
 };
 
 // Defaults added after users already had lists: each is given to an existing
 // list once. A source the user removes stays removed, as amazon and arukereso
 // do; Reset Defaults brings it back.
-export const ADDED_DEFAULT_IDS = ['kocka', 'kockaaruhaz'];
+export const ADDED_DEFAULT_IDS = ['kocka', 'kockaaruhaz', 'tesco'];
 
 /** The most sources a list holds (the editor's limit, checked in lib/data/ops.ts). */
 export const MAX_PRICE_SOURCES = 15;
@@ -112,6 +127,12 @@ export function builtInLookupOf(source: {
   const byId = BUILT_IN_LOOKUP_IDS.find((known) => known === id);
   return byId ?? LOOKUP_BY_SHOP[shopOf(source?.urlTemplate)] ?? null;
 }
+
+/** Whether only the desktop app can price the source (DESKTOP_ONLY_LOOKUPS). */
+export const isDesktopOnlySource = (source: { id?: unknown; urlTemplate?: unknown }): boolean => {
+  const lookup = builtInLookupOf(source);
+  return lookup !== null && DESKTOP_ONLY_LOOKUPS.includes(lookup);
+};
 
 const offeredDefaultsOf = (source: unknown): string[] => {
   const v = (source as { offeredDefaults?: unknown } | undefined)?.offeredDefaults;

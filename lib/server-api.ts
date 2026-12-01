@@ -10,6 +10,7 @@ import type { PlannedListResponse } from './plannedListPayload.js';
 import type { PriceQuote } from './priceQuote.js';
 import { lookupKocka } from './kocka.js';
 import { lookupKockaAruhaz } from './kockaaruhaz.js';
+import { createTesco } from './tesco.js';
 import { builtInLookupOf, type BuiltInLookup } from './priceSources.js';
 import { SET_NUMBER_RE } from './setNumber.js';
 import {
@@ -452,7 +453,8 @@ const BRICKLINK_SOURCE_IDS = ['bricklink'];
 // read by their own code on the server, never by Gemini or the desktop
 // browser's recipes: kocka.hu (lib/kocka.ts, a POST form with a CSRF token)
 // and kockaaruhaz.hu (lib/kockaaruhaz.ts, its search cards' microdata), on the
-// web and in the desktop app alike.
+// web and in the desktop app alike, and Tesco (lib/tesco.ts) in the desktop
+// app only.
 // Each shop is read one request at a time, 1.5 s apart, so a large batch takes
 // a while. A web function has 60 s (api/index.ts), so it stops starting a
 // shop's lookups after this long; the sets it did not reach get no price from
@@ -466,6 +468,9 @@ type Rates = Record<string, number>;
 export interface ShopFind {
   url: string;
   price: number;
+  /** Tesco: the Clubcard price, in forints, and when it ends. */
+  clubcardPrice?: number;
+  clubcardUntil?: string;
 }
 
 export interface BuiltInShop {
@@ -513,6 +518,13 @@ export const shopQuotes = async (
         ...(hufRate > 0 ? { priceEur: found.price / hufRate } : {}),
         store: shop.store,
         url: found.url,
+        ...(found.clubcardPrice
+          ? {
+              clubcardPrice: found.clubcardPrice,
+              clubcardPriceHuf: found.clubcardPrice,
+              ...(found.clubcardUntil ? { clubcardUntil: found.clubcardUntil } : {}),
+            }
+          : {}),
       };
     } catch (e) {
       console.warn(`${shop.store} price check failed:`, e instanceof Error ? e.message : e);
@@ -1404,9 +1416,21 @@ export function registerApiRoutes(app: Express, options: ApiOptions = {}): void 
     : null;
 
   const shopBudgetMs = options.scraper ? null : KOCKA_WEB_BUDGET_MS;
+  // Tesco needs the desktop's fresh browser session (lib/tesco.ts), so a
+  // server without one (the website) leaves it out and never asks the shop.
+  const freshHtml = options.scraper?.fetchFreshPageHtml?.bind(options.scraper);
   const builtInShops: BuiltInShops = {
     kocka: { store: 'kocka.hu', lookup: lookupKocka, budgetMs: shopBudgetMs },
     kockaaruhaz: { store: 'kockaaruhaz.hu', lookup: lookupKockaAruhaz, budgetMs: shopBudgetMs },
+    ...(freshHtml
+      ? {
+          tesco: {
+            store: 'Tesco',
+            lookup: createTesco({ read: freshHtml }).lookup,
+            budgetMs: null,
+          },
+        }
+      : {}),
   };
 
   // API Route: Fetch Minifigure Series Items

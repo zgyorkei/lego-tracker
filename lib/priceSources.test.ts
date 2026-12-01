@@ -4,6 +4,7 @@ import {
   MAX_PRICE_SOURCES,
   builtInLookupOf,
   ensureBrickLinkSources,
+  isDesktopOnlySource,
   shopOf,
   shownPriceSources,
 } from './priceSources';
@@ -20,7 +21,7 @@ const OLD_LIST: Source[] = [
   { id: 'bricklink', name: 'BrickLink' },
   { id: 'arukereso', name: 'Arukereso' },
 ];
-const ADDED = ['kocka', 'kockaaruhaz'];
+const ADDED = ['kocka', 'kockaaruhaz', 'tesco'];
 
 describe('kocka.hu as a default', () => {
   it('is in the defaults, in forints', () => {
@@ -32,6 +33,7 @@ describe('kocka.hu as a default', () => {
       'arukereso',
       'kocka',
       'kockaaruhaz',
+      'tesco',
     ]);
   });
 
@@ -53,7 +55,14 @@ describe('kocka.hu as a default', () => {
   it('keeps a kocka.hu the list already has where it is', () => {
     const list: Source[] = [{ id: 'kocka', name: 'kocka.hu' }, ...OLD_LIST];
     const next = ensureBrickLinkSources<Source>(list);
-    expect(ids(next)).toEqual(['kocka', 'amazon', 'bricklink', 'arukereso', 'kockaaruhaz']);
+    expect(ids(next)).toEqual([
+      'kocka',
+      'amazon',
+      'bricklink',
+      'arukereso',
+      'kockaaruhaz',
+      'tesco',
+    ]);
     expect(bricklinkOf(next)?.offeredDefaults).toEqual(ADDED);
   });
 
@@ -61,7 +70,7 @@ describe('kocka.hu as a default', () => {
     const given = ensureBrickLinkSources<Source>(OLD_LIST);
     const removed = given.filter((s) => s.id !== 'kocka');
     const next = ensureBrickLinkSources(removed);
-    expect(ids(next)).toEqual(['amazon', 'bricklink', 'arukereso', 'kockaaruhaz']);
+    expect(ids(next)).toEqual(['amazon', 'bricklink', 'arukereso', 'kockaaruhaz', 'tesco']);
   });
 
   it('comes back with Reset Defaults', () => {
@@ -119,7 +128,7 @@ describe('kockaaruhaz.hu as a default', () => {
       urlTemplate: 'https://kockaaruhaz.hu/kereses?search_keywords={setNumber}',
     };
     const next = ensureBrickLinkSources<Source>([...OLD_LIST, own]);
-    expect(ids(next)).toEqual(['amazon', 'bricklink', 'arukereso', 'ka', 'kocka']);
+    expect(ids(next)).toEqual(['amazon', 'bricklink', 'arukereso', 'ka', 'kocka', 'tesco']);
     expect(next.find((s) => s.id === 'ka')).toBe(own);
     expect(bricklinkOf(next)?.offeredDefaults).toEqual(ADDED);
   });
@@ -134,11 +143,55 @@ describe('kockaaruhaz.hu as a default', () => {
   });
 });
 
+describe('Tesco as a default', () => {
+  it('is in the defaults, in forints, with the online shop search as its template', () => {
+    expect(DEFAULT_PRICE_SOURCES.find((s) => s.id === 'tesco')).toEqual({
+      id: 'tesco',
+      name: 'Tesco',
+      urlTemplate: 'https://bevasarlas.tesco.hu/shop/hu-HU/search?query={setNumber}',
+      currency: 'HUF',
+      color: '#7c3aed',
+    });
+  });
+
+  it('is not given a second time to a list that has its own Tesco source, which now gets the lookup', () => {
+    const own: Source = {
+      id: 'mytesco',
+      name: 'Tesco',
+      urlTemplate: 'https://bevasarlas.tesco.hu/groceries/hu-HU/search?query={setNumber}',
+    };
+    const next = ensureBrickLinkSources<Source>([...OLD_LIST, own]);
+    expect(ids(next)).toEqual([
+      'amazon',
+      'bricklink',
+      'arukereso',
+      'mytesco',
+      'kocka',
+      'kockaaruhaz',
+    ]);
+    expect(builtInLookupOf(own)).toBe('tesco');
+    expect(bricklinkOf(next)?.offeredDefaults).toEqual(ADDED);
+  });
+
+  it('is the one lookup only the desktop app runs', () => {
+    expect(isDesktopOnlySource({ id: 'tesco' })).toBe(true);
+    expect(isDesktopOnlySource({ id: 'x', urlTemplate: 'https://www.tesco.hu/{setNumber}' })).toBe(
+      true
+    );
+    expect(isDesktopOnlySource({ id: 'kocka' })).toBe(false);
+    expect(isDesktopOnlySource({ id: 'kockaaruhaz' })).toBe(false);
+    expect(isDesktopOnlySource({ id: 'amazon', urlTemplate: 'https://www.amazon.de/' })).toBe(
+      false
+    );
+  });
+});
+
 describe('builtInLookupOf', () => {
   it('names the lookup by id', () => {
     expect(builtInLookupOf({ id: 'bricklink' })).toBe('bricklink');
     expect(builtInLookupOf({ id: 'kocka' })).toBe('kocka');
     expect(builtInLookupOf({ id: 'kockaaruhaz' })).toBe('kockaaruhaz');
+    expect(builtInLookupOf({ id: 'tesco' })).toBe('tesco');
   });
 
   it('reads a source the user made for kockaaruhaz.hu by its address', () => {

@@ -210,6 +210,7 @@ describe('LocalStore', () => {
       'shop',
       'bricklink-new',
       'kockaaruhaz',
+      'tesco',
     ];
     const token = 'f'.repeat(24);
     /** A store with one planned set priced at every shop named in ALL. */
@@ -253,24 +254,24 @@ describe('LocalStore', () => {
         published(s)
           .map((p) => p.sourceId)
           .sort()
-      ).toEqual(['amazon', 'arukereso', 'bricklink', 'kocka', 'kockaaruhaz']);
+      ).toEqual(['amazon', 'arukereso', 'bricklink', 'kocka', 'kockaaruhaz', 'tesco']);
       s.putPriceSources(null);
       expect(
         published(s)
           .map((p) => p.sourceId)
           .sort()
-      ).toEqual(['amazon', 'arukereso', 'bricklink', 'kocka', 'kockaaruhaz']);
+      ).toEqual(['amazon', 'arukereso', 'bricklink', 'kocka', 'kockaaruhaz', 'tesco']);
     });
 
     it('keeps a stored shop the defaults lack', async () => {
       const s = await pricedEverywhere();
-      // A list stored before kocka.hu and kockaaruhaz.hu were defaults is given each once.
+      // A list stored before kocka.hu, kockaaruhaz.hu and Tesco were defaults is given each once.
       s.putPriceSources([{ id: 'amazon', name: 'Amazon EU', currency: 'EUR' }, SHOP]);
       expect(
         published(s)
           .map((p) => p.sourceId)
           .sort()
-      ).toEqual(['amazon', 'bricklink', 'kocka', 'kockaaruhaz', 'shop']);
+      ).toEqual(['amazon', 'bricklink', 'kocka', 'kockaaruhaz', 'shop', 'tesco']);
     });
 
     it('publishes kocka.hu (tracker:kocka in BrickBudget) and leaves it out once removed', async () => {
@@ -282,7 +283,10 @@ describe('LocalStore', () => {
       );
       // The list as the page saves it after the user removed both: BrickLink carries the marker.
       const bricklink = DEFAULT_PRICE_SOURCES.find((x) => x.id === 'bricklink')!;
-      s.putPriceSources([{ ...bricklink, offeredDefaults: ['kocka', 'kockaaruhaz'] }, SHOP]);
+      s.putPriceSources([
+        { ...bricklink, offeredDefaults: ['kocka', 'kockaaruhaz', 'tesco'] },
+        SHOP,
+      ]);
       expect(
         published(s)
           .map((p) => p.sourceId)

@@ -412,6 +412,30 @@ describe('built-in shop quotes', () => {
     });
   });
 
+  it('carries a Clubcard price beside the regular one, in forints', async () => {
+    const shop: BuiltInShop = {
+      store: 'Tesco',
+      budgetMs: null,
+      lookup: async () => ({
+        url: 'https://bevasarlas.tesco.hu/shop/hu-HU/products/100895194',
+        price: 19990,
+        clubcardPrice: 13990,
+        clubcardUntil: '2026-12-08T23:00:00.000Z',
+      }),
+    };
+    const quotes = await builtInQuotes([{ id: 'tesco' }], ['10370'], rates, { tesco: shop });
+    expect(quotes['10370'].tesco).toEqual({
+      price: 19990,
+      priceHuf: 19990,
+      priceEur: 19990 / 400,
+      store: 'Tesco',
+      url: 'https://bevasarlas.tesco.hu/shop/hu-HU/products/100895194',
+      clubcardPrice: 13990,
+      clubcardPriceHuf: 13990,
+      clubcardUntil: '2026-12-08T23:00:00.000Z',
+    });
+  });
+
   it('stops at the first failed check, never throwing', async () => {
     const asked: string[] = [];
     const shop: BuiltInShop = {
