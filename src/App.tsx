@@ -65,7 +65,7 @@ import { GiftRegistryDialog } from './components/GiftRegistryDialog';
 import { PlannedListDialog } from './components/PlannedListDialog';
 import { TeachSourcePanel } from './components/TeachSourcePanel';
 import { SourceIdInput } from './components/SourceIdInput';
-import { mergeLookupName } from './lib/setIdentity';
+import { detailsRefreshWrites, wantsMinifigures } from './lib/detailsRefresh';
 import { priceRefreshWrites } from './lib/priceRefresh';
 import { withSetDates } from './lib/setDates';
 import { compareSets } from './lib/sortSets';
@@ -602,28 +602,9 @@ export default function App() {
             if (legoRes.ok) {
               const legoData = await legoRes.json();
               if (legoData?.image) imagesResolved.add(set.setNumber);
-              if (legoData && legoData.priceHuf !== undefined) {
-                // A placeholder ("633412-1") never replaces a real name.
-                const finalName = mergeLookupName(legoData.name, set);
-                const updates: any = {
-                  name: finalName,
-                  ...(legoData.image ? { productImage: legoData.image } : {}),
-                  legoUrl: legoData.url || set.legoUrl,
-                  legoPriceError: false,
-                  isTemporary: legoData.isTemporary || false,
-                  releaseDate: legoData.releaseDate || null,
-                  hasFetchedLegoInfo: true,
-                  lastLegoPriceRefreshTime: Date.now(),
-                };
-                if (legoData.priceHuf > 0 || !set.legoPriceHuf) {
-                  updates.legoPriceHuf = legoData.priceHuf;
-                }
-
-                if (
-                  (finalName || '').toLowerCase().includes('minifigure') ||
-                  set.setNumber.length > 5 ||
-                  set.name.toLowerCase().includes('minifigure')
-                ) {
+              const updates = detailsRefreshWrites(set, legoData);
+              if (updates) {
+                if (wantsMinifigures(set, updates.name ?? '')) {
                   setActiveOperation({ setId: set.setNumber, message: 'Fetching Minifigures' });
                   try {
                     const mfRes = await fetch(`/api/minifigures/${set.setNumber}`);
