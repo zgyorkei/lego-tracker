@@ -181,7 +181,21 @@ the one the website named (POST `/account`, kept at `localService/lego-tracker`,
 which no client rule reaches). The website shows it (`useRefreshService`,
 `ServiceRefreshPanel`): the last run and its machine with Refresh now on the
 lease holder, else which machine runs it. `npm run test:service-browser` runs
-the scraper on fixture pages on 127.0.0.1 with a real browser (not in CI).
+the scraper on fixture pages on 127.0.0.1 with a real browser (not in CI);
+`service/scripts/try-scrape.ts` tries one browser on a live shop by hand.
+
+**On the website the lookups follow "service up", not Electron**
+(CHROME.LT.LOOKUP): `lt-lookup` (`service/lookup.mjs`, a *local* service, so
+it runs on every PC where it is on) serves only `/api/lego`,
+`/api/minifigures`, `/api/batch-images`, `/api/prices` and `/api/prices-batch`
+from `registerApiRoutes` with the kit scraper (`service/lookupService.ts`).
+`src/lib/platform.ts` keeps `localBrowser()` ('desktop', 'service' or null;
+`useLocalBrowser` health-checks every minute while visible) and
+`lookupFetch`, which sends those routes to the service while it is up and
+falls back to the website's route on the host's own "No such service" /
+"Service not running" or no answer; the scraper's `scraperUnavailable` 503
+passes through. With the service up the page reads shops itself instead of
+handing the refresh to a desktop app, and says "local browser" not Gemini.
 
 **Routing is hand-rolled** in `src/main.tsx` by matching `window.location.pathname`.
 There is no router library. `App` and `RegistryView` are lazy-loaded and mutually
