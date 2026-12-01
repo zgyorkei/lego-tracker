@@ -1,7 +1,8 @@
 // The lt-lookup service's start (service/lookup.mjs is the module the
-// desktop-kit service host imports): the website's set lookup and price routes
-// answered on this PC with the kit scraper, so the Chrome app reads LEGO.com,
-// Brickset and the shops with a real browser instead of asking Gemini.
+// desktop-kit service host imports): the website's set lookup, price and
+// teaching routes answered on this PC with the kit scraper, so the Chrome app
+// reads LEGO.com, Brickset and the shops with a real browser instead of
+// asking Gemini, and teaches a shop as the desktop app does.
 //
 // The same registerApiRoutes as the website and the desktop app's local
 // server (desktop/src/localServer.ts), with the scraper injected and no rate
@@ -12,7 +13,13 @@
 //   POST /api/batch-images            { setNumbers }: images for sets without one
 //   POST /api/prices/:setNumber       { sources }: one set's market prices
 //   POST /api/prices-batch            { setNumbers, sources }: many sets' prices
+//   POST /api/teach-source            { source, setNumbers }: a recipe from Gemini, tested
+//   GET  /teach                       { gemini }: whether teaching has a key here
 // Everything else goes back to the host, which answers 404.
+//
+// Teaching asks Gemini with GEMINI_API_KEY from the service's environment (a
+// variable the user sets on this PC, read when a request comes); no key store.
+// Without it the teach route says so before any browser opens.
 
 import express from 'express';
 import type http from 'node:http';
@@ -22,12 +29,18 @@ import { createKitPriceScraper } from './kitScraper';
 
 export const SERVICE = 'lt-lookup';
 
+export const GEMINI_KEY_NOTE =
+  'Teaching needs a Gemini key: set the GEMINI_API_KEY environment variable on this PC and restart the local service.';
+
+const TEACH_ROUTE = /^\/api\/teach-source$/;
+
 const ROUTES: { method: string; path: RegExp }[] = [
   { method: 'GET', path: /^\/api\/lego\/[^/]+$/ },
   { method: 'GET', path: /^\/api\/minifigures\/[^/]+$/ },
   { method: 'POST', path: /^\/api\/batch-images$/ },
   { method: 'POST', path: /^\/api\/prices\/[^/]+$/ },
   { method: 'POST', path: /^\/api\/prices-batch$/ },
+  { method: 'POST', path: TEACH_ROUTE },
 ];
 
 /** Whether a request is one of the lookup routes (exported for the tests). */
@@ -36,18 +49,49 @@ export function isLookupRoute(method: string | undefined, url: string | undefine
   return ROUTES.some((r) => r.method === method && r.path.test(pathname));
 }
 
+/** Whether the environment has a Gemini key; the key itself never leaves it. */
+export function geminiKeySet(env: NodeJS.ProcessEnv = process.env): boolean {
+  const key = env.GEMINI_API_KEY;
+  return !!key && key !== 'MY_GEMINI_API_KEY';
+}
+
+function sendJson(res: http.ServerResponse, status: number, body: unknown): void {
+  const text = JSON.stringify(body);
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Content-Length': Buffer.byteLength(text),
+  });
+  res.end(text);
+}
+
 /** The service's request handler over a scraper (exported for the tests). */
-export function lookupRoutes(scraper: PriceScraper) {
+export function lookupRoutes(scraper: PriceScraper, env: NodeJS.ProcessEnv = process.env) {
   const app = express();
   app.disable('x-powered-by');
-  registerApiRoutes(app, { scraper, rateLimit: false, webSession: false });
+  registerApiRoutes(app, {
+    scraper,
+    rateLimit: false,
+    webSession: false,
+    geminiKeyHint:
+      'Check that GEMINI_API_KEY is set to a working Gemini key on this PC, then restart the local service.',
+  });
   return (
     req: http.IncomingMessage,
     res: http.ServerResponse,
     next: (err?: unknown) => void
   ): void => {
+    const { pathname } = new URL(req.url ?? '/', 'http://127.0.0.1');
+    if (req.method === 'GET' && pathname === '/teach') {
+      sendJson(res, 200, { gemini: geminiKeySet(env) });
+      return;
+    }
     if (!isLookupRoute(req.method, req.url)) {
       next();
+      return;
+    }
+    if (TEACH_ROUTE.test(pathname) && !geminiKeySet(env)) {
+      req.resume();
+      sendJson(res, 503, { error: GEMINI_KEY_NOTE, geminiKeyMissing: true });
       return;
     }
     app(req as express.Request, res as express.Response, next);
@@ -59,6 +103,7 @@ export function startLookup(ctx: ServiceContext) {
     dataDir: ctx.dataDir,
     warn: (line) => ctx.log.warn(line),
   });
+  if (!geminiKeySet()) ctx.log.info(GEMINI_KEY_NOTE);
   return {
     stop: () => scraper.close(),
     http: lookupRoutes(scraper),

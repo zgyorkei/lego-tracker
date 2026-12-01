@@ -121,12 +121,17 @@ describe('the lt-prices service in the kit host', () => {
   });
 
   it('lets a page reach no other route through lt-lookup', async () => {
-    const res = await call('/services/lt-lookup/api/teach-source', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: '{}',
-    });
+    const res = await call('/services/lt-lookup/api/planned-sets/abcdefabcdefabcdefabcdef');
     expect(res.status).toBe(404);
     expect(await res.json()).toEqual({ error: 'Not found' });
+  });
+
+  it('tells the page whether it can teach, as a yes or no', async () => {
+    const res = await call('/services/lt-lookup/teach');
+    expect(res.status).toBe(200);
+    expect(res.headers.get('access-control-allow-origin')).toBe(ORIGIN);
+    const body = await res.json();
+    expect(Object.keys(body)).toEqual(['gemini']);
+    expect(typeof body.gemini).toBe('boolean');
   });
 });

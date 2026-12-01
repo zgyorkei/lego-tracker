@@ -1078,7 +1078,12 @@ export interface ApiOptions {
   sessionFetch?: typeof fetch;
   /** Tests: how GET /api/last-chance reaches lego.com (a stored copy of the page, never the live site). */
   lastChanceFetcher?: LastChanceFetcher;
+  /** Where a failed teach run says the Gemini key comes from (default: the desktop app's key). */
+  geminiKeyHint?: string;
 }
+
+const DESKTOP_GEMINI_KEY_HINT =
+  'Check that a Gemini key is set (enter it in BrickBudget, or run npx shop-teacher key set).';
 
 const noLimit = (_req: Request, _res: Response, next: NextFunction) => next();
 
@@ -2138,8 +2143,7 @@ Return ONLY a JSON object mapping each set number to its image URL. Example form
         });
       }
       res.status(500).json({
-        error:
-          'Teaching failed. Check that a Gemini key is set (enter it in BrickBudget, or run npx shop-teacher key set).',
+        error: `Teaching failed. ${options.geminiKeyHint ?? DESKTOP_GEMINI_KEY_HINT}`,
       });
     }
   });
