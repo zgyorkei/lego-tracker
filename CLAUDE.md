@@ -303,7 +303,13 @@ exclusive.
   and card refreshes to it as `refreshRequests` docs, and the desktop claims
   and runs them with the normal refresh (`useDesktopWorker`,
   `src/lib/desktopWorker.ts`). Claim and cancel are transactions, so only one
-  side acts on a request. The website falls back to Gemini when the desktop
+  side acts on a request. The protocol is desktop-kit's `desktop-kit/sync/jobs`
+  (vendored as `vendor/desktop-kit-0.1.0.tgz`): `desktopWorker.ts` keeps this
+  app's names, collections and payload over it, and `refreshJobs` gives the
+  website's hand-off and the daily request. The desktop's claim stays in
+  `firestoreChannel`, at the head of the run queue it shares with the Drive
+  mailbox (the kit's `serve` claims in a queue of its own). Change the protocol
+  in the kit. The website falls back to Gemini when the desktop
   is offline, does not claim within 45 s, or fails. Through Drive the
   request is a `refresh` op (`DriveBackend.delegateRefresh`): replies polled
   every 5 s, the ops file removed if the desktop has not started in 60 s,
