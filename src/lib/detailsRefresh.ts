@@ -1,4 +1,5 @@
 import type { LegoSet } from '../types';
+import { wantsFigures } from './minifigureSeries';
 import { mergeLookupName } from './setIdentity';
 
 /** A set's details as GET /api/lego/:setNumber answers them (SetDetails in lib/server-api.ts). */
@@ -38,11 +39,11 @@ export function detailsRefreshWrites(
   return update;
 }
 
-/** Whether a set's lookup also reads its minifigures (a minifigure series, or a long item number). */
+/**
+ * Whether a set's lookup also reads its minifigures (a minifigure series, told
+ * by its number or name, or a long item number): `wantsFigures` in
+ * minifigureSeries.ts, so the page and the local service ask alike.
+ */
 export function wantsMinifigures(set: Pick<LegoSet, 'name' | 'setNumber'>, name: string): boolean {
-  return (
-    name.toLowerCase().includes('minifigure') ||
-    set.setNumber.length > 5 ||
-    set.name.toLowerCase().includes('minifigure')
-  );
+  return wantsFigures(set, name);
 }

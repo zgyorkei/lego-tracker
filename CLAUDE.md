@@ -467,6 +467,15 @@ exclusive.
   paths share them. `parseLegoProductPage().isProduct` guards against LEGO's
   not-found page, and Brickset's "{?}" title (or a bare "633412-1") means
   "no name yet".
+- **The figure checklist is for collectible series**, told by number first
+  (`isMinifigureSeries`, `src/lib/minifigureSeries.ts`): LEGO names them
+  only "Series 30" or "F1 Collectible Race Cars Series 2", so a name check
+  misses them. `/api/minifigures` reads Brickset's set search first: a
+  series shows its random pack (sub-set 0) and one sub-set per figure, while
+  its "minifigs in" page for sub-set 1 names only the first figure. A series
+  card without figures asks again when it shows (`checkSeriesFigures`: once
+  a day per device in localStorage `bt.minifigs.checked.v1`, one at a time,
+  `?auto=1` so the web never spends Gemini on it).
 - **Shop listings can name and picture a set** that LEGO.com and Brickset
   do not know (promotional items such as 633412). Desktop price quotes carry
   the listing's `title` and `image`; `identityFromQuotes`

@@ -846,6 +846,8 @@ export function parseBricksetSeriesSearch(html: string, setNumber: string): Mini
     const heading = $(el).find('h1 a').clone().children().remove().end().text().trim();
     const url = $(el).find('h1 a').attr('href') || '';
     let image = $(el).find('img').attr('src');
+    // Figures listed before their pictures carry the site's relative placeholder.
+    if (image && (!/^https?:\/\//.test(image) || /blankbox/.test(image))) image = undefined;
     if (image) image = image.replace('/small/', '/images/');
 
     const match = url.match(new RegExp(`/sets/${setNumber}-(\\d+)/`));
@@ -866,19 +868,43 @@ export function parseBricksetSeriesSearch(html: string, setNumber: string): Mini
   return out.sort((a, b) => parseInt(a.id.split('-')[1]) - parseInt(b.id.split('-')[1]));
 }
 
+/**
+ * Whether Brickset's set search shows `setNumber` as a collectible series: it
+ * lists a series with its random pack (sub-set 0) and its complete set, also
+ * before any figure is known. A regular set has neither.
+ */
+export function isBricksetSeries(html: string, setNumber: string): boolean {
+  const $ = cheerio.load(html);
+  return $('.set')
+    .toArray()
+    .some((el) => {
+      const url = $(el).find('h1 a').attr('href') || '';
+      const match = url.match(new RegExp(`/sets/${setNumber}-(\\d+)/`));
+      if (!match) return false;
+      const heading = $(el).find('h1 a').clone().children().remove().end().text().trim();
+      return match[1] === '0' || /\{random pack\}|\s-\s(complete|sealed box)$/i.test(heading);
+    });
+}
+
+/**
+ * A series' figures from Brickset's set search, one sub-set each (its
+ * "minifigs in" page for sub-set 1 names only the first figure); for any
+ * other set, the minifigures in it. An unreadable search page gives none, so
+ * the caller's next way of reading (the browser, Gemini) gets its turn.
+ */
 async function scrapeMinifigures(
   setNumber: string,
   fetchHtml: HtmlFetcher
 ): Promise<MinifigureInfo[]> {
-  const inSet = await fetchHtml(`https://brickset.com/minifigs/in-${setNumber}-1`, {
-    timeout: 10000,
-  });
-  const figures = inSet ? parseBricksetMinifigs(inSet) : [];
-  if (figures.length) return figures;
   const search = await fetchHtml(`https://brickset.com/sets?query=${setNumber}`, {
     timeout: 10000,
   });
-  return search ? parseBricksetSeriesSearch(search, setNumber) : [];
+  if (!search) return [];
+  if (isBricksetSeries(search, setNumber)) return parseBricksetSeriesSearch(search, setNumber);
+  const inSet = await fetchHtml(`https://brickset.com/minifigs/in-${setNumber}-1`, {
+    timeout: 10000,
+  });
+  return inSet ? parseBricksetMinifigs(inSet) : [];
 }
 
 interface LegoInfo {
@@ -1539,21 +1565,23 @@ export function registerApiRoutes(app: Express, options: ApiOptions = {}): void 
     ? (url) => options.scraper!.fetchPageHtml!(url)
     : null;
 
-  // API Route: Fetch Minifigure Series Items
+  // API Route: Fetch Minifigure Series Items. `?auto=1` marks the app's own
+  // check of a series that has no figures yet, which never spends Gemini quota.
   app.get('/api/minifigures/:setNumber', expensiveLimit, async (req, res) => {
     const { setNumber } = req.params;
+    const auto = req.query.auto === '1';
     if (!isValidSetNumber(setNumber)) {
       return res.status(400).json({ error: 'setNumber must be alphanumeric, max 20 chars' });
     }
     try {
-      // 1-2. Brickset's minifigs-in-set page, then its series search; 3a. on
-      // the desktop, the same Brickset pages through the local browser.
+      // 1-2. Brickset's set search (a series' figures), else its minifigs-in-set
+      // page; 3a. on the desktop, the same Brickset pages through the local browser.
       let results: any[] = browserHtml
         ? await minifiguresViaBrowser(setNumber, browserHtml)
         : await scrapeMinifigures(setNumber, axiosHtml);
 
-      // 3b. Web: Gemini search if still empty.
-      if (results.length === 0 && !browserHtml && process.env.GEMINI_API_KEY) {
+      // 3b. Web: Gemini search if still empty, when the user asked.
+      if (results.length === 0 && !browserHtml && !auto && process.env.GEMINI_API_KEY) {
         console.log('Scraping minifigures failed, attempting Gemini Search fallback...');
         const prompt = `Find all the minifigures or characters included in Lego set ${setNumber}. Prioritize searching jaysbrickblog.com and brickfanatics.com, or other reputable lego news sites. Return a JSON object with this exact shape: { "figures": [{ "id": "string (create a short distinct id, e.g. fig1)", "name": "string", "image": "string (direct image url or null)" }] } Return ONLY the JSON object.`;
         try {
