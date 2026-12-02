@@ -1,0 +1,505 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Set search, choice B: A filter that narrows the list</title>
+<style>
+:root{--yellow:#ffd500;--red:#e3000b;--blue:#006cb7;--ink:#212121}
+*{box-sizing:border-box}
+body{margin:0;font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#f3f4f6 radial-gradient(#d1d5db 1px,transparent 1px);background-size:20px 20px;color:#111827}
+button{font:inherit;cursor:pointer}
+.page{max-width:1240px;margin:0 auto;padding:24px}
+.panel{background:#fff;border:2px solid #000;border-radius:10px;box-shadow:4px 4px 0 #000;padding:16px 20px;margin-bottom:22px}
+.panel h1{margin:0 0 6px;font-size:22px;font-weight:900;text-transform:uppercase;letter-spacing:-.01em}
+.panel h2{margin:0 0 8px;font-size:15px;font-weight:900;text-transform:uppercase}
+.panel p,.panel li{font-size:14px;color:#374151;line-height:1.5}
+.panel p{margin:6px 0}.panel ul{margin:6px 0;padding-left:20px}
+kbd{display:inline-block;min-width:18px;padding:1px 6px;border:1.5px solid #000;border-bottom-width:3px;border-radius:5px;background:#fff;font:700 11px ui-monospace,Consolas,monospace;color:#111;text-align:center}
+.try{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+.try span{font-size:11px;font-weight:900;text-transform:uppercase;color:#6b7280}
+.try button{padding:5px 10px;border:2px solid #000;border-radius:999px;background:#fff;font-size:12px;font-weight:800;box-shadow:2px 2px 0 #000}
+.try button:hover{background:var(--yellow)}
+figure{margin:0 0 22px}
+figcaption{font-size:11px;font-weight:900;text-transform:uppercase;color:#6b7280;margin:0 0 8px;letter-spacing:.04em}
+.screen{position:relative;border:3px solid #000;border-radius:12px;overflow:hidden;box-shadow:6px 6px 0 #000;background:#f3f4f6 radial-gradient(#d1d5db 1px,transparent 1px);background-size:20px 20px;height:640px}
+.screen.phone{width:390px;height:780px;border-radius:30px;border-width:6px}
+.row2{display:grid;grid-template-columns:390px minmax(0,1fr);gap:28px;align-items:start}
+@media(max-width:900px){.row2{grid-template-columns:1fr}}
+
+/* the app, as App.tsx and SetCard.tsx draw it (Classic theme) */
+.app{height:100%;overflow:auto;position:relative}
+.hdr{background:var(--yellow);border-bottom:4px solid #000;padding:12px 18px;position:sticky;top:0;z-index:30;box-shadow:0 4px 6px rgba(0,0,0,.1)}
+.hdr .in{display:flex;align-items:center;justify-content:space-between;gap:14px}
+.logo{display:flex;align-items:center;gap:10px;flex:none}
+.logo .box{padding:6px;background:#fff;border:2px solid #000;border-radius:4px;box-shadow:2px 2px 0 #000;display:flex}
+.logo b{font-size:22px;font-weight:900;text-transform:uppercase;letter-spacing:-.04em}
+.hctl{display:flex;align-items:center;gap:10px;flex:none}
+.sel{padding:5px 8px;background:#f3f4f6;border:2px solid #000;border-radius:4px;font-weight:900;font-size:10px;text-transform:uppercase}
+.srcbtn{padding:6px 12px;background:#000;color:#fff;border-radius:4px;font-weight:900;font-size:10px;text-transform:uppercase;display:flex;gap:6px;align-items:center;border:0}
+.user{font-weight:900;font-size:12px;text-transform:uppercase;display:flex;gap:6px;align-items:center}
+.mn{padding:20px 24px 96px}
+.bar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px}
+.seg{display:flex;gap:6px;padding:4px;background:#fff;border:2px solid #000;border-radius:8px;box-shadow:4px 4px 0 #000}
+.seg button{padding:6px 14px;font-size:12px;font-weight:900;text-transform:uppercase;border-radius:4px;color:#6b7280;background:none;border:0}
+.seg .on[data-tab=all]{background:var(--blue);color:#fff}.seg .on[data-tab=planned]{background:var(--yellow);color:#000}.seg .on[data-tab=purchased]{background:#22c55e;color:#fff}
+.pill{padding:7px 12px;font-size:12px;font-weight:900;text-transform:uppercase;border-radius:8px;border:2px solid #000;box-shadow:4px 4px 0 #000;background:#fff;display:inline-flex;gap:6px;align-items:center}
+.pills{display:flex;gap:12px;flex-wrap:wrap}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:18px}
+.stat{background:#fff;padding:12px 14px;border-radius:8px;border:4px solid var(--yellow);box-shadow:0 10px 15px -3px rgba(0,0,0,.1)}
+.stat.g{border-color:#22c55e}.stat .l{font-size:11px;font-weight:900;text-transform:uppercase;opacity:.5}.stat .v{font-size:18px;font-weight:900}
+.cards{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.card{background:#fff;border-radius:8px;border:4px solid var(--yellow);box-shadow:0 10px 15px -3px rgba(0,0,0,.1);display:flex;overflow:hidden;position:relative;outline:4px solid transparent;outline-offset:3px;transition:outline-color .25s}
+.card.purchased{border-color:#22c55e}
+.card.flash{outline-color:var(--blue)}
+.card .img{width:120px;min-width:120px;min-height:120px;display:flex;align-items:center;justify-content:center;border-right:1px solid #f3f4f6;position:relative}
+.card .img svg{width:84px;height:84px}
+.prio{position:absolute;top:6px;left:6px;padding:3px 7px;border-radius:4px;font-size:9px;font-weight:900;text-transform:uppercase;color:#fff}
+.prio.high{background:#ef4444}.prio.medium{background:#fb923c}.prio.low{background:#9ca3af}
+.card .body{flex:1;padding:12px;min-width:0;display:flex;flex-direction:column;justify-content:space-between}
+.card h3{margin:0;font-size:15px;line-height:1.15;font-weight:900;text-transform:uppercase}
+.card .num{font-size:12px;font-weight:700;color:#3b82f6;margin-top:3px}
+.card .tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.card .foot{margin-top:10px;padding-top:8px;border-top:1px solid #f3f4f6;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.lbl{font-size:9px;text-transform:uppercase;font-weight:900;color:#9ca3af;letter-spacing:.05em}
+.price{font-size:13px;font-weight:900;color:var(--blue)}
+.buy{background:#22c55e;color:#fff;font-size:10px;font-weight:900;text-transform:uppercase;padding:6px 12px;border-radius:999px;white-space:nowrap}
+.fab{position:absolute;right:18px;bottom:18px;width:46px;height:46px;border-radius:50%;background:var(--red);color:#fff;border:2px solid #000;box-shadow:4px 4px 0 #000;display:flex;align-items:center;justify-content:center;z-index:25}
+.fab.pal{bottom:78px;background:#fff;color:var(--blue)}
+.toast{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);background:rgba(0,0,0,.9);color:#fff;padding:10px 16px;border-radius:10px;font-size:12px;font-weight:700;z-index:80;max-width:86%;display:none;text-align:center}
+.b{display:inline-flex;align-items:center;gap:4px;font-size:9px;font-weight:900;text-transform:uppercase;padding:2px 7px;border-radius:999px;border:1.5px solid #000;white-space:nowrap}
+.b.planned{background:var(--yellow)}.b.purchased{background:#22c55e;color:#fff}.b.registry{background:#fce7f3}.b.wanted{background:#dbeafe;color:#1e3a8a}.b.got{background:#dcfce7;color:#166534}.b.none{background:#f3f4f6}
+mark{background:#fde68a;color:inherit;border-radius:2px;padding:0 1px}
+.modal{position:absolute;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:90}
+.modal.open{display:flex}
+.modal .box{background:#fff;border:4px solid #000;border-radius:16px;padding:18px;width:min(360px,92%);box-shadow:0 25px 50px -12px rgba(0,0,0,.4)}
+.modal h4{margin:0 0 12px;font-size:18px;font-weight:900;text-transform:uppercase}
+.modal label{display:block;font-size:10px;font-weight:900;text-transform:uppercase;color:#6b7280;letter-spacing:.1em;margin:0 0 4px 2px}
+.modal input{width:100%;background:#f3f4f6;border:2px solid #000;padding:10px;border-radius:8px;font-weight:700;font-size:14px}
+.modal .hint{font-size:12px;color:#92400e;background:#fef3c7;border-radius:6px;padding:6px 8px;margin:8px 0 0}
+.prios{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:12px}
+.prios button{padding:7px 0;border:2px solid #000;border-radius:8px;font-size:10px;font-weight:900;text-transform:uppercase;background:#fff;color:#6b7280}
+.prios button.on{background:#fb923c;color:#fff}
+.mbtns{display:flex;gap:8px;margin-top:14px}
+.mbtns button{flex:1;padding:10px 0;border:2px solid #000;border-radius:8px;font-weight:900;text-transform:uppercase;font-size:12px;background:#fff}
+.mbtns button.go{background:var(--blue);color:#fff;box-shadow:4px 4px 0 #000}
+
+/* phone */
+.phone .hdr{padding:10px 12px}.phone .logo b{display:none}.phone .user span,.phone .srcbtn span{display:none}
+.phone .mn{padding:14px 12px 96px}.phone .stats{grid-template-columns:1fr 1fr;gap:10px}.phone .stat .v{font-size:14px}
+.phone .cards{grid-template-columns:1fr;gap:14px}.phone .card .img{width:96px;min-width:96px;min-height:104px}.phone .card .img svg{width:66px;height:66px}
+.phone .pills .pill:not(.keep){display:none}
+
+/* questions */
+.q{padding:14px 0;border-bottom:1px solid #e5e7eb}
+.q:last-of-type{border-bottom:0}
+.q h3{margin:0 0 8px;font-size:14px;font-weight:900}
+.q label.opt{display:flex;gap:8px;align-items:flex-start;font-size:13px;padding:3px 0;cursor:pointer;color:#1f2937}
+.q .cl{display:block;font-size:11px;font-weight:800;color:#6b7280;margin-top:8px;text-transform:uppercase;letter-spacing:.04em}
+.q textarea,#extra{display:block;width:100%;min-height:56px;margin-top:4px;border:2px solid #000;border-radius:8px;padding:8px;font:inherit;font-size:13px;resize:vertical}
+.actions{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap;align-items:center}
+.actions button{padding:9px 14px;border:2px solid #000;border-radius:8px;font-weight:900;text-transform:uppercase;font-size:12px;box-shadow:3px 3px 0 #000;background:var(--blue);color:#fff}
+.actions .done{font-size:12px;font-weight:800;color:#166534}
+pre#out{white-space:pre-wrap;background:#f9fafb;border:1px dashed #9ca3af;border-radius:8px;padding:10px 12px;font:12px/1.45 ui-monospace,Consolas,monospace;margin-top:12px;color:#374151}
+
+/* choice B: a filter row over the list; the cards themselves are the result */
+.flt{position:sticky;top:0;z-index:20;margin:-20px -24px 14px;padding:12px 24px;background:rgba(243,244,246,.95);border-bottom:2px solid transparent;display:flex;gap:14px;align-items:center}
+.flt.on{border-bottom-color:#000}
+.flt .field{flex:1;display:flex;align-items:center;gap:8px;background:#fff;border:2px solid #000;border-radius:8px;padding:0 10px;box-shadow:4px 4px 0 #000;height:42px}
+.flt .field:focus-within{box-shadow:0 0 0 4px rgba(0,108,183,.35),4px 4px 0 #000}
+.flt input{flex:1;border:0;outline:0;font-family:inherit;font-weight:700;font-size:15px;min-width:0;background:transparent}
+.flt input::placeholder{color:#9ca3af;font-weight:600}
+input[type=search]::-webkit-search-cancel-button{display:none}
+.flt .clr{border:0;background:none;font-weight:900;font-size:11px;text-transform:uppercase;color:#6b7280;display:none}
+.flt.on .clr{display:block}.flt.on .field kbd{display:none}
+.flt .cnt{font-size:11px;font-weight:900;text-transform:uppercase;color:#6b7280;white-space:nowrap}
+.fres{display:none;align-items:center;gap:10px;flex-wrap:wrap;font-size:13px;font-weight:800;color:#374151;margin-bottom:14px;min-height:30px}
+.filtering .fres{display:flex}.filtering .fres:empty,.filtering .stats{display:none}
+.fres .more{background:#eff6ff;border:2px solid var(--blue);color:var(--blue);border-radius:999px;padding:4px 12px;font-weight:900;font-size:11px;text-transform:uppercase}
+.seg .c{display:inline-block;min-width:18px;margin-left:6px;padding:0 5px;border-radius:999px;background:rgba(0,0,0,.14);font-size:10px;line-height:16px}
+.seg .c.z{opacity:.4}
+.chip{display:inline-block;font-size:10px;font-weight:900;padding:2px 8px;border-radius:999px;border:1.5px solid #000;white-space:nowrap}
+.chip.wanted{background:#dbeafe;color:#1e3a8a}.chip.got{background:#dcfce7;color:#166534}.chip.none{background:#f3f4f6}
+.emp{grid-column:1/-1;background:#fffbeb;border:4px dashed #f59e0b;border-radius:10px;padding:22px;display:flex;gap:18px;align-items:center}
+.emp.other{background:#eff6ff;border-color:var(--blue)}
+.emp svg{width:70px;height:70px;flex:none}
+.emp h3{margin:0 0 4px;font-size:16px;font-weight:900;text-transform:uppercase}
+.emp p{margin:0;font-size:13px;color:#78350f;font-weight:600}
+.emp.other p{color:#1e3a8a}
+.emp .btns{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}
+.emp button{padding:8px 14px;border:2px solid #000;border-radius:8px;font-weight:900;font-size:11px;text-transform:uppercase;background:#fff;box-shadow:3px 3px 0 #000}
+.emp button.addit{background:var(--red);color:#fff}
+.emp button.all{background:var(--blue);color:#fff}
+.phone .flt{margin:-14px -12px 12px;padding:10px 12px}
+.phone .flt .cnt{display:none}
+.phone .seg button{padding:6px 8px;font-size:11px}
+.phone .emp{flex-direction:column;align-items:flex-start;padding:16px}
+</style>
+</head>
+<body>
+<div class="page">
+
+<section class="panel">
+  <h1>Set search, choice B: A filter that narrows the list</h1>
+  <p>A search row sits right above the All, Planned and Purchased tabs and stays in view while the cards scroll. Typing narrows the cards themselves: the list <i>is</i> the result, with the matching words marked, each tab showing how many of its sets match, and every card button still there. A series card found by a figure name says which figure and how it is marked.</p>
+  <p>Press <kbd>/</kbd> or <kbd>Ctrl</kbd>+<kbd>K</kbd> to jump into the row, <kbd>Esc</kbd> to clear it and <kbd>Esc</kbd> again to leave it. <kbd>Enter</kbd> on a number that is not tracked opens the add form with it filled in. On the phone the row sticks under the yellow header.</p>
+  <div class="try"><span>Try:</span>
+    <button data-try="71047">71047</button>
+    <button data-try="10305-1">10305-1</button>
+    <button data-try="LION">LION</button>
+    <button data-try="LION" data-tab="planned">LION while on Planned</button>
+    <button data-try="barad dur">barad dur</button>
+    <button data-try="dragon">dragon</button>
+    <button data-try="halfling">halfling</button>
+    <button data-try="wolf">wolf</button>
+    <button data-try="10497">10497 (not added)</button>
+    <button data-try="galaxy explorer">galaxy explorer (not added)</button>
+  </div>
+</section>
+
+<figure>
+  <figcaption>Desktop width (the app's 72rem layout)</figcaption>
+  <div class="screen" id="desk"></div>
+</figure>
+
+<div class="row2">
+  <figure>
+    <figcaption>Phone width (390 px)</figcaption>
+    <div class="screen phone" id="phone"></div>
+  </figure>
+  <section class="panel">
+    <h2>How choice B behaves</h2>
+    <ul>
+      <li><b>Where it sits:</b> a row over the list, just above the tabs, that sticks under the header while the cards scroll (on the phone too). Nothing is added to the header.</li>
+      <li><b>What it finds:</b> a set number with or without "-1" (10305-1 finds 10305), part of a number while you type, or any words of the name, ignoring case and accents ("barad dur" finds Barad-d&ucirc;r).</li>
+      <li><b>How results show:</b> the cards narrow in place with the matched words marked. The two total boxes give way to a line saying how many sets match, and each tab shows its own count.</li>
+      <li><b>Other tabs:</b> when the open tab holds fewer matches than All, a "1 more in All: show" button switches to All. With none in the open tab, the list says where they are.</li>
+      <li><b>Figures and registry:</b> a series card found by a figure name carries a chip such as "Wanted figure: Dragon Tamer"; the gift registry state is the card's own tag ("reserved by Grandma").</li>
+      <li><b>Not added yet:</b> the empty list becomes a card "10497 is not in your lists yet" with Add 10497 (the add form, filled in) and Clear filter. A name with no match says so and opens the form with the name as a reminder, since the form takes a number.</li>
+      <li><b>It stays on</b> until cleared, so you can use the cards (mark purchased, edit, open the checklist) while it narrows the list.</li>
+    </ul>
+  </section>
+</div>
+
+<section class="panel" id="qs" data-choice="Choice B: A filter that narrows the list">
+  <h2>Your answers</h2>
+  <div class="q" data-q="1. Your verdict on choice B">
+    <h3>1. Your verdict on choice B</h3>
+    <label class="opt"><input type="radio" name="q1" value="Pick this one"> Pick this one</label>
+    <label class="opt"><input type="radio" name="q1" value="Pick it with changes (see comment)"> Pick it with changes (say which below)</label>
+    <label class="opt"><input type="radio" name="q1" value="Not this one"> Not this one</label>
+    <span class="cl">Comment (optional)</span><textarea aria-label="Comment on question 1"></textarea>
+  </div>
+  <div class="q" data-q="2. When the matches are in another tab">
+    <h3>2. When the matches are in another tab</h3>
+    <label class="opt"><input type="radio" name="q2" value="Show a hint with the count and a Show button (as drawn)"> Show a hint with the count and a Show button (as drawn)</label>
+    <label class="opt"><input type="radio" name="q2" value="Switch to All by itself while I type"> Switch to All by itself while I type</label>
+    <label class="opt"><input type="radio" name="q2" value="Search only the open tab"> Search only the open tab</label>
+    <label class="opt"><input type="radio" name="q2" value="Something else (see comment)"> Something else (say below)</label>
+    <span class="cl">Comment (optional)</span><textarea aria-label="Comment on question 2"></textarea>
+  </div>
+  <div class="q" data-q="3. When a set is not in your lists yet, Add should">
+    <h3>3. When a set is not in your lists yet, Add should</h3>
+    <label class="opt"><input type="radio" name="q3" value="Open the add form with what I typed filled in (as drawn)"> Open the add form with what I typed filled in (as drawn)</label>
+    <label class="opt"><input type="radio" name="q3" value="Add it at once as planned, with a priority I tap in the empty card"> Add it at once as planned, with a priority I tap in the empty card</label>
+    <label class="opt"><input type="radio" name="q3" value="Something else (see comment)"> Something else (say below)</label>
+    <span class="cl">Comment (optional)</span><textarea aria-label="Comment on question 3"></textarea>
+  </div>
+  <div class="q" data-q="4. The search should also find">
+    <h3>4. The search should also find (tick all you want)</h3>
+    <label class="opt"><input type="checkbox" name="q4" value="Figures in a series checklist"> Figures in a series checklist (Wanted, Collected, not marked)</label>
+    <label class="opt"><input type="checkbox" name="q4" value="Gift registry status and who reserved a set"> Gift registry status and who reserved a set</label>
+    <label class="opt"><input type="checkbox" name="q4" value="Purchased sets as well as planned ones"> Purchased sets as well as planned ones</label>
+    <span class="cl">Comment (optional)</span><textarea aria-label="Comment on question 4"></textarea>
+  </div>
+  <span class="cl" style="display:block;font-size:11px;font-weight:800;color:#6b7280;margin-top:14px;text-transform:uppercase">Additional comments</span>
+  <textarea id="extra" aria-label="Additional comments"></textarea>
+  <div class="actions">
+    <button type="button" id="copy">Copy answers</button>
+    <button type="button" id="save">Save answers (.txt)</button>
+    <span class="done" id="done" role="status"></span>
+  </div>
+  <pre id="out"></pre>
+</section>
+</div>
+
+<script>
+// Demo sets from src/demoData.ts (the licensed-character ones left out), with the demo registry.
+const SETS = [
+  { n: '10305', name: "Lion Knights' Castle", list: 'purchased', prio: 'high', price: '154 990 Ft', paid: '129 990 Ft', color: '#6b7280' },
+  { n: '21348', name: "Dungeons & Dragons: Red Dragon's Tale", list: 'planned', prio: 'high', price: '144 990 Ft', color: '#b91c1c' },
+  { n: '10333', name: 'The Lord of the Rings: Barad-d\u00fbr', list: 'planned', prio: 'low', price: '194 990 Ft', color: '#374151' },
+  { n: '31393', name: 'Forest Animals: Gray Wolf', list: 'planned', prio: 'medium', price: '18 990 Ft', reservedBy: 'Grandma', color: '#9ca3af' },
+  { n: '71047', name: 'Dungeons & Dragons Minifigures', list: 'planned', prio: 'medium', price: '1 690 Ft', color: '#7c3aed' },
+];
+const REGISTRY = "Anna's LEGO wishlist";
+const FIGS = [
+  { set: '71047', id: '71047-1', name: 'Dwarf Barbarian', status: 'got' },
+  { set: '71047', id: '71047-2', name: 'Elf Warlock', status: 'wanted' },
+  { set: '71047', id: '71047-3', name: 'Gnome Sorcerer', status: 'got' },
+  { set: '71047', id: '71047-4', name: 'Dragon Tamer', status: 'wanted' },
+  { set: '71047', id: '71047-5', name: 'Halfling Druid', status: 'none' },
+  { set: '71047', id: '71047-6', name: 'Owl Ranger', status: 'wanted' },
+];
+const FIG_CHIP = { wanted: 'Wanted figure', got: 'Collected figure', none: 'Figure, not marked' };
+
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const fold = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const words = (s) => fold(s).split(/[^a-z0-9]+/).filter(Boolean);
+const numberOf = (q) => { const m = q.trim().match(/^#?(\d{3,7})(?:-\d{1,2})?$/); return m ? m[1] : null; };
+const setOf = (n) => SETS.find((s) => s.n === n);
+
+function search(q) {
+  const query = q.trim();
+  if (!query) return null;
+  const num = numberOf(query);
+  const terms = words(query);
+  const hit = (text) => { const w = words(text); return terms.every((t) => w.some((x) => x.startsWith(t))); };
+  const sets = num ? SETS.filter((s) => s.n.startsWith(num)) : SETS.filter((s) => hit(s.name));
+  const figs = num ? [] : FIGS.filter((f) => hit(f.name));
+  const exact = num ? setOf(num) : null;
+  const notAdded = num ? !exact && (num.length >= 5 || sets.length === 0) : sets.length === 0 && figs.length === 0;
+  return { query, num, sets, figs, notAdded };
+}
+
+/** The text with each matched word start (or number start) marked; accents fold one to one. */
+function mark(text, q) {
+  const num = numberOf(q);
+  const terms = num ? [num] : words(q);
+  const f = fold(text);
+  const on = new Array(text.length).fill(false);
+  for (const t of terms) {
+    const re = new RegExp('(^|[^a-z0-9])(' + t + ')', 'g');
+    let m;
+    while ((m = re.exec(f))) { const s = m.index + m[1].length; for (let i = s; i < s + m[2].length; i++) on[i] = true; }
+  }
+  let out = '', open = false;
+  for (let i = 0; i < text.length; i++) {
+    if (on[i] && !open) { out += '<mark>'; open = true; }
+    if (!on[i] && open) { out += '</mark>'; open = false; }
+    out += esc(text[i]);
+  }
+  return out + (open ? '</mark>' : '');
+}
+
+function brick(color) {
+  return '<svg viewBox="0 0 100 100" aria-hidden="true"><rect x="14" y="44" width="72" height="38" rx="4" fill="' + color + '"/><rect x="14" y="44" width="72" height="8" rx="3" fill="#fff" opacity=".25"/><g fill="' + color + '"><rect x="24" y="30" width="16" height="16" rx="3"/><rect x="42" y="30" width="16" height="16" rx="3"/><rect x="60" y="30" width="16" height="16" rx="3"/></g><g fill="#000" opacity=".15"><rect x="24" y="40" width="16" height="6"/><rect x="42" y="40" width="16" height="6"/><rect x="60" y="40" width="16" height="6"/></g></svg>';
+}
+const ICON = {
+  search: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
+  plus: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+  palette: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="12" r="9"/><circle cx="8" cy="10" r="1.5" fill="currentColor"/><circle cx="12" cy="7.5" r="1.5" fill="currentColor"/><circle cx="16" cy="10" r="1.5" fill="currentColor"/></svg>',
+  bag: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M6 7h12l1 13H5zM9 7a3 3 0 0 1 6 0"/></svg>',
+  out: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>',
+  brick: '<svg width="22" height="22" viewBox="0 0 24 24"><rect x="2" y="10" width="20" height="10" rx="1.5" fill="#e3000b" stroke="#000" stroke-width="1.5"/><rect x="5" y="6" width="5" height="4" rx="1" fill="#e3000b" stroke="#000" stroke-width="1.5"/><rect x="14" y="6" width="5" height="4" rx="1" fill="#e3000b" stroke="#000" stroke-width="1.5"/></svg>',
+};
+
+/** A card; with a search result its matched words are marked and matched figures get a chip. */
+function cardHtml(s, r) {
+  const tags = [];
+  if (s.list === 'planned') tags.push('<span class="b registry">Gift registry' + (s.reservedBy ? ': reserved by ' + esc(s.reservedBy) : '') + '</span>');
+  const figs = FIGS.filter((f) => f.set === s.n);
+  if (figs.length) tags.push('<span class="b wanted">' + figs.filter((f) => f.status === 'wanted').length + ' wanted figures</span>');
+  if (r) r.figs.filter((f) => f.set === s.n).forEach((f) => tags.push('<span class="chip ' + f.status + '">' + FIG_CHIP[f.status] + ': ' + mark(f.name, r.query) + '</span>'));
+  const name = r ? mark(s.name, r.query) : esc(s.name);
+  const num = r && r.num ? mark(s.n, r.query) : s.n;
+  return '<article class="card ' + s.list + '" data-set="' + s.n + '"><div class="img">' + brick(s.color) + '<span class="prio ' + s.prio + '">' + s.prio + '</span></div>' +
+    '<div class="body"><div><h3>' + name + '</h3><div class="num">#' + num + ' &#8599;</div><div class="tags">' + tags.join('') + '</div></div>' +
+    '<div class="foot"><div><div class="lbl">' + (s.list === 'purchased' ? 'Paid' : 'Official price') + '</div><div class="price">' + (s.paid || s.price) + '</div></div>' +
+    (s.list === 'purchased' ? '<span class="b purchased">Purchased</span>' : '<span class="buy">Purchased</span>') + '</div></div></article>';
+}
+
+function appShell(searchHtml, mainTop) {
+  return '<div class="app">' +
+    '<header class="hdr"><div class="in"><div class="logo"><span class="box">' + ICON.brick + '</span><b>Brick Tracker</b></div>' + searchHtml +
+    '<div class="hctl"><span class="sel">HUF &#9662;</span><button class="srcbtn" type="button">' + ICON.bag + '<span>Sources</span></button><span class="user"><span>Anna</span>' + ICON.out + '</span></div></div></header>' +
+    '<main class="mn">' + (mainTop || '') + '<div class="bar"><div class="seg">' +
+    '<button type="button" data-tab="all" class="on">All</button><button type="button" data-tab="planned">Planned</button><button type="button" data-tab="purchased">Purchased</button></div>' +
+    '<div class="pills"><span class="pill">Date (Newest) &#9662;</span><span class="pill">Gift Registry</span><span class="pill keep">Update all</span></div></div>' +
+    '<div class="stats"><div class="stat"><div class="l">Planned</div><div class="v">0 Ft / 360 660 Ft</div></div><div class="stat g"><div class="l">Purchased</div><div class="v">129 990 Ft</div></div></div>' +
+    '<div class="cards"></div></main></div>' +
+    '<button class="fab pal" type="button" aria-label="Themes">' + ICON.palette + '</button><button class="fab add" type="button" aria-label="Add a set">' + ICON.plus + '</button>' +
+    '<div class="toast" role="status"></div>' +
+    '<div class="modal"><div class="box"><h4>Add New Lego Set</h4><label>Set Number</label><input type="text" placeholder="e.g. 10305"><p class="hint" hidden></p>' +
+    '<div class="prios"><button type="button">low</button><button type="button" class="on">medium</button><button type="button">high</button></div>' +
+    '<div class="mbtns"><button type="button" class="no">Cancel</button><button type="button" class="go">Track Set</button></div></div></div>';
+}
+
+/** One app screen: tabs, cards, toast, add form. opts.cards draws the cards for a tab, opts.after runs after each draw. */
+function makeScreen(root, searchHtml, opts = {}) {
+  root.innerHTML = appShell(searchHtml, opts.mainTop);
+  const app = root.querySelector('.app');
+  let tab = 'all';
+  const cards = root.querySelector('.cards');
+  const draw = () => {
+    cards.innerHTML = opts.cards ? opts.cards(tab) : SETS.filter((s) => tab === 'all' || s.list === tab).map((s) => cardHtml(s)).join('');
+    root.querySelectorAll('.seg button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
+    if (opts.after) opts.after(tab);
+  };
+  root.querySelectorAll('.seg button').forEach((b) => b.addEventListener('click', () => { tab = b.dataset.tab; draw(); }));
+  draw();
+  let toastTimer;
+  const toast = (msg) => {
+    const t = root.querySelector('.toast');
+    t.textContent = msg; t.style.display = 'block';
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => (t.style.display = 'none'), 2600);
+  };
+  const modal = root.querySelector('.modal');
+  const input = modal.querySelector('input');
+  const hint = modal.querySelector('.hint');
+  const addForm = (q) => {
+    const num = q ? numberOf(q) : null;
+    input.value = num || '';
+    hint.hidden = !q || !!num;
+    hint.textContent = q && !num ? 'You searched for "' + q + '". The form takes the set number: type it here.' : '';
+    modal.classList.add('open');
+    setTimeout(() => input.focus(), 0);
+  };
+  modal.querySelectorAll('.prios button').forEach((b) => b.addEventListener('click', () => { modal.querySelectorAll('.prios button').forEach((x) => x.classList.toggle('on', x === b)); }));
+  modal.querySelector('.no').addEventListener('click', () => modal.classList.remove('open'));
+  modal.querySelector('.go').addEventListener('click', () => {
+    modal.classList.remove('open');
+    toast(input.value ? 'Mock: ' + input.value + ' would be added to Planned.' : 'Mock: the form needs a set number.');
+  });
+  root.querySelector('.fab.add').addEventListener('click', () => addForm(''));
+  const open = (kind, n, figId) => {
+    const s = setOf(n);
+    if (kind === 'registry') { toast('Opens the Gift Registry dialog with ' + s.name + ' ticked.'); return; }
+    if (tab !== 'all' && s.list !== tab) { tab = s.list; draw(); }
+    const card = cards.querySelector('[data-set="' + n + '"]');
+    app.scrollTo({ top: card.offsetTop - app.clientHeight / 2 + card.offsetHeight / 2, behavior: 'smooth' });
+    card.classList.add('flash');
+    setTimeout(() => card.classList.remove('flash'), 1600);
+    if (kind === 'fig') { const f = FIGS.find((x) => x.id === figId); toast('Opens the series checklist at ' + f.name + '.'); }
+  };
+  return { app, root, toast, addForm, open, redraw: draw, setTab: (t) => { tab = t; draw(); } };
+}
+
+// Choice B: the filter row; the cards are the result.
+const FILTER_ROW = '<div class="flt"><div class="field">' + ICON.search +
+  '<input type="search" placeholder="Filter your sets: name or number" aria-label="Filter your sets by name or number" autocomplete="off"><kbd>/</kbd><button type="button" class="clr">Clear</button></div><span class="cnt"></span></div>' +
+  '<div class="fres" role="status"></div>';
+const TAB_LABEL = { all: 'All', planned: 'Planned', purchased: 'Purchased' };
+const inTab = (tab) => (s) => tab === 'all' || s.list === tab;
+
+function mountB(root) {
+  let r = null;
+  const matched = () => {
+    if (!r) return [];
+    const figSets = new Set(r.figs.map((f) => f.set));
+    return SETS.filter((s) => r.sets.includes(s) || figSets.has(s.n));
+  };
+  const emptyHtml = (tab, all) => {
+    const clear = '<button type="button" class="clear">Clear filter</button>';
+    if (all.length) {
+      const where = [...new Set(all.map((s) => TAB_LABEL[s.list]))].join(' and ');
+      return '<div class="emp other">' + brick('#93c5fd') + '<div><h3>Nothing in ' + TAB_LABEL[tab] + ' matches</h3><p>' + all.length + (all.length === 1 ? ' set matches' : ' sets match') + ' "' + esc(r.query) + '" in ' + where + '.</p>' +
+        '<div class="btns"><button type="button" class="all">Show all tabs</button>' + clear + '</div></div></div>';
+    }
+    if (r.num) {
+      return '<div class="emp">' + brick('#fcd34d') + '<div><h3>' + esc(r.num) + ' is not in your lists yet</h3><p>Not in Planned, Purchased or the gift registry.</p>' +
+        '<div class="btns"><button type="button" class="addit">Add ' + esc(r.num) + '</button>' + clear + '</div></div></div>';
+    }
+    return '<div class="emp">' + brick('#fcd34d') + '<div><h3>Nothing called "' + esc(r.query) + '"</h3><p>No set or figure in your lists has that name. The add form takes a set number.</p>' +
+      '<div class="btns"><button type="button" class="addit">Add a set</button>' + clear + '</div></div></div>';
+  };
+  const sc = makeScreen(root, '', {
+    mainTop: FILTER_ROW,
+    cards: (tab) => {
+      if (!r) return SETS.filter(inTab(tab)).map((s) => cardHtml(s)).join('');
+      const all = matched();
+      const shown = all.filter(inTab(tab));
+      return shown.length ? shown.map((s) => cardHtml(s, r)).join('') : emptyHtml(tab, all);
+    },
+    after: (tab) => {
+      const all = matched();
+      root.querySelector('.app').classList.toggle('filtering', !!r);
+      root.querySelector('.flt').classList.toggle('on', !!r);
+      root.querySelectorAll('.seg button').forEach((b) => {
+        const n = all.filter(inTab(b.dataset.tab)).length;
+        b.innerHTML = TAB_LABEL[b.dataset.tab] + (r ? '<span class="c' + (n ? '' : ' z') + '">' + n + '</span>' : '');
+      });
+      const shown = all.filter(inTab(tab)).length;
+      const more = all.length - shown;
+      root.querySelector('.flt .cnt').textContent = r ? shown + ' of ' + SETS.filter(inTab(tab)).length + ' shown' : SETS.length + ' sets';
+      root.querySelector('.fres').innerHTML = !r || !shown ? '' :
+        '<span>' + shown + (shown === 1 ? ' set matches' : ' sets match') + ' "' + esc(r.query) + '"' + (tab === 'all' ? '' : ' in ' + TAB_LABEL[tab]) + '</span>' +
+        (more ? '<button type="button" class="more">' + more + ' more in All: show</button>' : '');
+    },
+  });
+  const flt = root.querySelector('.flt');
+  const input = flt.querySelector('input');
+  flt.style.top = root.querySelector('.hdr').offsetHeight + 'px';
+  const apply = () => { r = search(input.value); sc.redraw(); };
+  input.addEventListener('input', apply);
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { if (input.value) { input.value = ''; apply(); } else input.blur(); e.preventDefault(); }
+    else if (e.key === 'Enter') { if (r && r.notAdded) sc.addForm(r.query); e.preventDefault(); }
+  });
+  flt.querySelector('.clr').addEventListener('click', () => { input.value = ''; apply(); input.focus(); });
+  root.querySelector('.mn').addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    if (b.matches('.more, .all')) sc.setTab('all');
+    else if (b.matches('.clear')) { input.value = ''; apply(); }
+    else if (b.matches('.addit')) sc.addForm(r.query);
+  });
+  return {
+    focus: () => { input.focus(); input.select(); },
+    set: (q, tab) => { input.value = q; r = search(q); sc.setTab(tab); },
+  };
+}
+
+const desk = mountB(document.getElementById('desk'));
+const phone = mountB(document.getElementById('phone'));
+
+document.querySelectorAll('[data-try]').forEach((b) => b.addEventListener('click', () => {
+  desk.set(b.dataset.try, b.dataset.tab || 'all');
+  phone.set(b.dataset.try, b.dataset.tab || 'all');
+}));
+
+const typing = (el) => el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
+document.addEventListener('keydown', (e) => {
+  if ((e.key === '/' && !typing(e.target)) || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k')) {
+    e.preventDefault();
+    document.getElementById('desk').scrollIntoView({ block: 'nearest' });
+    desk.focus();
+  }
+});
+
+// Answers: every question with its choice and comment, then the additional comments.
+const qs = document.getElementById('qs');
+function answers() {
+  const lines = ['Brick Tracker set search, ' + qs.dataset.choice, 'Answered ' + new Date().toLocaleString('en-GB'), ''];
+  qs.querySelectorAll('.q').forEach((q) => {
+    const picked = [...q.querySelectorAll('input:checked')].map((i) => i.value);
+    lines.push(q.dataset.q);
+    lines.push('  Answer: ' + (picked.length ? picked.join('; ') : '(none)'));
+    lines.push('  Comment on "' + q.dataset.q + '": ' + (q.querySelector('textarea').value.trim() || '(none)'));
+    lines.push('');
+  });
+  lines.push('Additional comments: ' + (document.getElementById('extra').value.trim() || '(none)'));
+  return lines.join('\n');
+}
+const out = document.getElementById('out');
+const refresh = () => (out.textContent = answers());
+qs.addEventListener('input', refresh);
+qs.addEventListener('change', refresh);
+refresh();
+const done = (msg) => { const d = document.getElementById('done'); d.textContent = msg; setTimeout(() => (d.textContent = ''), 3000); };
+document.getElementById('copy').addEventListener('click', async () => {
+  const text = answers();
+  try { await navigator.clipboard.writeText(text); done('Copied.'); }
+  catch { const t = document.createElement('textarea'); t.value = text; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); done('Copied.'); }
+});
+document.getElementById('save').addEventListener('click', () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([answers()], { type: 'text/plain' }));
+  a.download = 'lt-set-search-choice-b-answers.txt';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  done('Saved.');
+});
+</script>
+</body>
+</html>
