@@ -287,6 +287,20 @@ exclusive.
   in `App.tsx` is gated on `isDesktopApp` (`src/lib/platform.ts`, set by the
   Electron preload). The web app refreshes only when asked, so it does not
   spend Gemini quota per open tab.
+- **The header set search** (`SetSearch.tsx`, the user's pick A from
+  `docs/proposals/lt-set-search/`) is plain web UI, so the website, the Chrome
+  app and the desktop app share it with no platform branch. The matching is
+  pure and works on the loaded data, never a server call per keystroke
+  (`lib/setSearch.ts`: a number matches the bare stored number by prefix, with
+  or without `-1`; a name needs every term to start a word; accents and case
+  folded). It covers planned and purchased sets, gift registries with who
+  reserved (`useSearchRegistries`, read lazily on first focus, skipped when
+  the backend has no registries, demo registry in Demo Mode) and figures in a
+  series checklist. A name cannot prefill the add form (it takes a number), so
+  the miss row shows "You searched for ..." instead. `SetCard` takes an
+  optional `focus` prop (`SetCardFocus`) to scroll to and flash a hit; keep
+  that prop's callbacks stable for the memo. The title (`h1`) is hidden from
+  `lg` to `xl` so the field fits at 1024px.
 - **Retiring sets come from LEGO.com's last-chance page.** `GET /api/last-chance`
   (`lib/server-api.ts`, logic in `lib/lastChance.ts`) reads robots.txt, then
   every page of `/hu-hu/categories/last-chance-to-buy` one at a time (1.5 s
