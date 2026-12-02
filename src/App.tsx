@@ -23,6 +23,9 @@ import { StorageStatus } from './components/StorageStatus';
 import { DataStatusBanner } from './components/DataStatusBanner';
 import { usePlannedList } from './hooks/usePlannedList';
 import { useRetiringWatch } from './hooks/useRetiringWatch';
+import { useTrayService } from './hooks/useTrayService';
+import { useAppBadge } from './hooks/useAppBadge';
+import { usePriceDrops } from './hooks/usePriceDrops';
 import { RetiringBell, RetiringToast } from './components/RetiringNotices';
 import { firebaseSession } from './data/firebaseSession';
 import { desktopSession } from './data/desktopSession';
@@ -413,6 +416,14 @@ export default function App() {
   // Planned sets that LEGO lists as last chance carry retiringSince (and sort first).
   const retiring = useRetiringWatch(sets, !isDemoMode && !loading && !setsError);
   const activeSets = isDemoMode ? mockSets : retiring.sets;
+
+  // The count on the tray icon and the installed Chrome app's icon: the planned sets whose price dropped at the last
+  // refresh (CHROME.LT.COUNT). It is null (icon left as it was) while loading, after a load error and in demo mode.
+  // The desktop app (Electron) has its own tray and takes neither.
+  const priceDrops = usePriceDrops(sets, !isDemoMode && !loading && !setsError);
+  useAppBadge(isDesktopApp ? null : priceDrops);
+  // The local service's tray icon for the installed Chrome app: reports this app open and the same count.
+  useTrayService(!isDesktopApp && !isDemoMode, priceDrops ?? 0);
 
   useEffect(() => {
     fetch('/api/exchange-rates')
