@@ -1078,7 +1078,12 @@ export interface ApiOptions {
   sessionFetch?: typeof fetch;
   /** Tests: how GET /api/last-chance reaches lego.com (a stored copy of the page, never the live site). */
   lastChanceFetcher?: LastChanceFetcher;
+  /** Where a failed teach run says the Gemini key comes from (default: the desktop app's key). */
+  geminiKeyHint?: string;
 }
+
+const DESKTOP_GEMINI_KEY_HINT =
+  'Check that a Gemini key is set (enter it in BrickBudget, or run npx shop-teacher key set).';
 
 const noLimit = (_req: Request, _res: Response, next: NextFunction) => next();
 
@@ -1319,6 +1324,130 @@ async function scrapeSourcesWithBrowser(
     }
   }
   return out;
+}
+
+/**
+ * The market prices of each set from each source, as POST /api/prices-batch
+ * answers them: `{ [setNumber]: { exchangeRate, [sourceId]: PriceQuote } }`.
+ * With a scraper the shop pages are read in its browser and Gemini is never
+ * called; without one (the website) they go to one batched Gemini call. The
+ * caller validates the lists. Throws a scraperUnavailable error when the
+ * browser did not start, and Gemini's rate-limit error on the web.
+ */
+export async function batchMarketPrices(
+  setNumbers: string[],
+  sources: {
+    id: string;
+    urlTemplate: string;
+    currency: string;
+    name?: string;
+    scraper?: unknown;
+  }[],
+  options: { scraper?: PriceScraper } = {}
+): Promise<Record<string, Record<string, unknown>>> {
+  const rates = await getRates();
+  const hufRate = rates.HUF;
+
+  const blSources = sources.filter((s: any) => BRICKLINK_SOURCE_IDS.includes(s.id));
+  const geminiSources = sources.filter(
+    (s: { id: string }) => !BRICKLINK_SOURCE_IDS.includes(s.id) && s.id !== KOCKA_SOURCE_ID
+  );
+  // kocka.hu runs beside the other sources; it never throws.
+  const kocka = sources.some((s: { id?: unknown }) => s?.id === KOCKA_SOURCE_ID)
+    ? kockaQuotes(setNumbers, rates, options.scraper ? null : KOCKA_WEB_BUDGET_MS)
+    : null;
+
+  const result: any = {};
+  for (const setNumber of setNumbers) result[setNumber] = { exchangeRate: hufRate };
+
+  // 1a. Desktop app: a local browser reads each source page instead of Gemini.
+  if (geminiSources.length > 0 && options.scraper) {
+    const scraped = await scrapeSourcesWithBrowser(
+      options.scraper,
+      setNumbers,
+      geminiSources,
+      rates
+    );
+    for (const setNumber of setNumbers) Object.assign(result[setNumber], scraped[setNumber]);
+  }
+
+  // 1b. Web: non-BrickLink sources via a single batched Gemini call.
+  if (geminiSources.length > 0 && !options.scraper) {
+    const expectedJsonFormat: any = {};
+    let prompt = `Find the current lowest market prices for the following Lego sets across the listed sources.\n`;
+    for (const setNumber of setNumbers) {
+      prompt += `\nSet Number: ${setNumber}\nSources:\n`;
+      expectedJsonFormat[setNumber] = {};
+      for (const s of geminiSources) {
+        prompt += `- "${s.id}": ${s.urlTemplate.replace('{setNumber}', setNumber)} (Expected currency: ${s.currency})\n`;
+        expectedJsonFormat[setNumber][s.id] = {
+          price: 0,
+          store: `string (name of the specific store)`,
+        };
+      }
+    }
+    prompt += `\nReturn ONLY a JSON object mapping each setNumber to its sources in this exact format:\n${JSON.stringify(expectedJsonFormat, null, 2)}`;
+
+    const text = await callGeminiWithFallback({
+      prompt,
+      config: { tools: [{ googleSearch: {} }] },
+      timeoutMs: 25000, // Give it a bit more time for batch
+      logLabel: 'prices-batch',
+      accept: isParseableJson,
+    });
+
+    const json = extractJson(text);
+    const parsedBatch = json ? JSON.parse(json) : {};
+    for (const setNumber of setNumbers) {
+      const parsed = parsedBatch[setNumber];
+      if (!parsed) continue;
+      for (const s of geminiSources) {
+        const originalPrice = parsed[s.id]?.price;
+        if (originalPrice) {
+          const sourceRate = rates[s.currency] || 1;
+          const priceInEur = originalPrice / sourceRate;
+          result[setNumber][s.id] = {
+            price: originalPrice,
+            store: parsed[s.id].store,
+            priceHuf: Math.round(priceInEur * hufRate),
+            priceEur: priceInEur,
+            url: s.urlTemplate.replace('{setNumber}', setNumber),
+          };
+        }
+      }
+    }
+  }
+
+  // 2. BrickLink sources: scrape the price guide per set, with bounded
+  // concurrency so a large batch cannot open one socket per set at once.
+  if (blSources.length > 0) {
+    await mapWithConcurrency(setNumbers, OUTBOUND_CONCURRENCY, async (setNumber) => {
+      const bl = await fetchBrickLinkPrices(setNumber, rates);
+      if (!bl) return;
+      for (const s of blSources) {
+        const url = s.urlTemplate.replace('{setNumber}', setNumber);
+        if (s.id === 'bricklink' && bl.cheapestHuf != null) {
+          result[setNumber]['bricklink'] = {
+            price: Math.round((bl.cheapestHuf / hufRate) * 100) / 100,
+            priceHuf: bl.cheapestHuf,
+            priceEur: bl.cheapestHuf / hufRate,
+            store: bl.cheapestCondition || 'BrickLink',
+            url,
+          };
+        }
+      }
+    });
+  }
+
+  // 3. kocka.hu: its own lookup, started above.
+  if (kocka) {
+    const quotes = await kocka;
+    for (const setNumber of setNumbers) {
+      if (quotes[setNumber]) result[setNumber][KOCKA_SOURCE_ID] = quotes[setNumber];
+    }
+  }
+
+  return result;
 }
 
 /** Registers all /api routes (plus the JSON body parser) onto an Express app. */
@@ -1694,113 +1823,7 @@ Return ONLY a JSON object mapping each set number to its image URL. Example form
     }
 
     try {
-      const rates = await getRates();
-      const hufRate = rates.HUF;
-
-      const blSources = sources.filter((s: any) => BRICKLINK_SOURCE_IDS.includes(s.id));
-      const geminiSources = sources.filter(
-        (s: { id: string }) => !BRICKLINK_SOURCE_IDS.includes(s.id) && s.id !== KOCKA_SOURCE_ID
-      );
-      // kocka.hu runs beside the other sources; it never throws.
-      const kocka = sources.some((s: { id?: unknown }) => s?.id === KOCKA_SOURCE_ID)
-        ? kockaQuotes(setNumbers, rates, options.scraper ? null : KOCKA_WEB_BUDGET_MS)
-        : null;
-
-      const result: any = {};
-      for (const setNumber of setNumbers) result[setNumber] = { exchangeRate: hufRate };
-
-      // 1a. Desktop app: a local browser reads each source page instead of Gemini.
-      if (geminiSources.length > 0 && options.scraper) {
-        const scraped = await scrapeSourcesWithBrowser(
-          options.scraper,
-          setNumbers,
-          geminiSources,
-          rates
-        );
-        for (const setNumber of setNumbers) Object.assign(result[setNumber], scraped[setNumber]);
-      }
-
-      // 1b. Web: non-BrickLink sources via a single batched Gemini call.
-      if (geminiSources.length > 0 && !options.scraper) {
-        const expectedJsonFormat: any = {};
-        let prompt = `Find the current lowest market prices for the following Lego sets across the listed sources.\n`;
-        for (const setNumber of setNumbers) {
-          prompt += `\nSet Number: ${setNumber}\nSources:\n`;
-          expectedJsonFormat[setNumber] = {};
-          for (const s of geminiSources) {
-            prompt += `- "${s.id}": ${s.urlTemplate.replace('{setNumber}', setNumber)} (Expected currency: ${s.currency})\n`;
-            expectedJsonFormat[setNumber][s.id] = {
-              price: 0,
-              store: `string (name of the specific store)`,
-            };
-          }
-        }
-        prompt += `\nReturn ONLY a JSON object mapping each setNumber to its sources in this exact format:\n${JSON.stringify(expectedJsonFormat, null, 2)}`;
-
-        const text = await callGeminiWithFallback({
-          prompt,
-          config: { tools: [{ googleSearch: {} }] },
-          timeoutMs: 25000, // Give it a bit more time for batch
-          logLabel: 'prices-batch',
-          accept: isParseableJson,
-        });
-
-        const json = extractJson(text);
-        const parsedBatch = json ? JSON.parse(json) : {};
-        for (const setNumber of setNumbers) {
-          const parsed = parsedBatch[setNumber];
-          if (!parsed) continue;
-          for (const s of geminiSources) {
-            const originalPrice = parsed[s.id]?.price;
-            if (originalPrice) {
-              const sourceRate = rates[s.currency] || 1;
-              const priceInEur = originalPrice / sourceRate;
-              result[setNumber][s.id] = {
-                price: originalPrice,
-                store: parsed[s.id].store,
-                priceHuf: Math.round(priceInEur * hufRate),
-                priceEur: priceInEur,
-                url: s.urlTemplate.replace('{setNumber}', setNumber),
-              };
-            }
-          }
-        }
-      }
-
-      // 2. BrickLink sources: scrape the price guide per set, with bounded
-      // concurrency so a large batch cannot open one socket per set at once.
-      if (blSources.length > 0) {
-        await mapWithConcurrency(
-          setNumbers as string[],
-          OUTBOUND_CONCURRENCY,
-          async (setNumber) => {
-            const bl = await fetchBrickLinkPrices(setNumber, rates);
-            if (!bl) return;
-            for (const s of blSources) {
-              const url = s.urlTemplate.replace('{setNumber}', setNumber);
-              if (s.id === 'bricklink' && bl.cheapestHuf != null) {
-                result[setNumber]['bricklink'] = {
-                  price: Math.round((bl.cheapestHuf / hufRate) * 100) / 100,
-                  priceHuf: bl.cheapestHuf,
-                  priceEur: bl.cheapestHuf / hufRate,
-                  store: bl.cheapestCondition || 'BrickLink',
-                  url,
-                };
-              }
-            }
-          }
-        );
-      }
-
-      // 3. kocka.hu: its own lookup, started above.
-      if (kocka) {
-        const quotes = await kocka;
-        for (const setNumber of setNumbers) {
-          if (quotes[setNumber]) result[setNumber][KOCKA_SOURCE_ID] = quotes[setNumber];
-        }
-      }
-
-      res.json(result);
+      res.json(await batchMarketPrices(setNumbers, sources, { scraper: options.scraper }));
     } catch (error: any) {
       if (answerScraperUnavailable(res, error)) return;
       console.error('Batch Price Error:', error);
@@ -2120,8 +2143,7 @@ Return ONLY a JSON object mapping each set number to its image URL. Example form
         });
       }
       res.status(500).json({
-        error:
-          'Teaching failed. Check that a Gemini key is set (enter it in BrickBudget, or run npx shop-teacher key set).',
+        error: `Teaching failed. ${options.geminiKeyHint ?? DESKTOP_GEMINI_KEY_HINT}`,
       });
     }
   });

@@ -17,6 +17,7 @@ import { getDb } from '../lib/firebase';
 import { getLowestPrices } from '../lib/prices';
 import { Modal } from './Modal';
 import { registryUrl } from '../lib/appUrl';
+import { lookupFetch } from '../lib/platform';
 import type { AuthUser } from '../data/types';
 
 interface GiftRegistryDialogProps {
@@ -117,7 +118,7 @@ export function GiftRegistryDialog({
     try {
       const setNumbersToFetch = selectedSets.map((s) => s.setNumber);
       const headers = { 'Content-Type': 'application/json' };
-      const searchRes = await fetch('/api/batch-images', {
+      const searchRes = await lookupFetch('/api/batch-images', {
         method: 'POST',
         headers,
         body: JSON.stringify({ setNumbers: setNumbersToFetch }),
@@ -201,7 +202,8 @@ export function GiftRegistryDialog({
             {saveError}
           </div>
         )}
-        <button title="Close"
+        <button
+          title="Close"
           onClick={onClose}
           aria-label="Close"
           className="absolute top-4 right-4 text-gray-400 hover:text-gray-900 z-10"

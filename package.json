@@ -15,6 +15,7 @@
     "lint": "eslint .",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:service-browser": "vitest run --config service/vitest.browser.config.ts",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "pwa-kit:refresh": "node scripts/pwa-kit-refresh.mjs"

@@ -160,6 +160,48 @@ Firestore's health: in Auto a classified Firestore failure switches to Drive
 when a Drive session exists, else the banner's "Use my desktop's copy" is
 the sign-in click; `probeFirestore` every 5 min offers "Switch back".
 
+**The 04:00 refresh also runs as a local service** (`service/`, CHROME.LT.REFRESH):
+`lt-prices`, a leased desktop-kit service (`service/prices.mjs`, registered
+once per machine with `desktop-kit-service services add`), runs on the
+machine holding lego-tracker's lease (the mini PC when the laptop is off).
+It is its own npm package (desktop-kit from `vendor/desktop-kit-0.1.0.tgz`,
+packed from desktop-kit f8c76b0, and playwright-core), so Playwright never
+reaches the Vercel install; the root typecheck and tests cover it, CI
+installs it first. It reads shops with `desktop-kit/scraper` (Playwright over
+its pipe; Playwright's Chromium, then the installed Edge, then Chrome; en-US,
+off-screen, person-paced) through `service/kitScraper.ts`, the same recipes
+and helpers as `desktop/src/scraper/engine.ts`, and prices through
+`batchMarketPrices` (`lib/server-api.ts`). Firestore is the lease's own
+service account over REST (`service/firestoreRest.ts`; the kit reads the key,
+this code only gets tokens), so it writes what the clients write
+(`priceRefreshWrites`, `src/lib/priceRefresh.ts`) and claims the day's
+`refreshRequests/daily-<uid>-<day>` first, which keeps a desktop app still
+signed in from running the day again. The account is `BRICK_TRACKER_UID`, else
+the one the website named (POST `/account`, kept at `localService/lego-tracker`,
+which no client rule reaches). The website shows it (`useRefreshService`,
+`ServiceRefreshPanel`): the last run and its machine with Refresh now on the
+lease holder, else which machine runs it. `npm run test:service-browser` runs
+the scraper on fixture pages on 127.0.0.1 with a real browser (not in CI);
+`service/scripts/try-scrape.ts` tries one browser on a live shop by hand.
+
+**On the website the lookups follow "service up", not Electron**
+(CHROME.LT.LOOKUP): `lt-lookup` (`service/lookup.mjs`, a *local* service, so
+it runs on every PC where it is on) serves only `/api/lego`,
+`/api/minifigures`, `/api/batch-images`, `/api/prices` and `/api/prices-batch`
+from `registerApiRoutes` with the kit scraper (`service/lookupService.ts`).
+`src/lib/platform.ts` keeps `localBrowser()` ('desktop', 'service' or null;
+`useLocalBrowser` health-checks every minute while visible) and
+`lookupFetch`, which sends those routes to the service while it is up and
+falls back to the website's route on the host's own "No such service" /
+"Service not running" or no answer; the scraper's `scraperUnavailable` 503
+passes through. With the service up the page reads shops itself instead of
+handing the refresh to a desktop app, and says "local browser" not Gemini.
+Teaching (CHROME.LT.TEACH) goes the same way but never to the website
+(`localBrowserUrl`): lt-lookup also serves `/api/teach-source`, with Gemini
+from the `GEMINI_API_KEY` environment variable of the service (set by the
+user on the PC; no key store), and `GET /teach` says only whether it is set.
+Without it the Teach panel shows a note, never a key field.
+
 **Routing is hand-rolled** in `src/main.tsx` by matching `window.location.pathname`.
 There is no router library. `App` and `RegistryView` are lazy-loaded and mutually
 exclusive.
@@ -320,7 +362,8 @@ exclusive.
   off-screen, `locale: 'en-US'`) each fix a real block; see
   `desktop/README.md` before changing them. Recipes are declarative data
   (`lib/scrapeRecipe.ts`), never code; `/api/teach-source` has Gemini write
-  one and test-runs it, and it 404s on the web (no browser there).
+  one and test-runs it, and it 404s on the web (no browser there; the
+  website teaches through the local service's lt-lookup).
 - **Recipes, teaching and the Gemini key are shared code.** The recipe
   format, matching rules, teaching loop and in-page helpers live in the
   `shop-teacher` package (github.com/zgyorkei/shop-teacher), also used by

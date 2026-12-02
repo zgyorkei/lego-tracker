@@ -1,0 +1,13 @@
+{
+  "name": "lego-tracker-service",
+  "private": true,
+  "description": "Brick Tracker's local service (desktop-kit/service): the 04:00 price refresh and Refresh now. Its own package so Playwright never reaches the Vercel install.",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "desktop-kit": "file:../vendor/desktop-kit-0.1.0.tgz",
+    "playwright-core": "1.64.1"
+  }
+}
