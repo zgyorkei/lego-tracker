@@ -1,6 +1,6 @@
 """Minimal PNG reading and writing with numpy and zlib only (8-bit RGB/RGBA, no interlace).
 
-Used by finish.py and prints_sheet.py, which run under Blender's bundled Python
+Used by finish.py, prints_sheet.py, make_icons.py and glim_darker.py, which run under Blender's bundled Python
 (it has numpy but no Pillow).
 """
 import struct

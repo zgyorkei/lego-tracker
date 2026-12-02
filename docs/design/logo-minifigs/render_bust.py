@@ -15,7 +15,8 @@ the torso front (planar UVs) by this script.
 the camera to face the figure (a check view); --suffix is added to every file
 name (previews); --lines off leaves out style B's outlines (LT.LOGO.TOON's plain
 toon bust). LT.LOGO.SHORTLIST renders into renders/S, LT.LOGO.TOON into renders/T
-(outlined) and renders/TP (plain).
+(outlined) and renders/TP (plain). The logo (LT.LOGO.APPLY) is style B with outlines,
+--only ghost, rendered into renders/T (docs/design/logo-minifigs/README.md).
 
 Style A: glossy studio plastic (Cycles, Principled BSDF, area lights, OIDN).
 Style B: toon (Cycles, emission shading by a constant ramp on N.L, Freestyle

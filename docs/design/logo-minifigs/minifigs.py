@@ -710,10 +710,15 @@ def p_detective(face, torso):
     buttons(torso, [-4.2, 4.2], [16.0, 21.5], r=0.7, color='#4a3620', ring=None)
 
 
-# 12 -- Glim the Ghost
+# 12 -- Glim the Ghost, the app's logo (LT.LOGO.APPLY). The user asked for "a bit darker shade" (28 Nov):
+# one step down from the LT.LOGO.TOON pick (hood #c4f0d2, head #d6f6e0, torso and arms #b9ebc9, folds #86c99c;
+# that Glim is kept in renders/before).
+GLIM_FOLDS = '#5fa87a'
+
+
 @figure('ghost', 'Glim the Ghost', 'A friendly glow-in-the-dark ghost under a sheet hood',
-        torso='#b9ebc9', arms='#b9ebc9', headgear=[('30381.dat', 'hood')],
-        colors={'hood': ('#c4f0d2', 'glow')}, head='#d6f6e0', tile=('#3b2a6b', '#120c2b'), ring='#120c2b')
+        torso='#8fd1a8', arms='#8fd1a8', headgear=[('30381.dat', 'hood')],
+        colors={'hood': ('#9ad9b0', 'glow')}, head='#b4e3c4', tile=('#3b2a6b', '#120c2b'), ring='#120c2b')
 def p_ghost(face, torso):
     for side in (-1, 1):
         face.fill(Ellipse(side * 3.6, 9.6, 1.6, 2.3), '#20203a')
@@ -722,7 +727,7 @@ def p_ghost(face, torso):
     blush(face, t=12.6, dx=6.6, color='#9fd8ff', alpha=0.6)
     # wavy sheet folds
     for k, x in enumerate((-9.0, -3.0, 3.0, 9.0)):
-        torso.fill(Stroke(bez((x, 4.0), (x + 1.8, 14.0), (x - 0.6, 30.0)), 0.55), '#86c99c')
+        torso.fill(Stroke(bez((x, 4.0), (x + 1.8, 14.0), (x - 0.6, 30.0)), 0.55), GLIM_FOLDS)
     torso.fill(Ellipse(0, 15, 6, 5), '#ffffff', 0.25, glow=0.3)
 
 
