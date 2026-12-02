@@ -120,6 +120,34 @@ body {
   font-weight: 800;
 }
 
+/* The header set search (docs/proposals/lt-set-search, choice A): the card or
+   figure it opened flashes in the theme's blue for 1.6 s (SetCard adds and
+   removes the class), the matched part of a name is marked, and the browser's
+   own clear cross is hidden because the field has its own. */
+.search-flash {
+  outline: 4px solid var(--theme-blue);
+  outline-offset: 3px;
+}
+.set-search mark {
+  background: #fde68a;
+  color: inherit;
+  border-radius: 2px;
+  padding: 0 1px;
+}
+.set-search-field {
+  box-shadow: 3px 3px 0 #000;
+}
+.set-search-field:focus-within {
+  box-shadow:
+    0 0 0 4px color-mix(in srgb, var(--theme-blue) 35%, transparent),
+    3px 3px 0 #000;
+}
+.set-search input::-webkit-search-cancel-button,
+.set-search input::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
 .hide-scrollbar::-webkit-scrollbar {
   display: none;
 }
