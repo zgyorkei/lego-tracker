@@ -47,8 +47,22 @@ import type { DelegateOutcome } from '../lib/desktopWorker';
 // actually opens the price-history panel.
 const PriceHistoryChart = lazy(() => import('./PriceHistoryChart'));
 
+/**
+ * Asked by the header search (components/SetSearch.tsx): bring this card into
+ * view and flash it. With a `figureId` the card also turns to its series
+ * checklist and the figure is the one brought into view. A new `nonce` repeats
+ * the request for the same card.
+ */
+export interface SetCardFocus {
+  setId: string;
+  nonce: number;
+  figureId?: string;
+}
+
 interface SetCardProps {
   set: LegoSet;
+  /** Stable (the App's state object or null) so `React.memo` still holds. */
+  focus?: SetCardFocus | null;
   // These resolve so callers can await/catch them. They were typed as void,
   // which made the fire-and-forget call sites below silently unhandleable.
   onUpdate: (id: string, updates: Partial<LegoSet>) => Promise<void>;
@@ -70,6 +84,7 @@ interface SetCardProps {
 
 const SetCardComponent: React.FC<SetCardProps> = ({
   set,
+  focus = null,
   onUpdate,
   onDelete,
   getPriceHistory,
@@ -187,6 +202,38 @@ const SetCardComponent: React.FC<SetCardProps> = ({
       return () => clearInterval(interval);
     }
   }, [wantedFigures.length, isFlipped]);
+
+  // The header search asked for this card: open it up, turn to the checklist
+  // when a figure was asked for, bring the card (or the figure) to the middle of
+  // the screen and flash it for 1.6 s. The checklist appears after the flip
+  // animation, so wait for the figure to exist (at most 1.5 s).
+  const rootRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!focus) return;
+    setIsCollapsed(false);
+    if (focus.figureId) setIsFlipped(true);
+    let tries = 0;
+    const timer = setInterval(
+      () => {
+        tries += 1;
+        const root = rootRef.current;
+        const target = focus.figureId
+          ? Array.from(root?.querySelectorAll<HTMLElement>('[data-figure-id]') ?? []).find(
+              (e) => e.dataset.figureId === focus.figureId
+            )
+          : root;
+        if (!target && tries < 15) return;
+        clearInterval(timer);
+        const el = target ?? root;
+        if (!el) return;
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        el.classList.add('search-flash');
+        setTimeout(() => el.classList.remove('search-flash'), 1600);
+      },
+      focus.figureId ? 100 : 50
+    );
+    return () => clearInterval(timer);
+  }, [focus]);
 
   const toggleMinifigureStatus = (figureId: string, currentStatus?: MinifigureStatus) => {
     if (readOnly) return;
@@ -535,6 +582,7 @@ const SetCardComponent: React.FC<SetCardProps> = ({
 
   return (
     <motion.div
+      ref={rootRef}
       layout
       initial={{ opacity: 0, scale: 0.95 }}
       animate={{ opacity: 1, scale: 1 }}
@@ -1195,6 +1243,7 @@ const SetCardComponent: React.FC<SetCardProps> = ({
                       return (
                         <div
                           key={fig.id}
+                          data-figure-id={fig.id}
                           className="bg-white border-2 border-black rounded shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] flex flex-col group relative overflow-hidden transition-all hover:-translate-y-1 hover:shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] min-h-[220px]"
                         >
                           <div className="h-32 min-h-32 bg-gray-50 p-2 relative flex items-center justify-center border-b-2 border-black shrink-0">

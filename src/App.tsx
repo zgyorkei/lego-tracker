@@ -65,7 +65,9 @@ import {
 } from './lib/quickAction';
 import { formatPrice as formatPriceUtil } from './lib/currency';
 import { ClassicSpaceLogo } from './components/ClassicSpaceLogo';
-import { SetCard } from './components/SetCard';
+import { SetCard, type SetCardFocus } from './components/SetCard';
+import { SetSearch } from './components/SetSearch';
+import { useSearchRegistries } from './hooks/useSearchRegistries';
 import { GiftRegistryDialog } from './components/GiftRegistryDialog';
 import { PlannedListDialog } from './components/PlannedListDialog';
 import { TeachSourcePanel } from './components/TeachSourcePanel';
@@ -485,6 +487,60 @@ export default function App() {
     return [...result].sort(compareSets(sortBy));
   }, [activeSets, filter, sortBy]);
 
+  // The header set search (docs/proposals/lt-set-search, choice A). It searches
+  // `activeSets` as loaded, so a keystroke costs no server call. Registries are
+  // read only once the search is first used (`searchWanted`), and only where
+  // they exist (Firebase). `searchFocus` tells one card to scroll to the middle
+  // and flash; it is cleared after a few seconds so a card that remounts later
+  // (a tab change) does not scroll again.
+  const [searchWanted, setSearchWanted] = useState(false);
+  const [searchCompact, setSearchCompact] = useState(false);
+  const [searchFocus, setSearchFocus] = useState<SetCardFocus | null>(null);
+  const [addHint, setAddHint] = useState<string | null>(null);
+  const searchRegistries = useSearchRegistries(
+    searchWanted,
+    registriesAvailable ? (firebaseUser?.uid ?? null) : null,
+    isDemoMode
+  );
+  useEffect(() => {
+    if (!searchFocus) return;
+    const timer = setTimeout(() => setSearchFocus(null), 5000);
+    return () => clearTimeout(timer);
+  }, [searchFocus]);
+  const focusSearchedSet = useCallback((set: LegoSet, figureId?: string) => {
+    // The card must be on screen: switch to its tab unless "All" shows it.
+    setFilter((f) => (f === 'all' || f === set.status ? f : set.status));
+    setSearchFocus({ setId: set.id, nonce: Date.now(), figureId });
+  }, []);
+  const openSearchedSet = useCallback((set: LegoSet) => focusSearchedSet(set), [focusSearchedSet]);
+  const openSearchedChecklist = useCallback(
+    (set: LegoSet, figureId: string) => focusSearchedSet(set, figureId),
+    [focusSearchedSet]
+  );
+  const openSearchedRegistry = useCallback(
+    (registryId: string) => {
+      if (isDemoMode) {
+        // Demo Mode's registry is the built-in public page, never the dialog.
+        window.open(`/registry/${registryId}`, '_blank', 'noopener,noreferrer');
+      } else if (registriesAvailable) {
+        setShowGiftRegistry(true);
+      } else {
+        setShowRegistriesNeedFirebase(true);
+      }
+    },
+    [isDemoMode, registriesAvailable]
+  );
+  // "Not added yet": open the add form with what was typed. A set number goes in
+  // the field; a name cannot (the form takes the number), so say so above it.
+  const addSearched = useCallback((num: string | null, query: string) => {
+    setNewSetNumber(num ?? '');
+    setAddHint(
+      num ? null : `You searched for "${query}". The form takes the set number: type it here.`
+    );
+    setIsAdding(true);
+  }, []);
+  const handleSearchActive = useCallback(() => setSearchWanted(true), []);
+
   // Mirrors isBatchRefreshing for code that must not wait for a re-render: the
   // desktop worker checks it before starting a request, and a second refresh
   // must not start in the gap before the state update lands.
@@ -800,7 +856,10 @@ export default function App() {
     if (!action || !uid || loading) return;
     quickAction.current = null;
     if (action.filter) setFilter(action.filter);
-    if (action.add) setIsAdding(true);
+    if (action.add) {
+      setAddHint(null);
+      setIsAdding(true);
+    }
     quickRefresh.current = action.refreshPrices;
   }, [uid, loading, quickTick]);
   useEffect(() => {
@@ -995,6 +1054,7 @@ export default function App() {
         hasFetchedLegoInfo: false,
       });
       setNewSetNumber('');
+      setAddHint(null);
       setIsAdding(false);
     } catch (err) {
       console.error('Failed to add set', err);
@@ -1096,16 +1156,34 @@ export default function App() {
       )}
       <header className="bg-lego-yellow border-b-4 border-black p-4 sticky top-0 z-50 shadow-md">
         <div className="max-w-6xl mx-auto flex justify-between items-center">
-          <div className="flex items-center gap-3">
+          {/* On a phone the search field takes the whole header while it is open
+              (`searchCompact`), so the logo and the controls step aside. */}
+          <div className={`flex items-center gap-3 ${searchCompact ? 'max-lg:hidden' : ''}`}>
             <div className="p-2 bg-white border-2 border-black rounded shadow-[2px_2px_0px_0px_rgba(0,0,0,1)]">
               <ClassicSpaceLogo size={24} />
             </div>
-            <h1 className="text-2xl font-black uppercase tracking-tighter hidden sm:block">
+            {/* Between lg and xl the header field needs the room: the logo stands for the name. */}
+            <h1 className="text-2xl font-black uppercase tracking-tighter hidden sm:block lg:hidden xl:block">
               Brick Tracker
             </h1>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-4">
+          <SetSearch
+            sets={activeSets}
+            registries={searchRegistries}
+            compact={searchCompact}
+            onCompactChange={setSearchCompact}
+            onActive={handleSearchActive}
+            formatPrice={formatPrice}
+            onOpenSet={openSearchedSet}
+            onOpenChecklist={openSearchedChecklist}
+            onOpenRegistry={openSearchedRegistry}
+            onAdd={addSearched}
+          />
+
+          <div
+            className={`flex items-center gap-2 sm:gap-4 ${searchCompact ? 'max-lg:hidden' : ''}`}
+          >
             <div className="flex items-center gap-2">
               <label htmlFor="display-currency" className="sr-only">
                 Display currency
@@ -1396,6 +1474,7 @@ export default function App() {
                     exchangeRates={exchangeRates}
                     readOnly={isDemoMode}
                     onStatusUpdate={setActiveOperation}
+                    focus={searchFocus && searchFocus.setId === set.id ? searchFocus : null}
                   />
                 </div>
               ))}
@@ -1476,7 +1555,10 @@ export default function App() {
       </AnimatePresence>
 
       <button
-        onClick={() => setIsAdding(true)}
+        onClick={() => {
+          setAddHint(null);
+          setIsAdding(true);
+        }}
         className="fixed bottom-6 right-6 z-50 w-12 h-12 bg-lego-red text-white border-2 border-black rounded-full shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] flex items-center justify-center hover:bg-red-600 hover:-translate-y-1 hover:shadow-[4px_6px_0px_0px_rgba(0,0,0,1)] active:shadow-[1px_1px_0px_0px_rgba(0,0,0,1)] active:translate-x-[2px] active:translate-y-[2px] transition-all"
         title="Add New Set"
         aria-label="Add New Set"
@@ -1872,6 +1954,9 @@ export default function App() {
                       </div>
                     )}
                   </div>
+                  {addHint && (
+                    <p className="mt-2 ml-1 text-xs font-bold text-gray-600">{addHint}</p>
+                  )}
                 </div>
 
                 <div>
