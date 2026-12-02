@@ -33,8 +33,8 @@ export interface RestWrite {
 
 export interface FirestoreRest {
   get(path: string): Promise<RestDoc | null>;
-  /** The documents of a top-level collection whose `field` equals `value`. */
-  where(collection: string, field: string, value: string): Promise<RestDoc[]>;
+  /** The documents of a top-level collection whose fields equal these values, every one. */
+  where(collection: string, equals: Record<string, string>): Promise<RestDoc[]>;
   /** All writes or none. False when a precondition did not hold (someone else wrote first). */
   commit(writes: RestWrite[]): Promise<boolean>;
 }
@@ -159,17 +159,16 @@ export function createFirestoreRest(o: FirestoreRestOptions): FirestoreRest {
       return docOf(r.json);
     },
 
-    async where(collection, field, value) {
+    async where(collection, equals) {
+      const filters = Object.entries(equals).map(([field, value]) => ({
+        fieldFilter: { field: { fieldPath: field }, op: 'EQUAL', value: { stringValue: value } },
+      }));
+      if (filters.length === 0) throw new Error('A query needs at least one field to match');
       const r = await call('POST', `${base}:runQuery`, {
         structuredQuery: {
           from: [{ collectionId: collection }],
-          where: {
-            fieldFilter: {
-              field: { fieldPath: field },
-              op: 'EQUAL',
-              value: { stringValue: value },
-            },
-          },
+          // Equality filters only: Firestore merges the single-field indexes, no composite index needed.
+          where: filters.length === 1 ? filters[0] : { compositeFilter: { op: 'AND', filters } },
         },
       });
       if (r.status !== 200 || !Array.isArray(r.json)) throw refused('query', r);

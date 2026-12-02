@@ -15,7 +15,8 @@ const TIMEOUT_MS = 2500;
 
 /** The service's last run, as GET /services/lt-prices/status reports it (service/refresh.ts). */
 export interface ServiceLastRun {
-  kind: 'daily' | 'manual';
+  /** request: a refresh a website handed to the service (service/worker.ts). */
+  kind: 'daily' | 'manual' | 'request';
   day?: string;
   startedAt: string;
   finishedAt: string;
@@ -30,7 +31,7 @@ export interface ServiceRefreshStatus {
   machine: string;
   dailyAt: string;
   account: { uid: string; from: 'environment' | 'app' } | null;
-  running: { kind: 'daily' | 'manual'; done: number; total: number } | null;
+  running: { kind: ServiceLastRun['kind']; done: number; total: number } | null;
   lastRun: ServiceLastRun | null;
 }
 
@@ -76,7 +77,8 @@ const at = (iso: string) =>
 /** The panel's line for the last run: when, on which machine, and how it went. */
 export function lastRunLine(run: ServiceLastRun | null): string {
   if (!run) return 'No refresh by the local service yet';
-  const what = run.kind === 'daily' ? 'Daily refresh' : 'Refresh';
+  const what =
+    run.kind === 'daily' ? 'Daily refresh' : run.kind === 'request' ? 'Website refresh' : 'Refresh';
   const where = run.machine ? ` on ${run.machine}` : '';
   if (run.outcome === 'done')
     return `${what} ${at(run.finishedAt)}${where}: ${run.priced} of ${run.sets} sets`;

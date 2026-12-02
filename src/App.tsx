@@ -68,7 +68,7 @@ import { GiftRegistryDialog } from './components/GiftRegistryDialog';
 import { PlannedListDialog } from './components/PlannedListDialog';
 import { TeachSourcePanel } from './components/TeachSourcePanel';
 import { SourceIdInput } from './components/SourceIdInput';
-import { mergeLookupName } from './lib/setIdentity';
+import { detailsRefreshWrites, wantsMinifigures } from './lib/detailsRefresh';
 import { priceRefreshWrites } from './lib/priceRefresh';
 import { withSetDates } from './lib/setDates';
 import { compareSets } from './lib/sortSets';
@@ -555,14 +555,15 @@ export default function App() {
     let release: (() => void) | undefined;
 
     try {
-      // Website: hand the whole job to the desktop app when it is running. It
+      // Website: hand the whole job to the desktop app, or the local service on
+      // the PC that holds the lease (service/worker.ts), when one is running. It
       // reads the shops in its own browser, so no AI is spent, and the results
       // arrive through the live sets subscription. Gemini only if it can't.
       // With this PC's lookup service up, the page reads them itself through it.
       if (!opts.targets && !localReader && desktopReachable) {
         setActiveOperation({
           setId: 'Bulk',
-          message: `Refreshing ${targets.length} sets in the desktop app (local browser, no AI). This can take a while...`,
+          message: `Refreshing ${targets.length} sets on your PC (its own browser, no AI). This can take a while...`,
         });
         const outcome = await delegateRefresh(
           skipLegoInfo ? 'prices' : 'all',
@@ -570,9 +571,7 @@ export default function App() {
         );
         if (outcome === 'done') return true;
         if (outcome === 'failed')
-          setActionError(
-            'The desktop app could not finish the refresh, so Gemini is used instead.'
-          );
+          setActionError('Your PC could not finish the refresh, so Gemini is used instead.');
       }
       // Through Drive the results reach the desktop as one batch, sent when the run ends.
       release = driveBackend?.hold();
@@ -621,28 +620,9 @@ export default function App() {
             if (legoRes.ok) {
               const legoData = await legoRes.json();
               if (legoData?.image) imagesResolved.add(set.setNumber);
-              if (legoData && legoData.priceHuf !== undefined) {
-                // A placeholder ("633412-1") never replaces a real name.
-                const finalName = mergeLookupName(legoData.name, set);
-                const updates: any = {
-                  name: finalName,
-                  ...(legoData.image ? { productImage: legoData.image } : {}),
-                  legoUrl: legoData.url || set.legoUrl,
-                  legoPriceError: false,
-                  isTemporary: legoData.isTemporary || false,
-                  releaseDate: legoData.releaseDate || null,
-                  hasFetchedLegoInfo: true,
-                  lastLegoPriceRefreshTime: Date.now(),
-                };
-                if (legoData.priceHuf > 0 || !set.legoPriceHuf) {
-                  updates.legoPriceHuf = legoData.priceHuf;
-                }
-
-                if (
-                  (finalName || '').toLowerCase().includes('minifigure') ||
-                  set.setNumber.length > 5 ||
-                  set.name.toLowerCase().includes('minifigure')
-                ) {
+              const updates = detailsRefreshWrites(set, legoData);
+              if (updates) {
+                if (wantsMinifigures(set, updates.name ?? '')) {
                   setActiveOperation({ setId: set.setNumber, message: 'Fetching Minifigures' });
                   try {
                     const mfRes = await lookupFetch(`/api/minifigures/${set.setNumber}`);

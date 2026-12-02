@@ -312,6 +312,21 @@ exclusive.
   run is the same kind of request with a fixed per-day id
   (`scheduleDailyRun` / `dailyRunAction`), so several desktops signed in to
   one account run it once, not once each.
+- **The local service is the website's scraper too** (CHROME.LT.WORKER,
+  Firestore only, no Drive): `service/worker.ts` writes the same heartbeat
+  every 2 minutes and reads the account's pending `refreshRequests` every
+  15 s (REST has no listener; userId and status, equality only, so no
+  composite index). `RefreshJob.runRequest` claims one only when its turn
+  in the one-browser queue comes (a single write on the version it read,
+  the REST form of the transaction), so a busy service lets the website
+  fall back at 45 s like a busy desktop. Details go through
+  `setDetailsViaBrowser` / `minifiguresViaBrowser` / `scrapeSetImages`
+  (the routes' browser path) and `detailsRefreshWrites`
+  (`src/lib/detailsRefresh.ts`, shared with App), and set writes keep to
+  `SET_UPDATABLE_FIELDS` because the service account is not held to the
+  rules. A desktop's fixed-id 04:00 request it claims is recorded as the
+  day's run. The heartbeat cannot say which one is online, so the
+  website's hand-off messages say "on your PC".
 - **The website is an installable app (PWA), on pwa-kit** (`C:/git_personal/pwa-kit`,
   linked as `file:../pwa-kit`): `pwa.config.ts` states the manifest and the
   three quick actions the user picked (Track a set, Log a purchase, Refresh

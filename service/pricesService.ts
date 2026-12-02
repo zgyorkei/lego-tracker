@@ -1,6 +1,7 @@
 // The lt-prices service's start (service/prices.mjs is the module the
 // desktop-kit service host imports): Firestore through the app's lease, the kit
-// scraper, the 04:00 run and the routes the Chrome app calls.
+// scraper, the 04:00 run, the website's refresh requests (service/worker.ts)
+// and the routes the Chrome app calls.
 //
 // Routes, at http://127.0.0.1:47380/services/lt-prices/ (the host answers 503
 // while the service is not running here, so only the lease holder answers):
@@ -18,12 +19,19 @@ import {
   settingsFile,
   type ServiceContext,
 } from 'desktop-kit/service';
-import { batchMarketPrices } from '../lib/server-api.js';
+import {
+  batchMarketPrices,
+  minifiguresViaBrowser,
+  scrapeSetImages,
+  setDetailsViaBrowser,
+  type HtmlFetcher,
+} from '../lib/server-api.js';
 import { isValidDocId } from '../lib/data/ids.js';
 import type { MarketPrices } from '../src/types';
 import { createFirestoreRest, type FirestoreRest } from './firestoreRest';
 import { createKitPriceScraper } from './kitScraper';
 import { createRefreshJob, DAILY_AT, type RefreshJob } from './refresh';
+import { startRequestWorker } from './worker';
 
 export const APP = 'lego-tracker';
 export const SERVICE = 'lt-prices';
@@ -147,16 +155,26 @@ export function startPrices(ctx: ServiceContext) {
     dataDir: ctx.dataDir,
     warn: (line) => ctx.log.warn(line),
   });
+  const browserHtml: HtmlFetcher = (url) => scraper.fetchPageHtml(url);
   const job = createRefreshJob({
     store: storeOf,
     prices: async (setNumbers, sources) =>
       (await batchMarketPrices(setNumbers, sources, { scraper })) as Record<string, MarketPrices>,
+    details: {
+      set: (setNumber) => setDetailsViaBrowser(setNumber, false, browserHtml),
+      minifigures: (setNumber) => minifiguresViaBrowser(setNumber, browserHtml),
+      images: async (setNumbers, found) => {
+        await scrapeSetImages(setNumbers, browserHtml, found);
+      },
+    },
     machine: ctx.machine,
     dataDir: ctx.dataDir,
     log: ctx.log,
   });
 
   ctx.daily(DAILY_AT, (signal) => job.runDaily(signal), { name: 'prices' });
+  // The heartbeat makes websites hand their refreshes here, so only with a project to serve them from.
+  if (project) startRequestWorker({ store: storeOf, job, log: ctx.log, signal: ctx.signal });
 
   return {
     stop: () => scraper.close(),
