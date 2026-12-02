@@ -357,6 +357,21 @@ exclusive.
   in `App.tsx` is gated on `isDesktopApp` (`src/lib/platform.ts`, set by the
   Electron preload). The web app refreshes only when asked, so it does not
   spend Gemini quota per open tab.
+- **The Chrome app's daily backup is a desktop-kit local service**, `lt-backup`
+  (`service/backup.mjs`, logic in `service/backupService.ts`): the desktop's
+  7 daily backups for an account in Firestore. desktop-kit/service's
+  `startServiceBackup` (desktop-kit vendored as `vendor/desktop-kit-0.1.0.tgz`)
+  reads the account over Firestore's REST API as the shared lease's service
+  account and keeps the desktop's format and layout (`state.json` and
+  `backup/state-<day>.bak`, the newest 7) at 05:00 on each PC where it is on.
+  The service account is not held to the rules, so `backupSpec` names exactly
+  the account's documents (its sets with their price history, settings,
+  planned list, registries with reservations). Price rows are create-only with
+  the server's `createdAt`, so a set's history is read whole once and then only
+  its new rows, within a 10,000-read budget a run. The account is
+  `BRICK_TRACKER_UID`, else `localService/lego-tracker`'s uid (what the
+  Chrome app named to `lt-prices`); the folder is `BRICK_TRACKER_BACKUP_DIR`,
+  else the service's own. A mass drop keeps the copy before it for good.
 - **Retiring sets come from LEGO.com's last-chance page.** `GET /api/last-chance`
   (`lib/server-api.ts`, logic in `lib/lastChance.ts`) reads robots.txt, then
   every page of `/hu-hu/categories/last-chance-to-buy` one at a time (1.5 s
