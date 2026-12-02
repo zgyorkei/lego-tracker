@@ -1141,7 +1141,8 @@ export default function App() {
             <div className="p-2 bg-white border-2 border-black rounded shadow-[2px_2px_0px_0px_rgba(0,0,0,1)]">
               <ClassicSpaceLogo size={24} />
             </div>
-            <h1 className="text-2xl font-black uppercase tracking-tighter hidden sm:block">
+            {/* Between lg and xl the header field needs the room: the logo stands for the name. */}
+            <h1 className="text-2xl font-black uppercase tracking-tighter hidden sm:block lg:hidden xl:block">
               Brick Tracker
             </h1>
           </div>
