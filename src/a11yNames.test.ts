@@ -37,10 +37,17 @@ function lineMap(mappings: string): number[][][] {
         const d = B64.indexOf(ch);
         val += (d & 31) << shift;
         if (d & 32) shift += 5;
-        else { v.push(val & 1 ? -(val >> 1) : val >> 1); val = 0; shift = 0; }
+        else {
+          v.push(val & 1 ? -(val >> 1) : val >> 1);
+          val = 0;
+          shift = 0;
+        }
       }
       col += v[0];
-      if (v.length >= 4) { srcLine += v[2]; segs.push([col, srcLine]); }
+      if (v.length >= 4) {
+        srcLine += v[2];
+        segs.push([col, srcLine]);
+      }
     }
     lines.push(segs);
   }
@@ -49,36 +56,63 @@ function lineMap(mappings: string): number[][][] {
 
 const keyOf = (p: Node): string => (p.key.type === 'Identifier' ? p.key.name : String(p.key.value));
 const tagName = (t: Node): string =>
-  t.type === 'Literal' ? String(t.value) : t.type === 'Identifier' ? t.name : t.type === 'MemberExpression' ? `${tagName(t.object)}.${t.property.name}` : '?';
-const isH = (n: Node): boolean => !!n && n.type === 'CallExpression' && n.callee.type === 'Identifier' && n.callee.name === '__h';
-const propsOf = (el: Node): Node => (el.arguments[1] && el.arguments[1].type === 'ObjectExpression' ? el.arguments[1] : null);
-const prop = (props: Node, name: string): Node => props && props.properties.find((p: Node) => p.type === 'Property' && keyOf(p) === name);
+  t.type === 'Literal'
+    ? String(t.value)
+    : t.type === 'Identifier'
+      ? t.name
+      : t.type === 'MemberExpression'
+        ? `${tagName(t.object)}.${t.property.name}`
+        : '?';
+const isH = (n: Node): boolean =>
+  !!n && n.type === 'CallExpression' && n.callee.type === 'Identifier' && n.callee.name === '__h';
+const propsOf = (el: Node): Node =>
+  el.arguments[1] && el.arguments[1].type === 'ObjectExpression' ? el.arguments[1] : null;
+const prop = (props: Node, name: string): Node =>
+  props && props.properties.find((p: Node) => p.type === 'Property' && keyOf(p) === name);
 const filled = (props: Node, name: string): boolean => {
   const p = prop(props, name);
   return !!p && !(p.value.type === 'Literal' && String(p.value.value ?? '').trim() === '');
 };
-const children = (n: Node): Node[] => Object.values(n).flatMap((v: any) => (Array.isArray(v) ? v : [v])).filter((c: any) => c && typeof c.type === 'string');
+const children = (n: Node): Node[] =>
+  Object.values(n)
+    .flatMap((v: any) => (Array.isArray(v) ? v : [v]))
+    .filter((c: any) => c && typeof c.type === 'string');
 function strings(n: Node, out: string[] = []): string[] {
   if (!n) return out;
   if (n.type === 'Literal' && typeof n.value === 'string') out.push(n.value);
-  else if (n.type === 'TemplateLiteral') n.quasis.forEach((q: Node) => out.push(q.value.cooked || ''));
+  else if (n.type === 'TemplateLiteral')
+    n.quasis.forEach((q: Node) => out.push(q.value.cooked || ''));
   else children(n).forEach((c) => strings(c, out));
   return out;
 }
 function hidden(props: Node): boolean {
   const ah = prop(props, 'aria-hidden');
-  if (ah && !(ah.value.type === 'Literal' && (ah.value.value === false || ah.value.value === 'false'))) return true;
+  if (
+    ah &&
+    !(ah.value.type === 'Literal' && (ah.value.value === false || ah.value.value === 'false'))
+  )
+    return true;
   const cn = prop(props, 'className');
   return !!cn && strings(cn.value).some((s) => s.split(/\s+/).includes('hidden'));
 }
 function hasText(node: Node, icons: Set<string>): boolean {
   if (!node) return false;
   switch (node.type) {
-    case 'Literal': return typeof node.value === 'number' || (typeof node.value === 'string' && node.value.trim() !== '');
-    case 'TemplateLiteral': return true;
-    case 'ConditionalExpression': return hasText(node.consequent, icons) && hasText(node.alternate, icons);
-    case 'LogicalExpression': return node.operator === '&&' ? false : hasText(node.left, icons) || hasText(node.right, icons);
-    case 'ArrayExpression': return node.elements.some((e: Node) => hasText(e, icons));
+    case 'Literal':
+      return (
+        typeof node.value === 'number' ||
+        (typeof node.value === 'string' && node.value.trim() !== '')
+      );
+    case 'TemplateLiteral':
+      return true;
+    case 'ConditionalExpression':
+      return hasText(node.consequent, icons) && hasText(node.alternate, icons);
+    case 'LogicalExpression':
+      return node.operator === '&&'
+        ? false
+        : hasText(node.left, icons) || hasText(node.right, icons);
+    case 'ArrayExpression':
+      return node.elements.some((e: Node) => hasText(e, icons));
     case 'CallExpression': {
       if (!isH(node)) return true;
       const props = propsOf(node);
@@ -89,13 +123,27 @@ function hasText(node: Node, icons: Set<string>): boolean {
       if (filled(props, 'aria-label')) return true;
       return node.arguments.slice(2).some((c: Node) => hasText(c, icons));
     }
-    default: return true;
+    default:
+      return true;
   }
 }
 
 /** The icon-only controls in one TSX source that lack aria-label or title, and how many controls it has. */
-function unnamedIn(file: string, code: string, transformSync: any, parseAst: any): { controls: number; skipped: number; unnamed: Unnamed[] } {
-  const out = transformSync(code, { loader: 'tsx', jsx: 'transform', jsxFactory: '__h', jsxFragment: '__F', target: 'esnext', sourcemap: 'external', sourcefile: file });
+function unnamedIn(
+  file: string,
+  code: string,
+  transformSync: any,
+  parseAst: any
+): { controls: number; skipped: number; unnamed: Unnamed[] } {
+  const out = transformSync(code, {
+    loader: 'tsx',
+    jsx: 'transform',
+    jsxFactory: '__h',
+    jsxFragment: '__F',
+    target: 'esnext',
+    sourcemap: 'external',
+    sourcefile: file,
+  });
   const map = lineMap(JSON.parse(out.map).mappings);
   const starts = [0];
   for (let i = 0; i < out.code.length; i++) if (out.code[i] === '\n') starts.push(i + 1);
@@ -108,7 +156,12 @@ function unnamedIn(file: string, code: string, transformSync: any, parseAst: any
   };
   const ast = parseAst(out.code);
   const icons = new Set<string>();
-  for (const st of ast.body) if (st.type === 'ImportDeclaration' && /lucide-react|react-icons|heroicons/.test(String(st.source.value))) st.specifiers.forEach((s: Node) => icons.add(s.local.name));
+  for (const st of ast.body)
+    if (
+      st.type === 'ImportDeclaration' &&
+      /lucide-react|react-icons|heroicons/.test(String(st.source.value))
+    )
+      st.specifiers.forEach((s: Node) => icons.add(s.local.name));
   const unnamed: Unnamed[] = [];
   let controls = 0;
   let skipped = 0;
@@ -119,14 +172,28 @@ function unnamedIn(file: string, code: string, transformSync: any, parseAst: any
       const props = propsOf(n);
       const role = prop(props, 'role');
       const field = ['input', 'select', 'textarea'].includes(base);
-      if (!field && (base === 'button' || base === 'a' || t === 'Link' || t === 'NavLink' || (role && role.value.type === 'Literal' && ROLES.has(String(role.value.value))))) {
+      if (
+        !field &&
+        (base === 'button' ||
+          base === 'a' ||
+          t === 'Link' ||
+          t === 'NavLink' ||
+          (role && role.value.type === 'Literal' && ROLES.has(String(role.value.value))))
+      ) {
         controls++;
         const raw = n.arguments[1];
-        const spread = (raw && raw.type !== 'ObjectExpression' && !(raw.type === 'Literal' && raw.value === null)) || (!!props && props.properties.some((p: Node) => p.type === 'SpreadElement'));
+        const spread =
+          (raw &&
+            raw.type !== 'ObjectExpression' &&
+            !(raw.type === 'Literal' && raw.value === null)) ||
+          (!!props && props.properties.some((p: Node) => p.type === 'SpreadElement'));
         const iconOnly = !n.arguments.slice(2).some((c: Node) => hasText(c, icons));
         if (spread && !(filled(props, 'aria-label') && filled(props, 'title'))) skipped++;
         else if (iconOnly) {
-          const missing = [!(filled(props, 'aria-label') || filled(props, 'aria-labelledby')) ? 'aria-label' : '', !filled(props, 'title') ? 'title' : ''].filter(Boolean);
+          const missing = [
+            !(filled(props, 'aria-label') || filled(props, 'aria-labelledby')) ? 'aria-label' : '',
+            !filled(props, 'title') ? 'title' : '',
+          ].filter(Boolean);
           if (missing.length) unnamed.push({ file, line: lineOf(n.start), tag: t, missing });
         }
       }
@@ -143,7 +210,10 @@ function tsxFiles(root: string, dirs: string[], fs: any, path: any): string[] {
   const walk = (d: string): void => {
     for (const e of fs.readdirSync(d, { withFileTypes: true })) {
       const p = path.join(d, e.name);
-      if (e.isDirectory()) { if (e.name !== 'node_modules') walk(p); } else if (/\.tsx$/.test(e.name) && !/\.test\.tsx$/.test(e.name)) files.push(path.relative(root, p).replace(/\\/g, '/'));
+      if (e.isDirectory()) {
+        if (e.name !== 'node_modules') walk(p);
+      } else if (/\.tsx$/.test(e.name) && !/\.test\.tsx$/.test(e.name))
+        files.push(path.relative(root, p).replace(/\\/g, '/'));
     }
   };
   for (const d of dirs) if (fs.existsSync(path.join(root, d))) walk(path.join(root, d));
@@ -166,25 +236,45 @@ const A = () => <>
 const SLOW = 60_000;
 
 describe('PWA.A11Y-NAMES: icon-only controls have an accessible name', () => {
-  it('the check flags an icon-only control, a label hidden below a breakpoint, a spinner-only state and a title alone, and passes named ones', () => {
-    const r = unnamedIn('fixture.tsx', FIXTURE, transformSync, parseAst);
-    const got = r.unnamed.map((u) => `${u.line} ${u.missing.join('+')}`);
-    expect(r.controls).toBe(6);
-    expect(got).toEqual(['3 aria-label+title', '5 aria-label+title', '6 aria-label+title', '8 aria-label']);
-  }, SLOW);
-  it('no icon-only button or link in the app lacks its aria-label and title', () => {
-    const root = process.cwd();
-    const files = tsxFiles(root, ["src"], fs, path);
-    let controls = 0;
-    const unnamed: string[] = [];
-    for (const f of files) {
-      const r = unnamedIn(f, fs.readFileSync(path.join(root, f), 'utf8'), transformSync, parseAst);
-      controls += r.controls;
-      unnamed.push(...r.unnamed.map((u) => `${u.file}:${u.line} <${u.tag}> needs ${u.missing.join(' + ')}`));
-    }
-    // A check that reads nothing must not pass as a check that found nothing.
-    expect(files.length).toBeGreaterThan(10);
-    expect(controls).toBeGreaterThan(80);
-    expect(unnamed).toEqual([]);
-  }, SLOW);
+  it(
+    'the check flags an icon-only control, a label hidden below a breakpoint, a spinner-only state and a title alone, and passes named ones',
+    () => {
+      const r = unnamedIn('fixture.tsx', FIXTURE, transformSync, parseAst);
+      const got = r.unnamed.map((u) => `${u.line} ${u.missing.join('+')}`);
+      expect(r.controls).toBe(6);
+      expect(got).toEqual([
+        '3 aria-label+title',
+        '5 aria-label+title',
+        '6 aria-label+title',
+        '8 aria-label',
+      ]);
+    },
+    SLOW
+  );
+  it(
+    'no icon-only button or link in the app lacks its aria-label and title',
+    () => {
+      const root = process.cwd();
+      const files = tsxFiles(root, ['src'], fs, path);
+      let controls = 0;
+      const unnamed: string[] = [];
+      for (const f of files) {
+        const r = unnamedIn(
+          f,
+          fs.readFileSync(path.join(root, f), 'utf8'),
+          transformSync,
+          parseAst
+        );
+        controls += r.controls;
+        unnamed.push(
+          ...r.unnamed.map((u) => `${u.file}:${u.line} <${u.tag}> needs ${u.missing.join(' + ')}`)
+        );
+      }
+      // A check that reads nothing must not pass as a check that found nothing.
+      expect(files.length).toBeGreaterThan(10);
+      expect(controls).toBeGreaterThan(80);
+      expect(unnamed).toEqual([]);
+    },
+    SLOW
+  );
 });
