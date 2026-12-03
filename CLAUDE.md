@@ -280,7 +280,12 @@ exclusive.
   number, `isForSale`); a page without one is a refusal, never worked
   around. The web has no Tesco reader: `keepDesktopOnlyQuotes`
   (`src/lib/prices.ts`) keeps the quote the desktop last found, and only
-  fresh quotes go into history rows.
+  fresh quotes go into history rows. The shops a host can read come from
+  `createBuiltInShops(scraper)` (`lib/server-api.ts`): any host of the price
+  code besides `registerApiRoutes` (the Chrome app's local service, from
+  CHROME.LT.LOOKUP) must build its shops with it and pass them to
+  `builtInQuotes`; Tesco appears only when its scraper has
+  `fetchFreshPageHtml`, so the service's scraper needs that method too.
 - **A Clubcard price sits beside the regular one, never instead of it.**
   `PriceQuote.clubcardPrice` / `clubcardPriceHuf` / `clubcardUntil`, read
   only when the offer is running and below the regular price; `liveClubcard`

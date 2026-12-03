@@ -21,6 +21,7 @@ import {
   parseBricksetSeriesSearch,
   registerApiRoutes,
   builtInQuotes,
+  createBuiltInShops,
   shopQuotes,
   type BuiltInShop,
 } from './server-api.js';
@@ -486,6 +487,43 @@ describe('built-in shop quotes', () => {
   it('leaves out a shop this server has no lookup for', async () => {
     const quotes = await builtInQuotes([{ id: 'kocka' }], ['10370'], rates, {});
     expect(quotes).toEqual({});
+  });
+
+  describe('createBuiltInShops', () => {
+    it('has the two plain-HTTP shops on the web, with the time budget, and no Tesco', () => {
+      const shops = createBuiltInShops();
+      expect(Object.keys(shops).sort()).toEqual(['kocka', 'kockaaruhaz']);
+      expect(shops.kocka?.budgetMs).toBe(40_000);
+      expect(shops.kockaaruhaz?.budgetMs).toBe(40_000);
+      expect(shops.kockaaruhaz?.store).toBe('kockaaruhaz.hu');
+    });
+
+    it('has no Tesco for a scraper with no fresh session, and no time budget', () => {
+      const shops = createBuiltInShops({ scrapePrice: async () => null });
+      expect(Object.keys(shops).sort()).toEqual(['kocka', 'kockaaruhaz']);
+      expect(shops.kocka?.budgetMs).toBeNull();
+    });
+
+    it('reads Tesco through the scraper fresh session, one search page per set', async () => {
+      const urls: string[] = [];
+      const shops = createBuiltInShops({
+        scrapePrice: async () => null,
+        fetchFreshPageHtml: async (url) => {
+          urls.push(url);
+          return '<html><title>Tesco</title></html>';
+        },
+      });
+      expect(shops.tesco?.store).toBe('Tesco');
+      expect(shops.tesco?.budgetMs).toBeNull();
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      try {
+        // A page with none of the shop's product data is a refusal: no quote, never a throw.
+        expect(await builtInQuotes([{ id: 'tesco' }], ['10370'], rates, shops)).toEqual({});
+      } finally {
+        warn.mockRestore();
+      }
+      expect(urls).toEqual(['https://bevasarlas.tesco.hu/shop/hu-HU/search?query=10370']);
+    });
   });
 });
 

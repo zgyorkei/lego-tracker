@@ -567,6 +567,32 @@ export const builtInQuotes = async (
   return out;
 };
 
+/**
+ * The built-in shops a server can read: kocka.hu and kockaaruhaz.hu by plain
+ * HTTP, with the web's time budget when there is no scraper (a web function),
+ * none with one; Tesco only when the scraper has a fresh browser session
+ * (fetchFreshPageHtml), so a server without one (the website) never asks the
+ * shop. registerApiRoutes uses it, and so does any other host of the price
+ * code (the Chrome app's local service) that calls builtInQuotes.
+ */
+export function createBuiltInShops(scraper?: PriceScraper): BuiltInShops {
+  const budgetMs = scraper ? null : KOCKA_WEB_BUDGET_MS;
+  const freshHtml = scraper?.fetchFreshPageHtml?.bind(scraper);
+  return {
+    kocka: { store: 'kocka.hu', lookup: lookupKocka, budgetMs },
+    kockaaruhaz: { store: 'kockaaruhaz.hu', lookup: lookupKockaAruhaz, budgetMs },
+    ...(freshHtml
+      ? {
+          tesco: {
+            store: 'Tesco',
+            lookup: createTesco({ read: freshHtml }).lookup,
+            budgetMs: null,
+          },
+        }
+      : {}),
+  };
+}
+
 /** Sources that go to Gemini on the web, or to the browser's recipes on the desktop. */
 const isRecipeSource = (source: unknown): boolean =>
   !!source && typeof source === 'object' && builtInLookupOf(source) === null;
@@ -1415,23 +1441,9 @@ export function registerApiRoutes(app: Express, options: ApiOptions = {}): void 
     ? (url) => options.scraper!.fetchPageHtml!(url)
     : null;
 
-  const shopBudgetMs = options.scraper ? null : KOCKA_WEB_BUDGET_MS;
   // Tesco needs the desktop's fresh browser session (lib/tesco.ts), so a
   // server without one (the website) leaves it out and never asks the shop.
-  const freshHtml = options.scraper?.fetchFreshPageHtml?.bind(options.scraper);
-  const builtInShops: BuiltInShops = {
-    kocka: { store: 'kocka.hu', lookup: lookupKocka, budgetMs: shopBudgetMs },
-    kockaaruhaz: { store: 'kockaaruhaz.hu', lookup: lookupKockaAruhaz, budgetMs: shopBudgetMs },
-    ...(freshHtml
-      ? {
-          tesco: {
-            store: 'Tesco',
-            lookup: createTesco({ read: freshHtml }).lookup,
-            budgetMs: null,
-          },
-        }
-      : {}),
-  };
+  const builtInShops = createBuiltInShops(options.scraper);
 
   // API Route: Fetch Minifigure Series Items
   app.get('/api/minifigures/:setNumber', expensiveLimit, async (req, res) => {
