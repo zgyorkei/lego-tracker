@@ -42,8 +42,14 @@ export async function fetchSetFigures(
   const url = `/api/minifigures/${encodeURIComponent(baseSetNumber(setNumber))}`;
   const res = await (opts.fetchImpl ?? fetch)(opts.auto ? `${url}?auto=1` : url);
   if (!res.ok) return null;
-  const data = await res.json();
-  return Array.isArray(data?.figures) ? data.figures : [];
+  const data: unknown = await res.json();
+  const figures = data && typeof data === 'object' ? (data as { figures?: unknown }).figures : null;
+  return isFigureList(figures) ? figures : [];
+}
+
+/** The list of figures an answer carries; the entries are the server's to get right. */
+function isFigureList(v: unknown): v is Minifigure[] {
+  return Array.isArray(v);
 }
 
 export const FIGURE_CHECKS_KEY = 'bt.minifigs.checked.v1';
@@ -59,7 +65,7 @@ type KeyValueStore = Pick<Storage, 'getItem' | 'setItem'>;
 
 function readChecks(storage: KeyValueStore | undefined): FigureChecks {
   try {
-    const raw = JSON.parse(storage?.getItem(FIGURE_CHECKS_KEY) ?? '{}');
+    const raw: unknown = JSON.parse(storage?.getItem(FIGURE_CHECKS_KEY) ?? '{}');
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
     return Object.fromEntries(
       Object.entries(raw).filter((e): e is [string, number] => typeof e[1] === 'number')

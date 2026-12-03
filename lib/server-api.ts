@@ -1440,7 +1440,7 @@ export async function batchMarketPrices(
   const rates = await getRates();
   const hufRate = rates.HUF;
 
-  const blSources = sources.filter((s: any) => BRICKLINK_SOURCE_IDS.includes(s.id));
+  const blSources = sources.filter((s) => BRICKLINK_SOURCE_IDS.includes(s.id));
   const geminiSources = sources.filter(
     (s: { id: string }) => !BRICKLINK_SOURCE_IDS.includes(s.id) && s.id !== KOCKA_SOURCE_ID
   );
@@ -1449,7 +1449,7 @@ export async function batchMarketPrices(
     ? kockaQuotes(setNumbers, rates, options.scraper ? null : KOCKA_WEB_BUDGET_MS)
     : null;
 
-  const result: any = {};
+  const result: Record<string, Record<string, unknown>> = {};
   for (const setNumber of setNumbers) result[setNumber] = { exchangeRate: hufRate };
 
   // 1a. Desktop app: a local browser reads each source page instead of Gemini.
@@ -1465,7 +1465,8 @@ export async function batchMarketPrices(
 
   // 1b. Web: non-BrickLink sources via a single batched Gemini call.
   if (geminiSources.length > 0 && !options.scraper) {
-    const expectedJsonFormat: any = {};
+    const expectedJsonFormat: Record<string, Record<string, { price: number; store: string }>> =
+      {};
     let prompt = `Find the current lowest market prices for the following Lego sets across the listed sources.\n`;
     for (const setNumber of setNumbers) {
       prompt += `\nSet Number: ${setNumber}\nSources:\n`;
@@ -1576,7 +1577,7 @@ export function registerApiRoutes(app: Express, options: ApiOptions = {}): void 
     try {
       // 1-2. Brickset's set search (a series' figures), else its minifigs-in-set
       // page; 3a. on the desktop, the same Brickset pages through the local browser.
-      let results: any[] = browserHtml
+      let results: MinifigureInfo[] = browserHtml
         ? await minifiguresViaBrowser(setNumber, browserHtml)
         : await scrapeMinifigures(setNumber, axiosHtml);
 

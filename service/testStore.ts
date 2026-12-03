@@ -12,13 +12,15 @@ export function memoryStore(seed: Record<string, Record<string, unknown>> = {}) 
   const commits: RestWrite[][] = [];
   const queries: { collection: string; equals: Record<string, string> }[] = [];
   const store: FirestoreRest = {
-    async get(p) {
+    get(p) {
       const d = docs.get(p);
-      return d
-        ? { id: p.split('/').pop()!, data: structuredClone(d.data), version: String(d.version) }
-        : null;
+      return Promise.resolve(
+        d
+          ? { id: p.split('/').pop()!, data: structuredClone(d.data), version: String(d.version) }
+          : null
+      );
     },
-    async where(collection, equals) {
+    where(collection, equals) {
       queries.push({ collection, equals });
       const out: RestDoc[] = [];
       for (const [p, d] of docs) {
@@ -30,15 +32,16 @@ export function memoryStore(seed: Record<string, Record<string, unknown>> = {}) 
         )
           out.push({ id: parts[1], data: structuredClone(d.data), version: String(d.version) });
       }
-      return out;
+      return Promise.resolve(out);
     },
-    async commit(writes) {
+    commit(writes) {
       commits.push(writes);
       for (const w of writes) {
         const d = docs.get(w.path);
         const pre = w.precondition;
-        if (pre && 'exists' in pre && pre.exists !== Boolean(d)) return false;
-        if (pre && 'version' in pre && (!d || String(d.version) !== pre.version)) return false;
+        if (pre && 'exists' in pre && pre.exists !== Boolean(d)) return Promise.resolve(false);
+        if (pre && 'version' in pre && (!d || String(d.version) !== pre.version))
+          return Promise.resolve(false);
       }
       for (const w of writes) {
         const d = docs.get(w.path);
@@ -49,7 +52,7 @@ export function memoryStore(seed: Record<string, Record<string, unknown>> = {}) 
         for (const k of w.serverTime ?? []) data[k] = SERVER_TIME;
         docs.set(w.path, { data, version: ++clock });
       }
-      return true;
+      return Promise.resolve(true);
     },
   };
   return { store, docs, commits, queries };
