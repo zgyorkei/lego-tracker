@@ -42,8 +42,28 @@ export async function fetchSetFigures(
   const url = `/api/minifigures/${encodeURIComponent(baseSetNumber(setNumber))}`;
   const res = await (opts.fetchImpl ?? fetch)(opts.auto ? `${url}?auto=1` : url);
   if (!res.ok) return null;
-  const data = await res.json();
-  return Array.isArray(data?.figures) ? data.figures : [];
+  const data: unknown = await res.json();
+  return isRecord(data) ? toFigures(data.figures) : [];
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** The well-formed entries of an answer's figures: an id and a name, the image when it is a string. */
+function toFigures(list: unknown): Minifigure[] {
+  if (!Array.isArray(list)) return [];
+  const figures: Minifigure[] = [];
+  for (const entry of list as unknown[]) {
+    if (isRecord(entry) && typeof entry.id === 'string' && typeof entry.name === 'string') {
+      figures.push({
+        id: entry.id,
+        name: entry.name,
+        image: typeof entry.image === 'string' ? entry.image : null,
+      });
+    }
+  }
+  return figures;
 }
 
 export const FIGURE_CHECKS_KEY = 'bt.minifigs.checked.v1';
@@ -59,7 +79,7 @@ type KeyValueStore = Pick<Storage, 'getItem' | 'setItem'>;
 
 function readChecks(storage: KeyValueStore | undefined): FigureChecks {
   try {
-    const raw = JSON.parse(storage?.getItem(FIGURE_CHECKS_KEY) ?? '{}');
+    const raw: unknown = JSON.parse(storage?.getItem(FIGURE_CHECKS_KEY) ?? '{}');
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
     return Object.fromEntries(
       Object.entries(raw).filter((e): e is [string, number] => typeof e[1] === 'number')

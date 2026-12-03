@@ -88,6 +88,16 @@ describe('fetchSetFigures', () => {
     expect(await fetchSetFigures('71054', { fetchImpl: failed.impl })).toBeNull();
     expect(await fetchSetFigures('71054', { fetchImpl: fakeFetch(ok({})).impl })).toEqual([]);
   });
+
+  it('keeps only the well-formed entries, and gives [] when figures is not a list', async () => {
+    const mixed = { figures: [{ id: 1 }, { id: 'a', name: 'A', image: null }] };
+    expect(await fetchSetFigures('71054', { fetchImpl: fakeFetch(ok(mixed)).impl })).toEqual([
+      { id: 'a', name: 'A', image: null },
+    ]);
+    expect(
+      await fetchSetFigures('71054', { fetchImpl: fakeFetch(ok({ figures: 'x' })).impl })
+    ).toEqual([]);
+  });
 });
 
 describe('the automatic check of a series card', () => {
