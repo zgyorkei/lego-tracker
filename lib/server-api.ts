@@ -1465,8 +1465,7 @@ export async function batchMarketPrices(
 
   // 1b. Web: non-BrickLink sources via a single batched Gemini call.
   if (geminiSources.length > 0 && !options.scraper) {
-    const expectedJsonFormat: Record<string, Record<string, { price: number; store: string }>> =
-      {};
+    const expectedJsonFormat: Record<string, Record<string, { price: number; store: string }>> = {};
     let prompt = `Find the current lowest market prices for the following Lego sets across the listed sources.\n`;
     for (const setNumber of setNumbers) {
       prompt += `\nSet Number: ${setNumber}\nSources:\n`;
