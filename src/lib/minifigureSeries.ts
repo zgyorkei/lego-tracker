@@ -37,7 +37,7 @@ export const wantsFigures = (set: SetRef, lookedUpName?: string | null): boolean
  */
 export async function fetchSetFigures(
   setNumber: string,
-  opts: { auto?: boolean; fetchImpl?: typeof fetch } = {}
+  opts: { auto?: boolean; fetchImpl?: (url: string) => Promise<Response> } = {}
 ): Promise<Minifigure[] | null> {
   const url = `/api/minifigures/${encodeURIComponent(baseSetNumber(setNumber))}`;
   const res = await (opts.fetchImpl ?? fetch)(opts.auto ? `${url}?auto=1` : url);
@@ -125,7 +125,11 @@ let queue: Promise<unknown> = Promise.resolve();
  */
 export function checkSeriesFigures(
   set: SetRef & Pick<LegoSet, 'minifigures'>,
-  deps: { storage?: KeyValueStore; now?: () => number; fetchImpl?: typeof fetch } = {}
+  deps: {
+    storage?: KeyValueStore;
+    now?: () => number;
+    fetchImpl?: (url: string) => Promise<Response>;
+  } = {}
 ): Promise<Minifigure[] | null> {
   const run = async (): Promise<Minifigure[] | null> => {
     const storage = deps.storage ?? browserStorage();

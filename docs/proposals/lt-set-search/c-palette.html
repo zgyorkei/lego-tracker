@@ -1,0 +1,601 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Set search, choice C: A command palette</title>
+<style>
+:root{--yellow:#ffd500;--red:#e3000b;--blue:#006cb7;--ink:#212121}
+*{box-sizing:border-box}
+body{margin:0;font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#f3f4f6 radial-gradient(#d1d5db 1px,transparent 1px);background-size:20px 20px;color:#111827}
+button{font:inherit;cursor:pointer}
+.page{max-width:1240px;margin:0 auto;padding:24px}
+.panel{background:#fff;border:2px solid #000;border-radius:10px;box-shadow:4px 4px 0 #000;padding:16px 20px;margin-bottom:22px}
+.panel h1{margin:0 0 6px;font-size:22px;font-weight:900;text-transform:uppercase;letter-spacing:-.01em}
+.panel h2{margin:0 0 8px;font-size:15px;font-weight:900;text-transform:uppercase}
+.panel p,.panel li{font-size:14px;color:#374151;line-height:1.5}
+.panel p{margin:6px 0}.panel ul{margin:6px 0;padding-left:20px}
+kbd{display:inline-block;min-width:18px;padding:1px 6px;border:1.5px solid #000;border-bottom-width:3px;border-radius:5px;background:#fff;font:700 11px ui-monospace,Consolas,monospace;color:#111;text-align:center}
+.try{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+.try span{font-size:11px;font-weight:900;text-transform:uppercase;color:#6b7280}
+.try button{padding:5px 10px;border:2px solid #000;border-radius:999px;background:#fff;font-size:12px;font-weight:800;box-shadow:2px 2px 0 #000}
+.try button:hover{background:var(--yellow)}
+figure{margin:0 0 22px}
+figcaption{font-size:11px;font-weight:900;text-transform:uppercase;color:#6b7280;margin:0 0 8px;letter-spacing:.04em}
+.screen{position:relative;border:3px solid #000;border-radius:12px;overflow:hidden;box-shadow:6px 6px 0 #000;background:#f3f4f6 radial-gradient(#d1d5db 1px,transparent 1px);background-size:20px 20px;height:640px}
+.screen.phone{width:390px;height:780px;border-radius:30px;border-width:6px}
+.row2{display:grid;grid-template-columns:390px minmax(0,1fr);gap:28px;align-items:start}
+@media(max-width:900px){.row2{grid-template-columns:1fr}}
+
+/* the app, as App.tsx and SetCard.tsx draw it (Classic theme) */
+.app{height:100%;overflow:auto;position:relative}
+.hdr{background:var(--yellow);border-bottom:4px solid #000;padding:12px 18px;position:sticky;top:0;z-index:30;box-shadow:0 4px 6px rgba(0,0,0,.1)}
+.hdr .in{display:flex;align-items:center;justify-content:space-between;gap:14px}
+.logo{display:flex;align-items:center;gap:10px;flex:none}
+.logo .box{padding:6px;background:#fff;border:2px solid #000;border-radius:4px;box-shadow:2px 2px 0 #000;display:flex}
+.logo b{font-size:22px;font-weight:900;text-transform:uppercase;letter-spacing:-.04em}
+.hctl{display:flex;align-items:center;gap:10px;flex:none}
+.sel{padding:5px 8px;background:#f3f4f6;border:2px solid #000;border-radius:4px;font-weight:900;font-size:10px;text-transform:uppercase}
+.srcbtn{padding:6px 12px;background:#000;color:#fff;border-radius:4px;font-weight:900;font-size:10px;text-transform:uppercase;display:flex;gap:6px;align-items:center;border:0}
+.user{font-weight:900;font-size:12px;text-transform:uppercase;display:flex;gap:6px;align-items:center}
+.mn{padding:20px 24px 96px}
+.bar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px}
+.seg{display:flex;gap:6px;padding:4px;background:#fff;border:2px solid #000;border-radius:8px;box-shadow:4px 4px 0 #000}
+.seg button{padding:6px 14px;font-size:12px;font-weight:900;text-transform:uppercase;border-radius:4px;color:#6b7280;background:none;border:0}
+.seg .on[data-tab=all]{background:var(--blue);color:#fff}.seg .on[data-tab=planned]{background:var(--yellow);color:#000}.seg .on[data-tab=purchased]{background:#22c55e;color:#fff}
+.pill{padding:7px 12px;font-size:12px;font-weight:900;text-transform:uppercase;border-radius:8px;border:2px solid #000;box-shadow:4px 4px 0 #000;background:#fff;display:inline-flex;gap:6px;align-items:center}
+.pills{display:flex;gap:12px;flex-wrap:wrap}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:18px}
+.stat{background:#fff;padding:12px 14px;border-radius:8px;border:4px solid var(--yellow);box-shadow:0 10px 15px -3px rgba(0,0,0,.1)}
+.stat.g{border-color:#22c55e}.stat .l{font-size:11px;font-weight:900;text-transform:uppercase;opacity:.5}.stat .v{font-size:18px;font-weight:900}
+.cards{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.card{background:#fff;border-radius:8px;border:4px solid var(--yellow);box-shadow:0 10px 15px -3px rgba(0,0,0,.1);display:flex;overflow:hidden;position:relative;outline:4px solid transparent;outline-offset:3px;transition:outline-color .25s}
+.card.purchased{border-color:#22c55e}
+.card.flash{outline-color:var(--blue)}
+.card .img{width:120px;min-width:120px;min-height:120px;display:flex;align-items:center;justify-content:center;border-right:1px solid #f3f4f6;position:relative}
+.card .img svg{width:84px;height:84px}
+.prio{position:absolute;top:6px;left:6px;padding:3px 7px;border-radius:4px;font-size:9px;font-weight:900;text-transform:uppercase;color:#fff}
+.prio.high{background:#ef4444}.prio.medium{background:#fb923c}.prio.low{background:#9ca3af}
+.card .body{flex:1;padding:12px;min-width:0;display:flex;flex-direction:column;justify-content:space-between}
+.card h3{margin:0;font-size:15px;line-height:1.15;font-weight:900;text-transform:uppercase}
+.card .num{font-size:12px;font-weight:700;color:#3b82f6;margin-top:3px}
+.card .tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.card .foot{margin-top:10px;padding-top:8px;border-top:1px solid #f3f4f6;display:flex;justify-content:space-between;align-items:center;gap:8px}
+.lbl{font-size:9px;text-transform:uppercase;font-weight:900;color:#9ca3af;letter-spacing:.05em}
+.price{font-size:13px;font-weight:900;color:var(--blue)}
+.buy{background:#22c55e;color:#fff;font-size:10px;font-weight:900;text-transform:uppercase;padding:6px 12px;border-radius:999px;white-space:nowrap}
+.fab{position:absolute;right:18px;bottom:18px;width:46px;height:46px;border-radius:50%;background:var(--red);color:#fff;border:2px solid #000;box-shadow:4px 4px 0 #000;display:flex;align-items:center;justify-content:center;z-index:25}
+.fab.pal{bottom:78px;background:#fff;color:var(--blue)}
+.toast{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);background:rgba(0,0,0,.9);color:#fff;padding:10px 16px;border-radius:10px;font-size:12px;font-weight:700;z-index:80;max-width:86%;display:none;text-align:center}
+.b{display:inline-flex;align-items:center;gap:4px;font-size:9px;font-weight:900;text-transform:uppercase;padding:2px 7px;border-radius:999px;border:1.5px solid #000;white-space:nowrap}
+.b.planned{background:var(--yellow)}.b.purchased{background:#22c55e;color:#fff}.b.registry{background:#fce7f3}.b.wanted{background:#dbeafe;color:#1e3a8a}.b.got{background:#dcfce7;color:#166534}.b.none{background:#f3f4f6}
+mark{background:#fde68a;color:inherit;border-radius:2px;padding:0 1px}
+.modal{position:absolute;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:90}
+.modal.open{display:flex}
+.modal .box{background:#fff;border:4px solid #000;border-radius:16px;padding:18px;width:min(360px,92%);box-shadow:0 25px 50px -12px rgba(0,0,0,.4)}
+.modal h4{margin:0 0 12px;font-size:18px;font-weight:900;text-transform:uppercase}
+.modal label{display:block;font-size:10px;font-weight:900;text-transform:uppercase;color:#6b7280;letter-spacing:.1em;margin:0 0 4px 2px}
+.modal input{width:100%;background:#f3f4f6;border:2px solid #000;padding:10px;border-radius:8px;font-weight:700;font-size:14px}
+.modal .hint{font-size:12px;color:#92400e;background:#fef3c7;border-radius:6px;padding:6px 8px;margin:8px 0 0}
+.prios{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:12px}
+.prios button{padding:7px 0;border:2px solid #000;border-radius:8px;font-size:10px;font-weight:900;text-transform:uppercase;background:#fff;color:#6b7280}
+.prios button.on{background:#fb923c;color:#fff}
+.mbtns{display:flex;gap:8px;margin-top:14px}
+.mbtns button{flex:1;padding:10px 0;border:2px solid #000;border-radius:8px;font-weight:900;text-transform:uppercase;font-size:12px;background:#fff}
+.mbtns button.go{background:var(--blue);color:#fff;box-shadow:4px 4px 0 #000}
+
+/* phone */
+.phone .hdr{padding:10px 12px}.phone .logo b{display:none}.phone .user span,.phone .srcbtn span{display:none}
+.phone .mn{padding:14px 12px 96px}.phone .stats{grid-template-columns:1fr 1fr;gap:10px}.phone .stat .v{font-size:14px}
+.phone .cards{grid-template-columns:1fr;gap:14px}.phone .card .img{width:96px;min-width:96px;min-height:104px}.phone .card .img svg{width:66px;height:66px}
+.phone .pills .pill:not(.keep){display:none}
+
+/* questions */
+.q{padding:14px 0;border-bottom:1px solid #e5e7eb}
+.q:last-of-type{border-bottom:0}
+.q h3{margin:0 0 8px;font-size:14px;font-weight:900}
+.q label.opt{display:flex;gap:8px;align-items:flex-start;font-size:13px;padding:3px 0;cursor:pointer;color:#1f2937}
+.q .cl{display:block;font-size:11px;font-weight:800;color:#6b7280;margin-top:8px;text-transform:uppercase;letter-spacing:.04em}
+.q textarea,#extra{display:block;width:100%;min-height:56px;margin-top:4px;border:2px solid #000;border-radius:8px;padding:8px;font:inherit;font-size:13px;resize:vertical}
+.actions{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap;align-items:center}
+.actions button{padding:9px 14px;border:2px solid #000;border-radius:8px;font-weight:900;text-transform:uppercase;font-size:12px;box-shadow:3px 3px 0 #000;background:var(--blue);color:#fff}
+.actions .done{font-size:12px;font-weight:800;color:#166534}
+pre#out{white-space:pre-wrap;background:#f9fafb;border:1px dashed #9ca3af;border-radius:8px;padding:10px 12px;font:12px/1.45 ui-monospace,Consolas,monospace;margin-top:12px;color:#374151}
+
+/* choice C: a command palette over the app */
+.kpill{margin-left:auto;display:flex;align-items:center;gap:8px;height:34px;padding:0 8px 0 12px;background:#fff;border:2px solid #000;border-radius:999px;box-shadow:3px 3px 0 #000;font-weight:800;font-size:12px;color:#6b7280}
+.kpill:hover{background:#fffbeb}
+.kpill .tx{margin-right:18px}
+.kpill kbd{font-size:10px;padding:0 5px;min-width:0}
+.cp-ov{position:absolute;inset:0;background:rgba(17,24,39,.45);display:none;align-items:flex-start;justify-content:center;padding-top:64px;z-index:95}
+.cp-ov.open{display:flex}
+.cp{width:min(820px,94%);background:#fff;border:4px solid #000;border-radius:16px;box-shadow:10px 10px 0 #000;overflow:hidden;display:flex;flex-direction:column}
+.cp-in{display:flex;align-items:center;gap:12px;padding:14px 18px;border-bottom:3px solid #000;background:var(--yellow)}
+.cp-in svg{width:22px;height:22px;flex:none}
+.cp-in input{flex:1;border:0;outline:0;background:transparent;font-family:inherit;font-weight:800;font-size:20px;min-width:0}
+.cp-in input::placeholder{color:#5c5000;font-weight:700;opacity:.65}
+input[type=search]::-webkit-search-cancel-button{display:none}
+.cp-in .esc{border:2px solid #000;border-radius:6px;background:#fff;font-weight:900;font-size:10px;padding:3px 7px;text-transform:uppercase}
+.cp-body{display:grid;grid-template-columns:minmax(0,1fr) 290px;min-height:0}
+.cp-list{overflow-y:auto;padding:6px 0;height:400px;position:relative}
+.cp-grp{padding:8px 16px 4px;font-size:10px;font-weight:900;text-transform:uppercase;letter-spacing:.06em;color:#6b7280}
+.cp-it{display:flex;align-items:center;gap:10px;padding:7px 16px;cursor:pointer;border-left:4px solid transparent}
+.cp-it.cur{background:#eff6ff;border-left-color:var(--blue)}
+.cp-it>svg{width:30px;height:30px;flex:none}
+.cp-it .t{flex:1;min-width:0}
+.cp-it .n{font-size:14px;font-weight:800;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cp-it .s{font-size:11px;color:#6b7280;font-weight:700;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ic{width:30px;height:30px;border-radius:8px;border:2px solid #000;display:flex;align-items:center;justify-content:center;flex:none;background:#fff}
+.ic svg{width:16px;height:16px}
+.ic.add{background:var(--red);color:#fff}
+.cp-it.add .n{color:var(--red)}
+.cp-prev{border-left:3px solid #000;background:#f9fafb;padding:16px;overflow-y:auto;height:400px}
+.pv-img{position:relative;height:120px;background:#fff;border:2px solid #000;border-radius:10px;display:flex;align-items:center;justify-content:center;margin-bottom:12px}
+.pv-img svg{width:90px;height:90px}
+.pv-img.big-ic svg{width:48px;height:48px}
+.pv h3{margin:0;font-size:15px;font-weight:900;text-transform:uppercase;line-height:1.2}
+.pv .num{font-size:12px;font-weight:700;color:#3b82f6;margin-top:3px}
+.pv dl{margin:12px 0 0;display:grid;grid-template-columns:auto 1fr;gap:6px 10px;font-size:12px}
+.pv dt{font-weight:900;color:#6b7280;text-transform:uppercase;font-size:10px;padding-top:2px}
+.pv dd{margin:0;font-weight:700}
+.pv p{font-size:13px;color:#374151;margin:8px 0 0;line-height:1.45}
+.pv-acts{display:flex;flex-direction:column;gap:7px;margin-top:14px}
+.pv-acts button{padding:8px 10px;border:2px solid #000;border-radius:8px;background:#fff;font-weight:900;font-size:11px;text-transform:uppercase;text-align:left;box-shadow:3px 3px 0 #000;display:flex;justify-content:space-between}
+.pv-acts button.go{background:var(--blue);color:#fff}
+.pv-acts button.addit{background:var(--red);color:#fff}
+.cp-foot{display:flex;gap:18px;padding:8px 16px;border-top:2px solid #000;font-size:11px;color:#6b7280;font-weight:700;background:#fff}
+.cp-none{padding:22px 16px;font-size:13px;color:#6b7280;font-weight:700}
+.phone .kpill{padding:0;width:36px;height:36px;justify-content:center}
+.phone .kpill .tx,.phone .kpill kbd{display:none}
+.phone .hdr .in{gap:8px}
+.phone .cp-ov{padding:0}
+.phone .cp{width:100%;height:100%;border:0;border-radius:0;box-shadow:none}
+.phone .cp-body{grid-template-columns:1fr;flex:1}
+.phone .cp-list{height:auto}
+.phone .cp-prev,.phone .cp-foot{display:none}
+.phone .cp-in{padding:12px 14px}
+.phone .cp-in input{font-size:17px}
+</style>
+</head>
+<body>
+<div class="page">
+
+<section class="panel">
+  <h1>Set search, choice C: A command palette</h1>
+  <p>Nothing takes room on the screen until you ask: a small <b>Search sets</b> pill in the header, or <kbd>/</kbd> or <kbd>Ctrl</kbd>+<kbd>K</kbd> from anywhere, opens a palette over the app. One keyboard list holds the matches, grouped, and a pane on the right previews the highlighted one with its list, price, gift registry state, figures and the things you can do with it. It also runs app actions (Add a set, Gift Registry, Update all), so it doubles as a quick menu.</p>
+  <p><kbd>&uarr;</kbd> <kbd>&darr;</kbd> to move, <kbd>Enter</kbd> for the blue action, <kbd>Esc</kbd> to close. A number that is not tracked yet comes first as "Add 10497 to Planned". On the phone the magnifier opens it as a full-screen sheet, without the preview pane.</p>
+  <div class="try"><span>Try:</span>
+    <button data-try="71047">71047</button>
+    <button data-try="10305-1">10305-1</button>
+    <button data-try="LION">LION</button>
+    <button data-try="barad dur">barad dur</button>
+    <button data-try="dragon">dragon</button>
+    <button data-try="halfling">halfling</button>
+    <button data-try="wolf">wolf</button>
+    <button data-try="10497">10497 (not added)</button>
+    <button data-try="galaxy explorer">galaxy explorer (not added)</button>
+    <button data-try="update">update (an action)</button>
+  </div>
+</section>
+
+<figure>
+  <figcaption>Desktop width (the app's 72rem layout)</figcaption>
+  <div class="screen" id="desk"></div>
+</figure>
+
+<div class="row2">
+  <figure>
+    <figcaption>Phone width (390 px)</figcaption>
+    <div class="screen phone" id="phone"></div>
+  </figure>
+  <section class="panel">
+    <h2>How choice C behaves</h2>
+    <ul>
+      <li><b>Where it sits:</b> out of sight until called. The header gets only a small pill (a magnifier on the phone); the list underneath keeps its tab and scroll place.</li>
+      <li><b>What it finds:</b> a set number with or without "-1" (10305-1 finds 10305), part of a number while you type, or any words of the name, ignoring case and accents ("barad dur" finds Barad-d&ucirc;r), plus the app's own actions ("update", "gift", "add").</li>
+      <li><b>How results show:</b> one list grouped as Not in your lists yet, Planned, Purchased, Figures and Actions. The preview pane shows the highlighted set's list and priority, price, gift registry state (reserved by whom) and figure counts, with Open card, Open registry and Open checklist.</li>
+      <li><b>Empty box:</b> the sets you opened last and the actions, so the palette is useful before you type.</li>
+      <li><b>Not added yet:</b> "Add 10497 to Planned" is the first row; <kbd>Enter</kbd> opens the Add New Lego Set form with 10497 filled in. A name with no match offers Add a set, with the name shown as a reminder.</li>
+      <li><b>Phone:</b> a full-screen sheet with the list only; tapping a row opens it, Cancel closes.</li>
+    </ul>
+  </section>
+</div>
+
+<section class="panel" id="qs" data-choice="Choice C: A command palette">
+  <h2>Your answers</h2>
+  <div class="q" data-q="1. Your verdict on choice C">
+    <h3>1. Your verdict on choice C</h3>
+    <label class="opt"><input type="radio" name="q1" value="Pick this one"> Pick this one</label>
+    <label class="opt"><input type="radio" name="q1" value="Pick it with changes (see comment)"> Pick it with changes (say which below)</label>
+    <label class="opt"><input type="radio" name="q1" value="Not this one"> Not this one</label>
+    <span class="cl">Comment (optional)</span><textarea aria-label="Comment on question 1"></textarea>
+  </div>
+  <div class="q" data-q="2. The preview pane beside the results">
+    <h3>2. The preview pane beside the results</h3>
+    <label class="opt"><input type="radio" name="q2" value="Keep it: details and actions for the highlighted row (as drawn)"> Keep it: details and actions for the highlighted row (as drawn)</label>
+    <label class="opt"><input type="radio" name="q2" value="Drop it: a plain list, Enter opens the card"> Drop it: a plain list, Enter opens the card</label>
+    <label class="opt"><input type="radio" name="q2" value="Something else (see comment)"> Something else (say below)</label>
+    <span class="cl">Comment (optional)</span><textarea aria-label="Comment on question 2"></textarea>
+  </div>
+  <div class="q" data-q="3. When a set is not in your lists yet, Add should">
+    <h3>3. When a set is not in your lists yet, Add should</h3>
+    <label class="opt"><input type="radio" name="q3" value="Open the add form with what I typed filled in (as drawn)"> Open the add form with what I typed filled in (as drawn)</label>
+    <label class="opt"><input type="radio" name="q3" value="Add it at once as planned, with a priority I pick in the preview pane"> Add it at once as planned, with a priority I pick in the preview pane</label>
+    <label class="opt"><input type="radio" name="q3" value="Something else (see comment)"> Something else (say below)</label>
+    <span class="cl">Comment (optional)</span><textarea aria-label="Comment on question 3"></textarea>
+  </div>
+  <div class="q" data-q="4. The search should also find">
+    <h3>4. The search should also find (tick all you want)</h3>
+    <label class="opt"><input type="checkbox" name="q4" value="Figures in a series checklist"> Figures in a series checklist (Wanted, Collected, not marked)</label>
+    <label class="opt"><input type="checkbox" name="q4" value="Gift registry status and who reserved a set"> Gift registry status and who reserved a set</label>
+    <label class="opt"><input type="checkbox" name="q4" value="Purchased sets as well as planned ones"> Purchased sets as well as planned ones</label>
+    <label class="opt"><input type="checkbox" name="q4" value="App actions (Add a set, Gift Registry, Update all, switch tabs)"> App actions (Add a set, Gift Registry, Update all, switch tabs)</label>
+    <span class="cl">Comment (optional)</span><textarea aria-label="Comment on question 4"></textarea>
+  </div>
+  <span class="cl" style="display:block;font-size:11px;font-weight:800;color:#6b7280;margin-top:14px;text-transform:uppercase">Additional comments</span>
+  <textarea id="extra" aria-label="Additional comments"></textarea>
+  <div class="actions">
+    <button type="button" id="copy">Copy answers</button>
+    <button type="button" id="save">Save answers (.txt)</button>
+    <span class="done" id="done" role="status"></span>
+  </div>
+  <pre id="out"></pre>
+</section>
+</div>
+
+<script>
+// Demo sets from src/demoData.ts (the licensed-character ones left out), with the demo registry.
+const SETS = [
+  { n: '10305', name: "Lion Knights' Castle", list: 'purchased', prio: 'high', price: '154 990 Ft', paid: '129 990 Ft', color: '#6b7280' },
+  { n: '21348', name: "Dungeons & Dragons: Red Dragon's Tale", list: 'planned', prio: 'high', price: '144 990 Ft', color: '#b91c1c' },
+  { n: '10333', name: 'The Lord of the Rings: Barad-d\u00fbr', list: 'planned', prio: 'low', price: '194 990 Ft', color: '#374151' },
+  { n: '31393', name: 'Forest Animals: Gray Wolf', list: 'planned', prio: 'medium', price: '18 990 Ft', reservedBy: 'Grandma', color: '#9ca3af' },
+  { n: '71047', name: 'Dungeons & Dragons Minifigures', list: 'planned', prio: 'medium', price: '1 690 Ft', color: '#7c3aed' },
+];
+const REGISTRY = "Anna's LEGO wishlist";
+const FIGS = [
+  { set: '71047', id: '71047-1', name: 'Dwarf Barbarian', status: 'got' },
+  { set: '71047', id: '71047-2', name: 'Elf Warlock', status: 'wanted' },
+  { set: '71047', id: '71047-3', name: 'Gnome Sorcerer', status: 'got' },
+  { set: '71047', id: '71047-4', name: 'Dragon Tamer', status: 'wanted' },
+  { set: '71047', id: '71047-5', name: 'Halfling Druid', status: 'none' },
+  { set: '71047', id: '71047-6', name: 'Owl Ranger', status: 'wanted' },
+];
+const FIG_LABEL = { wanted: 'Wanted figure', got: 'Collected figure', none: 'In checklist, not marked' };
+
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const fold = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const words = (s) => fold(s).split(/[^a-z0-9]+/).filter(Boolean);
+const numberOf = (q) => { const m = q.trim().match(/^#?(\d{3,7})(?:-\d{1,2})?$/); return m ? m[1] : null; };
+const setOf = (n) => SETS.find((s) => s.n === n);
+
+function search(q) {
+  const query = q.trim();
+  if (!query) return null;
+  const num = numberOf(query);
+  const terms = words(query);
+  const hit = (text) => { const w = words(text); return terms.every((t) => w.some((x) => x.startsWith(t))); };
+  const sets = num ? SETS.filter((s) => s.n.startsWith(num)) : SETS.filter((s) => hit(s.name));
+  const figs = num ? [] : FIGS.filter((f) => hit(f.name));
+  const exact = num ? setOf(num) : null;
+  const notAdded = num ? !exact && (num.length >= 5 || sets.length === 0) : sets.length === 0 && figs.length === 0;
+  return { query, num, sets, figs, notAdded };
+}
+
+/** The text with each matched word start (or number start) marked; accents fold one to one. */
+function mark(text, q) {
+  const num = numberOf(q);
+  const terms = num ? [num] : words(q);
+  const f = fold(text);
+  const on = new Array(text.length).fill(false);
+  for (const t of terms) {
+    const re = new RegExp('(^|[^a-z0-9])(' + t + ')', 'g');
+    let m;
+    while ((m = re.exec(f))) { const s = m.index + m[1].length; for (let i = s; i < s + m[2].length; i++) on[i] = true; }
+  }
+  let out = '', open = false;
+  for (let i = 0; i < text.length; i++) {
+    if (on[i] && !open) { out += '<mark>'; open = true; }
+    if (!on[i] && open) { out += '</mark>'; open = false; }
+    out += esc(text[i]);
+  }
+  return out + (open ? '</mark>' : '');
+}
+
+function brick(color) {
+  return '<svg viewBox="0 0 100 100" aria-hidden="true"><rect x="14" y="44" width="72" height="38" rx="4" fill="' + color + '"/><rect x="14" y="44" width="72" height="8" rx="3" fill="#fff" opacity=".25"/><g fill="' + color + '"><rect x="24" y="30" width="16" height="16" rx="3"/><rect x="42" y="30" width="16" height="16" rx="3"/><rect x="60" y="30" width="16" height="16" rx="3"/></g><g fill="#000" opacity=".15"><rect x="24" y="40" width="16" height="6"/><rect x="42" y="40" width="16" height="6"/><rect x="60" y="40" width="16" height="6"/></g></svg>';
+}
+const ICON = {
+  search: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
+  plus: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+  palette: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="12" r="9"/><circle cx="8" cy="10" r="1.5" fill="currentColor"/><circle cx="12" cy="7.5" r="1.5" fill="currentColor"/><circle cx="16" cy="10" r="1.5" fill="currentColor"/></svg>',
+  bag: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M6 7h12l1 13H5zM9 7a3 3 0 0 1 6 0"/></svg>',
+  out: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>',
+  brick: '<svg width="22" height="22" viewBox="0 0 24 24"><rect x="2" y="10" width="20" height="10" rx="1.5" fill="#e3000b" stroke="#000" stroke-width="1.5"/><rect x="5" y="6" width="5" height="4" rx="1" fill="#e3000b" stroke="#000" stroke-width="1.5"/><rect x="14" y="6" width="5" height="4" rx="1" fill="#e3000b" stroke="#000" stroke-width="1.5"/></svg>',
+};
+
+function cardHtml(s) {
+  const tags = [];
+  if (s.list === 'planned') tags.push('<span class="b registry">Gift registry' + (s.reservedBy ? ': reserved by ' + esc(s.reservedBy) : '') + '</span>');
+  const figs = FIGS.filter((f) => f.set === s.n);
+  if (figs.length) tags.push('<span class="b wanted">' + figs.filter((f) => f.status === 'wanted').length + ' wanted figures</span>');
+  return '<article class="card ' + s.list + '" data-set="' + s.n + '"><div class="img">' + brick(s.color) + '<span class="prio ' + s.prio + '">' + s.prio + '</span></div>' +
+    '<div class="body"><div><h3>' + esc(s.name) + '</h3><div class="num">#' + s.n + ' &#8599;</div><div class="tags">' + tags.join('') + '</div></div>' +
+    '<div class="foot"><div><div class="lbl">' + (s.list === 'purchased' ? 'Paid' : 'Official price') + '</div><div class="price">' + (s.paid || s.price) + '</div></div>' +
+    (s.list === 'purchased' ? '<span class="b purchased">Purchased</span>' : '<span class="buy">Purchased</span>') + '</div></div></article>';
+}
+
+function appShell(searchHtml) {
+  return '<div class="app">' +
+    '<header class="hdr"><div class="in"><div class="logo"><span class="box">' + ICON.brick + '</span><b>Brick Tracker</b></div>' + searchHtml +
+    '<div class="hctl"><span class="sel">HUF &#9662;</span><button class="srcbtn" type="button">' + ICON.bag + '<span>Sources</span></button><span class="user"><span>Anna</span>' + ICON.out + '</span></div></div></header>' +
+    '<main class="mn"><div class="bar"><div class="seg">' +
+    '<button type="button" data-tab="all" class="on">All</button><button type="button" data-tab="planned">Planned</button><button type="button" data-tab="purchased">Purchased</button></div>' +
+    '<div class="pills"><span class="pill">Date (Newest) &#9662;</span><span class="pill">Gift Registry</span><span class="pill keep">Update all</span></div></div>' +
+    '<div class="stats"><div class="stat"><div class="l">Planned</div><div class="v">0 Ft / 360 660 Ft</div></div><div class="stat g"><div class="l">Purchased</div><div class="v">129 990 Ft</div></div></div>' +
+    '<div class="cards"></div></main></div>' +
+    '<button class="fab pal" type="button" aria-label="Themes">' + ICON.palette + '</button><button class="fab add" type="button" aria-label="Add a set">' + ICON.plus + '</button>' +
+    '<div class="toast" role="status"></div>' +
+    '<div class="modal"><div class="box"><h4>Add New Lego Set</h4><label>Set Number</label><input type="text" placeholder="e.g. 10305"><p class="hint" hidden></p>' +
+    '<div class="prios"><button type="button">low</button><button type="button" class="on">medium</button><button type="button">high</button></div>' +
+    '<div class="mbtns"><button type="button" class="no">Cancel</button><button type="button" class="go">Track Set</button></div></div></div>';
+}
+
+/** One app screen: tabs, cards, toast, add form. The search UI is wired by the choice's own code. */
+function makeScreen(root, searchHtml) {
+  root.innerHTML = appShell(searchHtml);
+  const app = root.querySelector('.app');
+  let tab = 'all';
+  const cards = root.querySelector('.cards');
+  const draw = () => {
+    cards.innerHTML = SETS.filter((s) => tab === 'all' || s.list === tab).map(cardHtml).join('');
+    root.querySelectorAll('.seg button').forEach((b) => b.classList.toggle('on', b.dataset.tab === tab));
+  };
+  root.querySelectorAll('.seg button').forEach((b) => b.addEventListener('click', () => { tab = b.dataset.tab; draw(); }));
+  draw();
+  let toastTimer;
+  const toast = (msg) => {
+    const t = root.querySelector('.toast');
+    t.textContent = msg; t.style.display = 'block';
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => (t.style.display = 'none'), 2600);
+  };
+  const modal = root.querySelector('.modal');
+  const input = modal.querySelector('input');
+  const hint = modal.querySelector('.hint');
+  const addForm = (q) => {
+    const num = q ? numberOf(q) : null;
+    input.value = num || '';
+    hint.hidden = !q || !!num;
+    hint.textContent = q && !num ? 'You searched for "' + q + '". The form takes the set number: type it here.' : '';
+    modal.classList.add('open');
+    setTimeout(() => input.focus(), 0);
+  };
+  modal.querySelectorAll('.prios button').forEach((b) => b.addEventListener('click', () => { modal.querySelectorAll('.prios button').forEach((x) => x.classList.toggle('on', x === b)); }));
+  modal.querySelector('.no').addEventListener('click', () => modal.classList.remove('open'));
+  modal.querySelector('.go').addEventListener('click', () => {
+    modal.classList.remove('open');
+    toast(input.value ? 'Mock: ' + input.value + ' would be added to Planned.' : 'Mock: the form needs a set number.');
+  });
+  root.querySelector('.fab.add').addEventListener('click', () => addForm(''));
+  const open = (kind, n, figId) => {
+    const s = setOf(n);
+    if (kind === 'registry') { toast('Opens the Gift Registry dialog with ' + s.name + ' ticked.'); return; }
+    if (tab !== 'all' && s.list !== tab) { tab = s.list; draw(); }
+    const card = cards.querySelector('[data-set="' + n + '"]');
+    app.scrollTo({ top: card.offsetTop - app.clientHeight / 2 + card.offsetHeight / 2, behavior: 'smooth' });
+    card.classList.add('flash');
+    setTimeout(() => card.classList.remove('flash'), 1600);
+    if (kind === 'fig') { const f = FIGS.find((x) => x.id === figId); toast(f ? 'Opens the series checklist at ' + f.name + '.' : 'Opens the series checklist.'); }
+  };
+  return { app, root, toast, addForm, open, setTab: (t) => { tab = t; draw(); } };
+}
+
+// Choice C: the palette, its grouped list and the preview pane.
+const SVG = (d) => '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">' + d + '</svg>';
+const PERSON = SVG('<circle cx="12" cy="7" r="4"/><path d="M5 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2"/>');
+const ACTIONS = [
+  { id: 'add', name: 'Add a set', sub: 'Opens the Add New Lego Set form', words: 'add new track set', icon: ICON.plus },
+  { id: 'registry', name: 'Open the Gift Registry', sub: REGISTRY + ', and who reserved what', words: 'gift registry wishlist share link', icon: SVG('<rect x="3" y="9" width="18" height="12" rx="1"/><path d="M12 9v12M3 13h18M12 9C10 5 6 5 6 8s6 1 6 1 6 2 6-1-4-3-6 1"/>') },
+  { id: 'update', name: 'Update all prices', sub: 'Refreshes the planned sets now', words: 'update refresh prices all', icon: SVG('<path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/>') },
+  { id: 'planned', name: 'Show Planned', sub: 'Switches the list to Planned', words: 'show planned tab list', icon: SVG('<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>') },
+  { id: 'purchased', name: 'Show Purchased', sub: 'Switches the list to Purchased', words: 'show purchased bought tab list', icon: SVG('<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>') },
+];
+
+function rowsFor(q, recent) {
+  const r = search(q);
+  const rows = [];
+  if (!r) {
+    recent.forEach((n) => rows.push({ grp: 'Opened lately', kind: 'set', n }));
+    ACTIONS.forEach((a) => rows.push({ grp: 'Actions', kind: 'action', a }));
+    return { r, rows };
+  }
+  const terms = words(r.query);
+  const acts = r.num ? [] : ACTIONS.filter((a) => { const w = words(a.name + ' ' + a.words); return terms.every((t) => w.some((x) => x.startsWith(t))); });
+  if (r.notAdded && (r.num || !acts.length)) rows.push({ grp: 'Not in your lists yet', kind: 'add' });
+  r.sets.filter((s) => s.list === 'planned').forEach((s) => rows.push({ grp: 'Planned', kind: 'set', n: s.n }));
+  r.sets.filter((s) => s.list === 'purchased').forEach((s) => rows.push({ grp: 'Purchased', kind: 'set', n: s.n }));
+  r.figs.forEach((f) => rows.push({ grp: 'Figures in a series checklist', kind: 'fig', f }));
+  acts.forEach((a) => rows.push({ grp: 'Actions', kind: 'action', a }));
+  return { r, rows };
+}
+
+function rowHtml(row, i, r) {
+  const q = r ? r.query : '';
+  let ic, n, s;
+  if (row.kind === 'set') {
+    const set = setOf(row.n);
+    ic = brick(set.color);
+    n = r ? mark(set.name, q) : esc(set.name);
+    s = '#' + (r && r.num ? mark(set.n, q) : set.n) + ' &middot; ' + (set.list === 'planned' ? 'Planned, ' + set.prio + ' priority' : 'Purchased, paid ' + set.paid) +
+      (set.reservedBy ? ' &middot; reserved by ' + esc(set.reservedBy) : '');
+  } else if (row.kind === 'fig') {
+    ic = '<span class="ic">' + PERSON + '</span>';
+    n = mark(row.f.name, q);
+    s = FIG_LABEL[row.f.status] + ' &middot; ' + esc(setOf(row.f.set).name);
+  } else if (row.kind === 'add') {
+    ic = '<span class="ic add">' + ICON.plus + '</span>';
+    n = r.num ? 'Add ' + esc(r.num) + ' to Planned' : 'Add a set';
+    s = r.num ? 'Not in Planned, Purchased or the gift registry' : 'Nothing called "' + esc(r.query) + '" in your lists';
+  } else {
+    ic = '<span class="ic">' + row.a.icon + '</span>';
+    n = r ? mark(row.a.name, q) : esc(row.a.name);
+    s = esc(row.a.sub);
+  }
+  return '<div class="cp-it ' + row.kind + '" data-i="' + i + '" role="option">' + ic + '<div class="t"><div class="n">' + n + '</div><div class="s">' + s + '</div></div></div>';
+}
+
+function previewHtml(row, r) {
+  const enter = ' <span>&crarr;</span>';
+  if (!row) return '<div class="pv"><p>Nothing matches. Try a set number such as 10305, or a word such as castle.</p></div>';
+  if (row.kind === 'set') {
+    const s = setOf(row.n);
+    const figs = FIGS.filter((f) => f.set === s.n);
+    const dl = [['List', s.list === 'planned' ? 'Planned, ' + s.prio + ' priority' : 'Purchased'], [s.list === 'planned' ? 'Official price' : 'Paid', s.paid || s.price]];
+    if (s.list === 'planned') dl.push(['Gift registry', s.reservedBy ? 'Reserved by ' + esc(s.reservedBy) : 'On the list, not reserved']);
+    if (figs.length) dl.push(['Figures', figs.filter((f) => f.status === 'got').length + ' collected, ' + figs.filter((f) => f.status === 'wanted').length + ' wanted, of ' + figs.length]);
+    const acts = ['<button type="button" class="go" data-act="open">Open card' + enter + '</button>'];
+    if (s.list === 'planned') acts.push('<button type="button" data-act="registry">Open registry</button>');
+    if (figs.length) acts.push('<button type="button" data-act="checklist">Open checklist</button>');
+    return '<div class="pv"><div class="pv-img">' + brick(s.color) + '<span class="prio ' + s.prio + '">' + s.prio + '</span></div><h3>' + esc(s.name) + '</h3><div class="num">#' + s.n + '</div>' +
+      '<dl>' + dl.map(([k, v]) => '<dt>' + k + '</dt><dd>' + v + '</dd>').join('') + '</dl><div class="pv-acts">' + acts.join('') + '</div></div>';
+  }
+  if (row.kind === 'fig') {
+    const s = setOf(row.f.set);
+    return '<div class="pv"><div class="pv-img big-ic">' + PERSON + '</div><h3>' + esc(row.f.name) + '</h3><div class="num">' + esc(s.name) + ' #' + s.n + '</div>' +
+      '<dl><dt>Checklist</dt><dd><span class="b ' + row.f.status + '">' + FIG_LABEL[row.f.status] + '</span></dd><dt>Series</dt><dd>' + (s.list === 'planned' ? 'Planned' : 'Purchased') + '</dd></dl>' +
+      '<div class="pv-acts"><button type="button" class="go" data-act="checklist">Open checklist' + enter + '</button><button type="button" data-act="open">Open the series card</button></div></div>';
+  }
+  if (row.kind === 'add') {
+    return '<div class="pv"><div class="pv-img">' + brick('#fcd34d') + '</div><h3>' + (r.num ? esc(r.num) + ' is not in your lists yet' : 'No match for "' + esc(r.query) + '"') + '</h3>' +
+      '<p>' + (r.num ? 'Enter opens the Add New Lego Set form with ' + esc(r.num) + ' filled in.' : 'The add form takes a set number; it opens with your words shown as a reminder.') + '</p>' +
+      '<div class="pv-acts"><button type="button" class="addit" data-act="go">' + (r.num ? 'Add ' + esc(r.num) : 'Add a set') + enter + '</button></div></div>';
+  }
+  return '<div class="pv"><div class="pv-img big-ic">' + row.a.icon + '</div><h3>' + esc(row.a.name) + '</h3><p>' + esc(row.a.sub) + '.</p>' +
+    '<div class="pv-acts"><button type="button" class="go" data-act="go">Run' + enter + '</button></div></div>';
+}
+
+function mountC(root, phone) {
+  const pill = '<button type="button" class="kpill" aria-label="Search your sets">' + ICON.search + '<span class="tx">Search sets</span><kbd>Ctrl</kbd><kbd>K</kbd></button>';
+  const sc = makeScreen(root, pill);
+  root.insertAdjacentHTML('beforeend', '<div class="cp-ov"><div class="cp" role="dialog" aria-label="Search your sets">' +
+    '<div class="cp-in">' + ICON.search + '<input type="search" placeholder="Search sets, figures and actions" aria-label="Search sets, figures and actions" autocomplete="off"><button type="button" class="esc">' + (phone ? 'Cancel' : 'Esc') + '</button></div>' +
+    '<div class="cp-body"><div class="cp-list" role="listbox" aria-label="Matches"></div><div class="cp-prev"></div></div>' +
+    '<div class="cp-foot"><span><kbd>&uarr;</kbd> <kbd>&darr;</kbd> move</span><span><kbd>Enter</kbd> the blue action</span><span><kbd>Esc</kbd> close</span></div></div></div>');
+  const ov = root.querySelector('.cp-ov');
+  const input = ov.querySelector('input');
+  const list = ov.querySelector('.cp-list');
+  const prev = ov.querySelector('.cp-prev');
+  const recent = ['71047', '10333'];
+  let state = { r: null, rows: [] };
+  let cur = 0;
+  const paint = () => {
+    list.querySelectorAll('.cp-it').forEach((el) => el.classList.toggle('cur', Number(el.dataset.i) === cur));
+    prev.innerHTML = previewHtml(state.rows[cur], state.r);
+    const el = list.querySelector('.cp-it.cur');
+    if (!el) return;
+    if (el.offsetTop < list.scrollTop) list.scrollTop = el.offsetTop - 30;
+    else if (el.offsetTop + el.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = el.offsetTop + el.offsetHeight - list.clientHeight;
+  };
+  const render = () => {
+    state = rowsFor(input.value, recent);
+    cur = 0;
+    let g = '';
+    list.innerHTML = state.rows.map((row, i) => { const head = row.grp !== g ? '<div class="cp-grp">' + esc(row.grp) + '</div>' : ''; g = row.grp; return head + rowHtml(row, i, state.r); }).join('') ||
+      '<div class="cp-none">Nothing matches.</div>';
+    list.scrollTop = 0;
+    paint();
+  };
+  const open = (q, focus = true) => { ov.classList.add('open'); input.value = q; render(); if (focus) input.focus({ preventScroll: true }); };
+  const close = () => { ov.classList.remove('open'); input.blur(); };
+  const doAction = (id) => {
+    if (id === 'add') sc.addForm('');
+    else if (id === 'registry') sc.toast('Opens the Gift Registry dialog.');
+    else if (id === 'update') sc.toast('Mock: refreshing the prices of the 4 planned sets.');
+    else sc.setTab(id);
+  };
+  const run = (act) => {
+    const row = state.rows[cur];
+    if (!row) return;
+    close();
+    if (row.kind === 'add') { sc.addForm(state.r.query); return; }
+    if (row.kind === 'action') { doAction(row.a.id); return; }
+    const n = row.kind === 'fig' ? row.f.set : row.n;
+    const a = act && act !== 'go' ? act : row.kind === 'fig' ? 'checklist' : 'open';
+    if (a === 'registry') sc.open('registry', n);
+    else if (a === 'checklist') sc.open('fig', n, row.kind === 'fig' ? row.f.id : undefined);
+    else sc.open('set', n);
+    const at = recent.indexOf(n);
+    if (at >= 0) recent.splice(at, 1);
+    recent.unshift(n);
+    recent.length = Math.min(recent.length, 3);
+  };
+  input.addEventListener('input', render);
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown') { cur = Math.min(state.rows.length - 1, cur + 1); paint(); e.preventDefault(); }
+    else if (e.key === 'ArrowUp') { cur = Math.max(0, cur - 1); paint(); e.preventDefault(); }
+    else if (e.key === 'Enter') { run(); e.preventDefault(); }
+    else if (e.key === 'Escape') { close(); e.preventDefault(); }
+  });
+  list.addEventListener('mousemove', (e) => { const el = e.target.closest('.cp-it'); if (el && Number(el.dataset.i) !== cur) { cur = Number(el.dataset.i); paint(); } });
+  list.addEventListener('click', (e) => { const el = e.target.closest('.cp-it'); if (el) { cur = Number(el.dataset.i); run(); } });
+  prev.addEventListener('click', (e) => { const b = e.target.closest('button[data-act]'); if (b) run(b.dataset.act); });
+  ov.addEventListener('click', (e) => { if (e.target === ov) close(); });
+  ov.querySelector('.esc').addEventListener('click', close);
+  root.querySelector('.kpill').addEventListener('click', () => open(''));
+  return { open, isOpen: () => ov.classList.contains('open'), focus: () => input.focus({ preventScroll: true }) };
+}
+
+const desk = mountC(document.getElementById('desk'), false);
+const phone = mountC(document.getElementById('phone'), true);
+desk.open('', false);
+
+document.querySelectorAll('[data-try]').forEach((b) => b.addEventListener('click', () => {
+  desk.open(b.dataset.try);
+  phone.open(b.dataset.try, false);
+}));
+
+const typing = (el) => el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
+document.addEventListener('keydown', (e) => {
+  if ((e.key === '/' && !typing(e.target)) || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k')) {
+    e.preventDefault();
+    document.getElementById('desk').scrollIntoView({ block: 'nearest' });
+    if (desk.isOpen()) desk.focus(); else desk.open('');
+  }
+});
+
+// Answers: every question with its choice and comment, then the additional comments.
+const qs = document.getElementById('qs');
+function answers() {
+  const lines = ['Brick Tracker set search, ' + qs.dataset.choice, 'Answered ' + new Date().toLocaleString('en-GB'), ''];
+  qs.querySelectorAll('.q').forEach((q) => {
+    const picked = [...q.querySelectorAll('input:checked')].map((i) => i.value);
+    lines.push(q.dataset.q);
+    lines.push('  Answer: ' + (picked.length ? picked.join('; ') : '(none)'));
+    lines.push('  Comment on "' + q.dataset.q + '": ' + (q.querySelector('textarea').value.trim() || '(none)'));
+    lines.push('');
+  });
+  lines.push('Additional comments: ' + (document.getElementById('extra').value.trim() || '(none)'));
+  return lines.join('\n');
+}
+const out = document.getElementById('out');
+const refresh = () => (out.textContent = answers());
+qs.addEventListener('input', refresh);
+qs.addEventListener('change', refresh);
+refresh();
+const done = (msg) => { const d = document.getElementById('done'); d.textContent = msg; setTimeout(() => (d.textContent = ''), 3000); };
+document.getElementById('copy').addEventListener('click', async () => {
+  const text = answers();
+  try { await navigator.clipboard.writeText(text); done('Copied.'); }
+  catch { const t = document.createElement('textarea'); t.value = text; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); done('Copied.'); }
+});
+document.getElementById('save').addEventListener('click', () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([answers()], { type: 'text/plain' }));
+  a.download = 'lt-set-search-choice-c-answers.txt';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  done('Saved.');
+});
+</script>
+</body>
+</html>

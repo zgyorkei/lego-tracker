@@ -1,7 +1,10 @@
 import { describe, it, expect } from 'vitest';
+import type { Firestore } from 'firebase/firestore';
+import type { JobsApi } from 'desktop-kit/sync/jobs';
 import {
   CLAIM_TIMEOUT_MS,
   DAILY_RETRY_MS,
+  HEARTBEAT_MS,
   MAX_REQUEST_SETS,
   ONLINE_WINDOW_MS,
   RUN_TIMEOUT_MS,
@@ -13,6 +16,8 @@ import {
   newRequest,
   newRequestId,
   outcomeFor,
+  refreshJobs,
+  requestSetIds,
   scraperFailureOf,
   shouldClaim,
 } from './desktopWorker';
@@ -139,5 +144,146 @@ describe('request lifecycle', () => {
       ).setIds
     ).toHaveLength(MAX_REQUEST_SETS);
     expect(newRequestId()).toMatch(/^[0-9a-f]{24}$/);
+  });
+});
+
+describe("the protocol is desktop-kit's, with this app's numbers and names", () => {
+  it('keeps the timings and the daily id as they were', () => {
+    expect([
+      HEARTBEAT_MS,
+      ONLINE_WINDOW_MS,
+      CLAIM_TIMEOUT_MS,
+      RUN_TIMEOUT_MS,
+      STALE_PENDING_MS,
+      DAILY_RETRY_MS,
+    ]).toEqual([120_000, 300_000, 45_000, 2_700_000, 60_000, 1_800_000]);
+    expect(dailyRequestId('AbC123xyz', '2026-10-26')).toBe('daily-AbC123xyz-2026-10-26');
+    expect(requestSetIds(['a', 'b', 'a'])).toEqual(['a', 'b']);
+  });
+});
+
+type Snap = { exists: () => boolean; data: () => Record<string, unknown> | undefined };
+
+/** Firestore as desktop-kit's jobs use it, in memory: documents by path, listeners on single documents. */
+function fakeFirestore() {
+  const docs = new Map<string, Record<string, unknown>>();
+  const writes: {
+    op: 'set' | 'update' | 'delete';
+    path: string;
+    data?: Record<string, unknown>;
+  }[] = [];
+  const listeners = new Map<string, Set<(snap: Snap) => void>>();
+  const snapOf = (path: string): Snap => ({
+    exists: () => docs.has(path),
+    data: () => docs.get(path),
+  });
+  const notify = (path: string) => {
+    for (const cb of listeners.get(path) ?? []) queueMicrotask(() => cb(snapOf(path)));
+  };
+  const set = (path: string, data: Record<string, unknown>) => {
+    docs.set(path, data);
+    writes.push({ op: 'set', path, data });
+    notify(path);
+  };
+  const update = (path: string, data: Record<string, unknown>) => {
+    docs.set(path, { ...docs.get(path), ...data });
+    writes.push({ op: 'update', path, data });
+    notify(path);
+  };
+  type Ref = { path: string };
+  const api = {
+    doc: (_db: unknown, coll: string, id: string): Ref => ({ path: `${coll}/${id}` }),
+    collection: (_db: unknown, coll: string) => ({ coll }),
+    where: (...args: unknown[]) => args,
+    query: (c: unknown, ...w: unknown[]) => ({ c, w }),
+    onSnapshot: (ref: Ref | object, next: (snap: Snap) => void) => {
+      if (!('path' in ref)) return () => {};
+      const set = listeners.get(ref.path) ?? new Set();
+      listeners.set(ref.path, set);
+      set.add(next);
+      queueMicrotask(() => next(snapOf(ref.path)));
+      return () => set.delete(next);
+    },
+    setDoc: async (ref: Ref, data: Record<string, unknown>) => set(ref.path, data),
+    updateDoc: async (ref: Ref, data: Record<string, unknown>) => update(ref.path, data),
+    deleteDoc: async (ref: Ref) => {
+      docs.delete(ref.path);
+      writes.push({ op: 'delete', path: ref.path });
+    },
+    runTransaction: async <T>(
+      _db: unknown,
+      fn: (tx: {
+        get: (ref: Ref) => Promise<Snap>;
+        set: (ref: Ref, data: Record<string, unknown>) => void;
+        update: (ref: Ref, data: Record<string, unknown>) => void;
+      }) => Promise<T>
+    ) =>
+      fn({
+        get: async (ref) => snapOf(ref.path),
+        set: (ref, data) => set(ref.path, data),
+        update: (ref, data) => update(ref.path, data),
+      }),
+  };
+  return { api: api as unknown as JobsApi, docs, writes, update };
+}
+
+const until = async (done: () => boolean) => {
+  for (let i = 0; i < 200 && !done(); i++) await new Promise((r) => setTimeout(r, 1));
+  if (!done()) throw new Error('timed out waiting');
+};
+
+describe('refreshJobs: desktop-kit jobs on refreshRequests and desktopStatus', () => {
+  const db = {} as Firestore;
+
+  it("writes the day's request once, under the same id and shape as before", async () => {
+    const f = fakeFirestore();
+    const jobs = refreshJobs(f.api, db);
+    const payload = { setIds: requestSetIds(['a', 'b', 'a']) };
+    expect(await jobs.scheduleDaily('uid', '2026-10-26', 'prices', payload)).toBe('create');
+    expect(f.writes).toHaveLength(1);
+    expect(f.writes[0].path).toBe('refreshRequests/daily-uid-2026-10-26');
+    expect(f.writes[0].data).toEqual({
+      ...newRequest('uid', 'prices', ['a', 'b']),
+      requestedAt: expect.any(String),
+    });
+    // a fresh pending one: another desktop's call waits
+    expect(await jobs.scheduleDaily('uid', '2026-10-26', 'prices', payload)).toBe('wait');
+    expect(f.writes).toHaveLength(1);
+  });
+
+  it('hands a refresh to an online desktop and removes the request once it is done', async () => {
+    const f = fakeFirestore();
+    const jobs = refreshJobs(f.api, db);
+    const outcome = jobs.delegate(
+      'uid',
+      'prices',
+      { setIds: requestSetIds(['a', 'a', 'b']) },
+      new Date().toISOString()
+    );
+    await until(() => f.writes.length === 1);
+    const { path, data } = f.writes[0];
+    expect(path).toMatch(/^refreshRequests\/[0-9a-f]{24}$/);
+    expect(data).toEqual({
+      ...newRequest('uid', 'prices', ['a', 'b']),
+      requestedAt: expect.any(String),
+    });
+    f.update(path, { status: 'running', claimedAt: new Date().toISOString() });
+    f.update(path, { status: 'done', finishedAt: new Date().toISOString() });
+    expect(await outcome).toBe('done');
+    expect(f.writes.at(-1)).toEqual({ op: 'delete', path });
+  });
+
+  it('writes nothing for a desktop not seen lately, and reads the heartbeat from desktopStatus', async () => {
+    const f = fakeFirestore();
+    const jobs = refreshJobs(f.api, db);
+    const old = new Date(Date.now() - ONLINE_WINDOW_MS - 1).toISOString();
+    expect(await jobs.delegate('uid', 'all', { setIds: ['a'] }, old)).toBe('unavailable');
+    expect(f.writes).toEqual([]);
+    f.docs.set('desktopStatus/uid', { lastSeenAt: '2026-10-26T12:00:00.000Z' });
+    const seen: (string | null)[] = [];
+    const stop = jobs.watchDesktop('uid', (s) => seen.push(s));
+    await until(() => seen.length === 1);
+    expect(seen).toEqual(['2026-10-26T12:00:00.000Z']);
+    stop();
   });
 });

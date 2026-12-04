@@ -33,7 +33,7 @@ import {
 import { format } from 'date-fns';
 import { formatPrice as formatPriceUtil, convertFromHuf } from '../lib/currency';
 import { Modal } from './Modal';
-import { isDesktopApp } from '../lib/platform';
+import { hasLocalBrowser, lookupFetch } from '../lib/platform';
 import { identityFromQuotes, mergeLookupName } from '../lib/setIdentity';
 import {
   checkSeriesFigures,
@@ -47,8 +47,22 @@ import type { DelegateOutcome } from '../lib/desktopWorker';
 // actually opens the price-history panel.
 const PriceHistoryChart = lazy(() => import('./PriceHistoryChart'));
 
+/**
+ * Asked by the header search (components/SetSearch.tsx): bring this card into
+ * view and flash it. With a `figureId` the card also turns to its series
+ * checklist and the figure is the one brought into view. A new `nonce` repeats
+ * the request for the same card.
+ */
+export interface SetCardFocus {
+  setId: string;
+  nonce: number;
+  figureId?: string;
+}
+
 interface SetCardProps {
   set: LegoSet;
+  /** Stable (the App's state object or null) so `React.memo` still holds. */
+  focus?: SetCardFocus | null;
   // These resolve so callers can await/catch them. They were typed as void,
   // which made the fire-and-forget call sites below silently unhandleable.
   onUpdate: (id: string, updates: Partial<LegoSet>) => Promise<void>;
@@ -70,6 +84,7 @@ interface SetCardProps {
 
 const SetCardComponent: React.FC<SetCardProps> = ({
   set,
+  focus = null,
   onUpdate,
   onDelete,
   getPriceHistory,
@@ -188,6 +203,38 @@ const SetCardComponent: React.FC<SetCardProps> = ({
     }
   }, [wantedFigures.length, isFlipped]);
 
+  // The header search asked for this card: open it up, turn to the checklist
+  // when a figure was asked for, bring the card (or the figure) to the middle of
+  // the screen and flash it for 1.6 s. The checklist appears after the flip
+  // animation, so wait for the figure to exist (at most 1.5 s).
+  const rootRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!focus) return;
+    setIsCollapsed(false);
+    if (focus.figureId) setIsFlipped(true);
+    let tries = 0;
+    const timer = setInterval(
+      () => {
+        tries += 1;
+        const root = rootRef.current;
+        const target = focus.figureId
+          ? Array.from(root?.querySelectorAll<HTMLElement>('[data-figure-id]') ?? []).find(
+              (e) => e.dataset.figureId === focus.figureId
+            )
+          : root;
+        if (!target && tries < 15) return;
+        clearInterval(timer);
+        const el = target ?? root;
+        if (!el) return;
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        el.classList.add('search-flash');
+        setTimeout(() => el.classList.remove('search-flash'), 1600);
+      },
+      focus.figureId ? 100 : 50
+    );
+    return () => clearInterval(timer);
+  }, [focus]);
+
   const toggleMinifigureStatus = (figureId: string, currentStatus?: MinifigureStatus) => {
     if (readOnly) return;
     const nextStatus: MinifigureStatus =
@@ -262,7 +309,10 @@ const SetCardComponent: React.FC<SetCardProps> = ({
   const seriesWithoutFigures = !readOnly && hasChecklist && !hasFigures;
   useEffect(() => {
     if (!seriesWithoutFigures) return;
-    void checkSeriesFigures({ setNumber: set.setNumber, name: set.name }).then((figures) => {
+    void checkSeriesFigures(
+      { setNumber: set.setNumber, name: set.name },
+      { fetchImpl: lookupFetch }
+    ).then((figures) => {
       if (!figures) return;
       onUpdate(set.id, { minifigures: figures }).catch(() => {
         /* useSets already surfaced the failure */
@@ -275,7 +325,9 @@ const SetCardComponent: React.FC<SetCardProps> = ({
   const checkFiguresNow = async () => {
     setCheckingFigures(true);
     setFigureCheckNote(null);
-    const figures = await fetchSetFigures(set.setNumber).catch(() => null);
+    const figures = await fetchSetFigures(set.setNumber, { fetchImpl: lookupFetch }).catch(
+      () => null
+    );
     if (figures?.length) {
       await onUpdate(set.id, {
         minifigures: figures,
@@ -303,10 +355,10 @@ const SetCardComponent: React.FC<SetCardProps> = ({
       });
     }
 
-    // Website: the desktop app looks the set up with its own browser when it
-    // runs; the details arrive through the sets subscription.
+    // Website: the desktop app (or the local service) looks the set up with its
+    // own browser when it runs; the details arrive through the sets subscription.
     if (delegateRefresh) {
-      onStatusUpdate?.({ setId: set.setNumber, message: 'Looking up the set in the desktop app' });
+      onStatusUpdate?.({ setId: set.setNumber, message: 'Looking up the set on your PC' });
       if ((await delegateRefresh('details', [set.id])) === 'done') {
         if (updateInfo) setLoadingLegoInfo(false);
         if (updatePrice) setLoadingLegoPrice(false);
@@ -318,7 +370,7 @@ const SetCardComponent: React.FC<SetCardProps> = ({
     try {
       const shouldSkipImage = !updateInfo;
 
-      const res = await fetch(`/api/lego/${set.setNumber}?skipImage=${shouldSkipImage}`);
+      const res = await lookupFetch(`/api/lego/${set.setNumber}?skipImage=${shouldSkipImage}`);
       if (res.status === 429) {
         throw new Error('Rate limit exceeded (429)');
       }
@@ -344,7 +396,9 @@ const SetCardComponent: React.FC<SetCardProps> = ({
               message: 'Fetching Minifigures',
             });
           }
-          const figures = await fetchSetFigures(set.setNumber).catch(() => null);
+          const figures = await fetchSetFigures(set.setNumber, { fetchImpl: lookupFetch }).catch(
+            () => null
+          );
           if (figures && figures.length > 0) {
             updates.minifigures = figures;
             updates.minifiguresStatus = set.minifiguresStatus || {};
@@ -385,19 +439,21 @@ const SetCardComponent: React.FC<SetCardProps> = ({
     if (onStatusUpdate) {
       onStatusUpdate({
         setId: set.setNumber,
-        // The desktop app reads shop pages in its own browser, no AI involved.
-        message: isDesktopApp
+        // The desktop app or the local service reads shop pages in its own
+        // browser, no AI involved.
+        message: hasLocalBrowser()
           ? 'Reading market prices in the local browser'
           : 'Fetching Market Price using Gemini',
       });
     }
 
-    // Website: the desktop app reads the shops with its own browser when it
-    // runs (no AI); prices and history arrive through the sets subscription.
+    // Website: the desktop app (or the local service) reads the shops with its
+    // own browser when it runs (no AI); prices and history arrive through the
+    // sets subscription.
     if (delegateRefresh) {
       onStatusUpdate?.({
         setId: set.setNumber,
-        message: 'Reading market prices in the desktop app',
+        message: 'Reading market prices on your PC',
       });
       if ((await delegateRefresh('prices', [set.id])) === 'done') {
         setLoadingMarketPrices(false);
@@ -409,7 +465,7 @@ const SetCardComponent: React.FC<SetCardProps> = ({
 
     try {
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      const res = await fetch(`/api/prices/${set.setNumber}`, {
+      const res = await lookupFetch(`/api/prices/${set.setNumber}`, {
         method: 'POST',
         headers,
         body: JSON.stringify({ sources: priceSources }),
@@ -526,6 +582,7 @@ const SetCardComponent: React.FC<SetCardProps> = ({
 
   return (
     <motion.div
+      ref={rootRef}
       layout
       initial={{ opacity: 0, scale: 0.95 }}
       animate={{ opacity: 1, scale: 1 }}
@@ -1186,6 +1243,7 @@ const SetCardComponent: React.FC<SetCardProps> = ({
                       return (
                         <div
                           key={fig.id}
+                          data-figure-id={fig.id}
                           className="bg-white border-2 border-black rounded shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] flex flex-col group relative overflow-hidden transition-all hover:-translate-y-1 hover:shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] min-h-[220px]"
                         >
                           <div className="h-32 min-h-32 bg-gray-50 p-2 relative flex items-center justify-center border-b-2 border-black shrink-0">
