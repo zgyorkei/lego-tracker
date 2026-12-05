@@ -33,7 +33,7 @@ import {
 import { format } from 'date-fns';
 import { formatPrice as formatPriceUtil, convertFromHuf } from '../lib/currency';
 import { Modal } from './Modal';
-import { hasLocalBrowser, lookupFetch } from '../lib/platform';
+import { hasLocalBrowser, isDesktopApp, lookupFetch } from '../lib/platform';
 import { identityFromQuotes, mergeLookupName } from '../lib/setIdentity';
 import {
   keepDesktopOnlyQuotes,
