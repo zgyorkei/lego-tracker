@@ -3,8 +3,9 @@
 // data on this PC, the Chrome app's counterpart of the desktop app's 7 daily
 // backups. desktop-kit/service's startServiceBackup keeps it in the desktop's
 // format and layout (state.json, the newest copy, and backup/state-<day>.bak,
-// one a day, the newest 7), read over Firestore's REST API as the lease's
-// service account.
+// one a day, the newest 7), read over Firestore's REST API as a service
+// account: the key file BRICK_TRACKER_FIRESTORE_KEY_FILE names, else the
+// shared lease's.
 //
 // Routes, at http://127.0.0.1:47380/services/lt-backup/:
 //   GET  /status   the last run, the last good one, the newest daily file's day
@@ -26,11 +27,20 @@ export const SERVICE = 'lt-backup';
 export const BACKUP_AT = '05:00';
 export const UID_VARIABLE = 'BRICK_TRACKER_UID';
 export const DIR_VARIABLE = 'BRICK_TRACKER_BACKUP_DIR';
+/**
+ * The service account key the backup reads Firestore with: the user sets this
+ * on the PC to the absolute path of the key's JSON file (a path, not the key:
+ * setx cuts a value at 1024 characters and a key is about 2.4 KB). It is read
+ * only when a run signs in, and kept nowhere. While it is set it wins over the
+ * lease's key file.
+ */
+export const KEY_VARIABLE = 'BRICK_TRACKER_FIRESTORE_KEY_FILE';
 /** Where the lt-prices service keeps the account the Chrome app named. */
 export const ACCOUNT_DOC = 'localService/lego-tracker';
 
-export const NOT_SET_UP =
-  "Firestore is not set up for lego-tracker in this PC's service: add the app to the shared lease (desktop-kit-service lease app add lego-tracker ...)";
+export const NOT_SET_UP = `Firestore is not set up for lego-tracker in this PC's service: set ${KEY_VARIABLE} to the path of the service account key file, or add the app to the shared lease (desktop-kit-service lease app add lego-tracker ...)`;
+/** The variable is set, but there is nothing to read Firestore with: no file, or a key without a project. */
+export const KEY_UNUSABLE = `${KEY_VARIABLE} is set, but it does not name a service account key file with a project_id (and the lease has no entry for lego-tracker): nothing is backed up`;
 export const NO_ACCOUNT =
   'No account to back up yet: set BRICK_TRACKER_UID on this PC, or open Brick Tracker on a PC where the price refresh service runs';
 
@@ -77,9 +87,13 @@ export async function backupAccount(
 export const backupRoot = (env: Env = process.env): string | undefined =>
   env[DIR_VARIABLE]?.trim() || undefined;
 
+/** What to say when there is no way to Firestore: the variable is set but unusable, or nothing is set up. */
+export const noFirestoreNote = (env: Env = process.env): string =>
+  env[KEY_VARIABLE]?.trim() ? KEY_UNUSABLE : NOT_SET_UP;
+
 export function startBackup(ctx: ServiceContext, env: Env = process.env) {
-  const firestore = leaseFirestoreOf(ctx);
-  if (!firestore) ctx.log.warn(NOT_SET_UP);
+  const firestore = leaseFirestoreOf(ctx, { keyFileVariable: KEY_VARIABLE, env });
+  if (!firestore) ctx.log.warn(noFirestoreNote(env));
   const backup = startServiceBackup(ctx, {
     firestore,
     account: (reader) => backupAccount(reader, env, (m) => ctx.log.warn(m)),
