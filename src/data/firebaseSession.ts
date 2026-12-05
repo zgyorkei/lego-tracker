@@ -6,7 +6,7 @@ import {
   type User,
 } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
-import { getDb, getFirebaseAuth } from '../lib/firebase';
+import { getDb, getFirebaseAuth, signOutClearingOfflineCopy } from '../lib/firebase';
 import type { AuthUser, SessionProvider } from './types';
 
 /** The app's view of a Firebase user. */
@@ -50,13 +50,15 @@ export const firebaseSession: SessionProvider & {
   // user's real sets (including what they paid), and Demo Mode on the login
   // screen seeds itself from that same key -- so without this, the next person
   // to use this browser profile sees the previous user's collection pre-login.
+  // Firestore's offline copy on disk (the website's) goes too, once its edits
+  // are sent (src/lib/offlineCopy.ts).
   signOut: async () => {
     try {
       localStorage.removeItem('cachedSets');
     } catch {
       // Storage can be unavailable (private mode, blocked cookies); sign out anyway.
     }
-    await getFirebaseAuth().signOut();
+    await signOutClearingOfflineCopy(() => getFirebaseAuth().signOut());
   },
 
   // The rules (access/allowlist in firestore.rules) are what keep a refused

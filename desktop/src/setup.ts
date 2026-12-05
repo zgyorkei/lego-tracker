@@ -107,10 +107,12 @@ export function runSetup(
       const storage = storageOf(opts.current);
       return {
         firstRun: !opts.current,
-        // A first run starts with no Firebase to set up; an existing setup
-        // shows what it uses (configs from before the choice mean 'both').
-        mode: opts.current ? storage.mode : 'local',
-        drive: opts.current ? storage.drive : false,
+        // The form preselects what the app takes a config to mean
+        // (storageOf): a first run and a config from before the choice
+        // both show 'both', Firebase first (desktop-kit sync plan D1-A);
+        // "On this PC only" is the choice for an install with no project.
+        mode: storage.mode,
+        drive: storage.drive,
         savedMode: opts.current ? storage.mode : null,
         problem: opts.problem ?? null,
         firebaseText: opts.current?.firebase ? JSON.stringify(firebase, null, 2) : '',

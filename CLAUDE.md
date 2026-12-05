@@ -53,7 +53,12 @@ the user or `null`; `useSets` stays `loading` until then, which
 desktop hand-off still use Firestore directly through `getDb()`. Firebase
 starts lazily (`getDb()` / `getFirebaseAuth()` in `src/lib/firebase.ts`), so
 importing a module never throws when no project is configured. This is the
-seam the local-storage plan builds on.
+seam the local-storage plan builds on. `getDb()` opens Firestore through
+desktop-kit's `openFirestore` (`desktop-kit/sync`): the website and the phone
+keep its offline copy on disk (IndexedDB, all tabs), the desktop's page keeps
+memory only (`offlineCacheFor`, `src/lib/offlineCopy.ts`), because its own
+local copy is its offline store and a second persistent write queue beside
+the push queue would send an edit twice.
 
 **The desktop app is local-first** (local-storage plan, Phases 2-3): it reads
 and writes its copy in `<userData>/data/<googleSub>/` through `LocalBackend`
@@ -83,8 +88,8 @@ checks local changes against the rules' shapes (a create needs `name`).
 on the desktop an allowlist refusal is a health state, not a sign-out.
 Firestore 12 reports a missing database only as a logged warning and then
 looks offline, so `src/lib/firestoreLog.ts` (`onLog`) turns it into that
-health state, and into a `useSets` error on the website. With the SDK's
-memory cache a plain `getDocs` answers from the (empty) cache when it thinks
+health state, and into a `useSets` error on the website. With the
+desktop's memory cache a plain `getDocs` answers from the (empty) cache when it thinks
 it is offline, so what the sync copies (history, backups) is read with
 `getDocsFromServer`. Local
 data is never served over HTTP, the IPC answers only the app's own page, and
@@ -237,7 +242,11 @@ exclusive.
   (`src/data/firebaseSession.ts`) and `googleWebSession.signOut` (which also
   drops the Drive outbox and snapshot caches through `onWebSignOut`) clear
   that key; keep it that way or the next person on the machine sees the
-  previous user's collection pre-login.
+  previous user's collection pre-login. `firebaseSession.signOut` also
+  removes Firestore's offline copy on disk (`signOutClearingOfflineCopy`),
+  but only once Firestore has confirmed every edit: with edits still unsent
+  after 3 s (offline) the copy stays, and the SDK sends them at that
+  account's next sign-in here. Never clear it without that wait.
 - **`addedAt` is when a set joined the collection.** Written on create only
   (a create-only field, like `createdAt`, so no rules change); sort by
   `addedAt ?? createdAt` (`src/lib/sortSets.ts`). It exists because the
@@ -493,7 +502,10 @@ exclusive.
   the app's Settings buttons through `settings:open`) saves the storage
   choice, the user's project and website address as `app-config.json`
   (`lib/appConfig.ts`), and the preload hands it to the page synchronously.
-  A first run defaults to "On this PC only".
+  The form preselects `storageOf(current)`, so a first run and a config
+  saved before the choice both show "Firebase + a copy on this PC"
+  (desktop-kit sync plan D1-A); "On this PC only" is the choice for an
+  install with no Firebase project.
   `package.mjs` refuses a web build that contains a Firebase API key, the
   builder's project or a Google client id (`*.apps.googleusercontent.com`).
   Never bake a project, client or domain into the desktop build.

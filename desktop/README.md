@@ -20,8 +20,8 @@ keeps running when its window is closed. Use the tray menu to quit.
    the Chromium build Playwright installs (`npx playwright install chromium`).
 3. `npm start` builds `desktop/dist/` and launches the app. The first start
    opens the setup window (`src/setup.ts`), which asks for:
-   - where the sets are kept: **On this PC only** (the first-run default, no
-     Firebase at all) or **Firebase + a copy on this PC**. Gift registries and
+   - where the sets are kept: **On this PC only** (no Firebase at all) or
+     **Firebase + a copy on this PC** (the first-run default). Gift registries and
      the public Planned Sets link need Firebase; on this PC only the planned
      list is served to programs on this PC at `http://localhost:47321/...`,
      with the prices of every shop the app shows (BrickLink always, the

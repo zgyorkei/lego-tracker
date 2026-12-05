@@ -61,7 +61,7 @@ export async function scheduleDailyRun(
 }
 
 /** One refresh for the desktop to run, from whichever channel asked. */
-interface RefreshJob {
+export interface RefreshJob {
   kind: RefreshKind;
   setIds: string[];
   /** Takes the job (a Firestore claim); false: another desktop has it, or it lapsed. */
@@ -70,9 +70,38 @@ interface RefreshJob {
 }
 
 /** Where refresh jobs come from: the website's Firestore requests, or Drive ops. */
-interface WorkerChannel {
+export interface WorkerChannel {
   /** Starts delivering jobs; returns the stop. */
   start(submit: (job: RefreshJob) => void): () => void;
+}
+
+/**
+ * Runs the jobs the channels deliver, one at a time whichever channel asked
+ * (they drive a single browser tab): claim, run, then finish as done or
+ * failed. `getRun` is read per job, so the latest refresh function runs.
+ * Returns the stop.
+ */
+export function serveRefreshes(
+  channels: WorkerChannel[],
+  getRun: () => RunRefresh | undefined
+): () => void {
+  let queue: Promise<void> = Promise.resolve();
+  const submit = (job: RefreshJob) => {
+    queue = queue.then(async () => {
+      if (!(await job.claim())) return;
+      try {
+        const run = getRun();
+        if (!run) throw new Error('The desktop app is not ready to refresh');
+        await run(job.kind, job.setIds);
+        await job.finish('done');
+      } catch (err) {
+        console.error('Refresh request failed', err);
+        await job.finish('failed', String((err as Error)?.message || err)).catch(() => {});
+      }
+    });
+  };
+  const stops = channels.map((c) => c.start(submit));
+  return () => stops.forEach((stop) => stop());
 }
 
 /**
@@ -80,7 +109,7 @@ interface WorkerChannel {
  * in a queue of its own, and here a request is claimed only when the one run queue it shares with the Drive mailbox
  * reaches it, so a desktop busy with a Drive refresh lets the website fall back after CLAIM_TIMEOUT_MS as before.
  */
-function firestoreChannel(uid: string): WorkerChannel {
+export function firestoreChannel(uid: string): WorkerChannel {
   return {
     start(submit) {
       const db = getDb();
@@ -228,24 +257,7 @@ export function useDesktopWorker(
     if (active && uid) channels.push(firestoreChannel(uid));
     if (driveActive && drive) channels.push(driveChannel(drive));
     if (!channels.length) return;
-
-    // One refresh at a time, whichever channel asked: it drives a single browser tab.
-    let queue: Promise<void> = Promise.resolve();
-    const submit = (job: RefreshJob) => {
-      queue = queue.then(async () => {
-        if (!(await job.claim())) return;
-        try {
-          if (!runRef.current) throw new Error('The desktop app is not ready to refresh');
-          await runRef.current(job.kind, job.setIds);
-          await job.finish('done');
-        } catch (err) {
-          console.error('Refresh request failed', err);
-          await job.finish('failed', String((err as Error)?.message || err)).catch(() => {});
-        }
-      });
-    };
-    const stops = channels.map((c) => c.start(submit));
-    return () => stops.forEach((stop) => stop());
+    return serveRefreshes(channels, () => runRef.current);
   }, [active, uid, driveActive, drive]);
   // ---- Website role -------------------------------------------------------
 

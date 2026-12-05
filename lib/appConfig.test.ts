@@ -135,6 +135,13 @@ describe('storage', () => {
     expect(storageOf(null)).toEqual(DEFAULT_STORAGE);
   });
 
+  it('gives a first run the same default as a config without a choice (the setup form shows it)', () => {
+    // desktop/src/setup.ts preselects storageOf(current); with no config yet
+    // that is Firebase first (desktop-kit sync plan D1-A), as for old configs.
+    expect(storageOf(null)).toEqual(storageOf(configOf(base)));
+    expect(storageOf(null).mode).toBe('both');
+  });
+
   it('keeps a saved choice, with Drive off unless set', () => {
     expect(configOf({ ...base, storage: { mode: 'local', drive: true } }).storage).toEqual({
       mode: 'local',
