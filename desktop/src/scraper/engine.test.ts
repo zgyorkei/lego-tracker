@@ -176,4 +176,24 @@ describe('PlaywrightScraper.fetchFreshPageHtml', () => {
     );
     expect(starts).toBe(2);
   });
+
+  it('carries the error Edge failed with as the cause of the start error', async () => {
+    const original = new Error(
+      "Chromium distribution 'msedge' is not found\nRun npx playwright install"
+    );
+    scraper = new PlaywrightScraper('profile', {
+      launch: async () => fakeContext(),
+      launchFresh: async () => {
+        throw original;
+      },
+      freshProfileRoot: root,
+      pause: noPause,
+    });
+    const failed = await scraper
+      .fetchFreshPageHtml('https://bevasarlas.tesco.hu/x')
+      .catch((e) => e);
+    expect(failed).toBeInstanceOf(Error);
+    expect(failed.message).toMatch(/^Microsoft Edge did not start: /);
+    expect(failed.cause).toBe(original);
+  });
 });

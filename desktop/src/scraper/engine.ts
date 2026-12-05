@@ -307,7 +307,7 @@ export class PlaywrightScraper implements PriceScraper {
         } catch (e) {
           await removeProfile(dir);
           const why = String((e as Error)?.message || e).split('\n')[0];
-          throw new Error(`Microsoft Edge did not start: ${why}`);
+          throw new Error(`Microsoft Edge did not start: ${why}`, { cause: e });
         }
       })();
       this.fresh = started;

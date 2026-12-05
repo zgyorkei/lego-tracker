@@ -76,7 +76,8 @@ const namesSet = (title: string, setNumber: string): boolean =>
 
 /** "13990 Ft Clubcarddal", "13 990 Ft 25% kedvezmény Clubcarddal": the amount it starts with. */
 const leadingForints = (text: unknown): number | null => {
-  const m = /^\s*(\d{1,3}(?:[ .\u00a0\u202f]\d{3})+|\d+)\s*Ft\b/i.exec(String(text ?? ''));
+  const s = typeof text === 'string' ? text : '';
+  const m = /^\s*(\d{1,3}(?:[ .\u00a0\u202f]\d{3})+|\d+)\s*Ft\b/i.exec(s);
   return m ? positive(Number(m[1].replace(/\D/g, ''))) : null;
 };
 
@@ -93,7 +94,7 @@ function clubcardOf(
   now: number
 ): { price: number; until?: string } | null {
   let best: { price: number; until?: string } | null = null;
-  const promotions = Array.isArray(product.promotions) ? product.promotions : [];
+  const promotions: unknown[] = Array.isArray(product.promotions) ? product.promotions : [];
   for (const item of promotions) {
     const ref = isEntry(item) && typeof item.__ref === 'string' ? cache[item.__ref] : item;
     const promo = isEntry(ref) ? ref : null;
