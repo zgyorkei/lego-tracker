@@ -19,10 +19,13 @@ import {
 import {
   ACCOUNT_DOC,
   BACKUP_AT,
+  KEY_UNUSABLE,
+  KEY_VARIABLE,
   NOT_SET_UP,
   backupAccount,
   backupRoot,
   backupSpec,
+  noFirestoreNote,
 } from './backupService';
 
 const UID = 'u1Hq0bS4t2XyZ9aB7cD3eF5gH6iJ';
@@ -97,9 +100,31 @@ describe('where lt-backup keeps the backups', () => {
   });
 });
 
+describe('the service account key lt-backup reads Firestore with', () => {
+  it('comes from the environment variable the user sets on the PC, a path to the key file', () => {
+    expect(KEY_VARIABLE).toBe('BRICK_TRACKER_FIRESTORE_KEY_FILE');
+  });
+
+  it('says Firestore is not set up, naming the variable, when nothing is set', () => {
+    expect(noFirestoreNote({})).toBe(NOT_SET_UP);
+    expect(noFirestoreNote({ [KEY_VARIABLE]: '  ' })).toBe(NOT_SET_UP);
+    expect(NOT_SET_UP).toContain(KEY_VARIABLE);
+  });
+
+  it('says the key cannot be used, naming the variable, when it is set but gives nothing', () => {
+    expect(noFirestoreNote({ [KEY_VARIABLE]: 'D:\\keys\\gone.json' })).toBe(KEY_UNUSABLE);
+    expect(KEY_UNUSABLE).toContain(KEY_VARIABLE);
+    expect(KEY_UNUSABLE).not.toContain('gone.json');
+  });
+});
+
 describe('the lt-backup service in the kit host', () => {
   const ORIGIN = 'https://lego-tracker.example';
-  const VARIABLES = ['BRICK_TRACKER_UID', 'BRICK_TRACKER_BACKUP_DIR'] as const;
+  const VARIABLES = [
+    'BRICK_TRACKER_UID',
+    'BRICK_TRACKER_BACKUP_DIR',
+    'BRICK_TRACKER_FIRESTORE_KEY_FILE',
+  ] as const;
   const saved = VARIABLES.map((v) => process.env[v]);
   let home: string;
   let host: ServiceHost;

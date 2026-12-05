@@ -291,9 +291,20 @@ exclusive.
   (`service/backup.mjs`, logic in `service/backupService.ts`): the desktop's
   7 daily backups for an account in Firestore. desktop-kit/service's
   `startServiceBackup` (desktop-kit vendored as `vendor/desktop-kit-0.1.0.tgz`)
-  reads the account over Firestore's REST API as the shared lease's service
-  account and keeps the desktop's format and layout (`state.json` and
+  reads the account over Firestore's REST API as a service account and keeps
+  the desktop's format and layout (`state.json` and
   `backup/state-<day>.bak`, the newest 7) at 05:00 on each PC where it is on.
+  The service account key comes from an environment variable the user sets on
+  the PC: `BRICK_TRACKER_FIRESTORE_KEY_FILE`, the absolute path of the key's
+  JSON file (a path, not the key: `setx` cuts a value at 1024 characters and a
+  key is about 2.4 KB), kept outside every repository. `leaseFirestoreOf`
+  (`keyFileVariable`) reads it only when a run signs in, with no key store
+  (never DPAPI, safeStorage, Credential Manager or keytar); its project is
+  the key's `project_id`. The shared lease's key file is the way only while the
+  variable is not set, and with neither the service says Firestore is not set
+  up and writes nothing. A body Firestore sends that cannot be read (a reset
+  while streaming, a proxy's page, a 200 that is not a page) fails the whole
+  run, so a copy is whole or not made and the earlier files stay.
   The service account is not held to the rules, so `backupSpec` names exactly
   the account's documents (its sets with their price history, settings,
   planned list, registries with reservations). Price rows are create-only with
