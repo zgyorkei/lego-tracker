@@ -53,7 +53,14 @@ export default tseslint.config(
 
   // Backend (Node)
   {
-    files: ['server.ts', 'lib/**/*.ts', 'api/**/*.ts', 'vite.config.ts', 'desktop/**/*.{ts,mjs}'],
+    files: [
+      'server.ts',
+      'lib/**/*.ts',
+      'api/**/*.ts',
+      'vite.config.ts',
+      'desktop/**/*.{ts,mjs}',
+      'service/**/*.{ts,mjs}',
+    ],
     languageOptions: {
       globals: globals.node,
     },

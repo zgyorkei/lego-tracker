@@ -20,9 +20,15 @@ import { useSets } from './hooks/useSets';
 import { useSession } from './hooks/useSession';
 import { useDesktopSync } from './hooks/useDesktopSync';
 import { StorageStatus } from './components/StorageStatus';
+import { WebStorageDialog } from './components/WebStorageDialog';
 import { DataStatusBanner } from './components/DataStatusBanner';
+import { ServiceRefreshPanel } from './components/ServiceRefreshPanel';
 import { usePlannedList } from './hooks/usePlannedList';
 import { useRetiringWatch } from './hooks/useRetiringWatch';
+import { useTrayService } from './hooks/useTrayService';
+import { useAppBadge } from './hooks/useAppBadge';
+import { usePriceDrops } from './hooks/usePriceDrops';
+import { useOnline } from './hooks/useOnline';
 import { RetiringBell, RetiringToast } from './components/RetiringNotices';
 import { firebaseSession } from './data/firebaseSession';
 import { desktopSession } from './data/desktopSession';
@@ -38,7 +44,7 @@ import {
 } from './data/googleWebSession';
 import type { DataBackend, SessionProvider } from './data/types';
 import { DataSourceBanner } from './components/DataSourceBanner';
-import { classifyFirebaseError, isProblem, type Health } from './lib/dataHealth';
+import { classifyFirebaseError, isProblem, stepsFor, type Health } from './lib/dataHealth';
 import {
   FIRESTORE_PROBE_MS,
   canChooseSource,
@@ -59,15 +65,21 @@ import {
 } from './lib/quickAction';
 import { formatPrice as formatPriceUtil } from './lib/currency';
 import { ClassicSpaceLogo } from './components/ClassicSpaceLogo';
-import { SetCard } from './components/SetCard';
+import { SetCard, type SetCardFocus } from './components/SetCard';
+import { SetSearch } from './components/SetSearch';
+import { useSearchRegistries } from './hooks/useSearchRegistries';
 import { GiftRegistryDialog } from './components/GiftRegistryDialog';
 import { PlannedListDialog } from './components/PlannedListDialog';
 import { TeachSourcePanel } from './components/TeachSourcePanel';
 import { SourceIdInput } from './components/SourceIdInput';
-import { identityFromQuotes, mergeLookupName } from './lib/setIdentity';
+import { detailsRefreshWrites, wantsMinifigures } from './lib/detailsRefresh';
+import { priceRefreshWrites } from './lib/priceRefresh';
+import { fetchSetFigures, isMinifigureSeries } from './lib/minifigureSeries';
 import { withSetDates } from './lib/setDates';
 import { compareSets } from './lib/sortSets';
 import { scheduleDailyRun, useDesktopWorker, type RunRefresh } from './hooks/useDesktopWorker';
+import { useRefreshService } from './hooks/useRefreshService';
+import { useLocalBrowser, useServiceGemini } from './hooks/useLocalBrowser';
 import { withUrlTemplate } from './lib/priceSources';
 import { Modal } from './components/Modal';
 import {
@@ -86,10 +98,11 @@ import {
 import { DEMO_SETS, demoPriceHistory } from './demoData';
 import { readStoredString, readStoredJson, writeStored } from './lib/storage';
 import { usePriceSources } from './hooks/usePriceSources';
-import { desktopMode, isDesktopApp, openDesktopSettings } from './lib/platform';
+import { desktopMode, isDesktopApp, lookupFetch, openDesktopSettings } from './lib/platform';
 import { scraperFailureOf } from './lib/desktopWorker';
 import { firebaseAvailable } from './lib/firebase';
-import { keepDesktopOnlyQuotes, priceHistoryColumns } from './lib/prices';
+import { firebaseConfig } from './lib/firebaseConfig';
+import { storageLine } from './lib/storageSummary';
 
 // The desktop app works from its copy on this PC (desktop/src/store, through
 // the preload bridge) with its own session. The website signs in to Firebase
@@ -157,9 +170,7 @@ const getMockSets = (): LegoSet[] => {
   const medium = sourceSets.filter((s) => s.priority === 'medium');
   const low = sourceSets.filter((s) => s.priority === 'low');
   const minifigs = sourceSets.filter(
-    (s) =>
-      (s.minifigures && s.minifigures.length > 0) ||
-      (s.name && s.name.toLowerCase().includes('minifigure'))
+    (s) => (s.minifigures && s.minifigures.length > 0) || isMinifigureSeries(s)
   );
   const purchased = sourceSets.filter((s) => s.status === 'ordered');
 
@@ -301,6 +312,13 @@ export default function App() {
   const [mockSets, setMockSets] = useState<LegoSet[]>(() => getMockSets());
   // Desktop app: keeps the copy on this PC and Firestore in step.
   const desktopSync = useDesktopSync(user, isDemoMode);
+  // Website: the local service's 04:00 refresh (service/), which writes Firestore.
+  const refreshServiceOn = !isDesktopApp && !isDemoMode && firebaseUser != null;
+  const refreshService = useRefreshService(firebaseUser?.uid ?? null, refreshServiceOn);
+  // The desktop app, or on the website the local service's lookup routes
+  // (src/lib/platform.ts): set details, images and prices read with a real
+  // browser, no AI. Null when the website's Gemini routes answer.
+  const localReader = useLocalBrowser(!isDemoMode && user != null);
   const firebaseProblemRef = useRef(false);
   useEffect(() => {
     firebaseProblemRef.current = isProblem(desktopSync.health);
@@ -416,6 +434,12 @@ export default function App() {
   const retiring = useRetiringWatch(sets, !isDemoMode && !loading && !setsError);
   const activeSets = isDemoMode ? mockSets : retiring.sets;
 
+  // The count on the tray icon and the installed Chrome app's icon: the planned sets whose price dropped at the last
+  // refresh (CHROME.LT.COUNT). It is null (icon left as it was) while loading, after a load error and in demo mode.
+  // The desktop app (Electron) has its own tray and takes neither. The tray icon itself is set up further down.
+  const priceDrops = usePriceDrops(sets, !isDemoMode && !loading && !setsError);
+  useAppBadge(isDesktopApp ? null : priceDrops);
+
   useEffect(() => {
     fetch('/api/exchange-rates')
       .then((res) => res.json())
@@ -443,6 +467,8 @@ export default function App() {
     );
     return [...new Set(ordered)].slice(0, 3);
   }, [sets]);
+  // Teaching through the local service needs its GEMINI_API_KEY; asked when the dialog opens.
+  const serviceGemini = useServiceGemini(showPriceSourcesSetting && localReader === 'service');
 
   // Lives here rather than in its dialog so the published list keeps syncing
   // whenever the app is open, not only while the dialog is showing. Held back
@@ -461,6 +487,60 @@ export default function App() {
     const result = filter === 'all' ? activeSets : activeSets.filter((s) => s.status === filter);
     return [...result].sort(compareSets(sortBy));
   }, [activeSets, filter, sortBy]);
+
+  // The header set search (docs/proposals/lt-set-search, choice A). It searches
+  // `activeSets` as loaded, so a keystroke costs no server call. Registries are
+  // read only once the search is first used (`searchWanted`), and only where
+  // they exist (Firebase). `searchFocus` tells one card to scroll to the middle
+  // and flash; it is cleared after a few seconds so a card that remounts later
+  // (a tab change) does not scroll again.
+  const [searchWanted, setSearchWanted] = useState(false);
+  const [searchCompact, setSearchCompact] = useState(false);
+  const [searchFocus, setSearchFocus] = useState<SetCardFocus | null>(null);
+  const [addHint, setAddHint] = useState<string | null>(null);
+  const searchRegistries = useSearchRegistries(
+    searchWanted,
+    registriesAvailable ? (firebaseUser?.uid ?? null) : null,
+    isDemoMode
+  );
+  useEffect(() => {
+    if (!searchFocus) return;
+    const timer = setTimeout(() => setSearchFocus(null), 5000);
+    return () => clearTimeout(timer);
+  }, [searchFocus]);
+  const focusSearchedSet = useCallback((set: LegoSet, figureId?: string) => {
+    // The card must be on screen: switch to its tab unless "All" shows it.
+    setFilter((f) => (f === 'all' || f === set.status ? f : set.status));
+    setSearchFocus({ setId: set.id, nonce: Date.now(), figureId });
+  }, []);
+  const openSearchedSet = useCallback((set: LegoSet) => focusSearchedSet(set), [focusSearchedSet]);
+  const openSearchedChecklist = useCallback(
+    (set: LegoSet, figureId: string) => focusSearchedSet(set, figureId),
+    [focusSearchedSet]
+  );
+  const openSearchedRegistry = useCallback(
+    (registryId: string) => {
+      if (isDemoMode) {
+        // Demo Mode's registry is the built-in public page, never the dialog.
+        window.open(`/registry/${registryId}`, '_blank', 'noopener,noreferrer');
+      } else if (registriesAvailable) {
+        setShowGiftRegistry(true);
+      } else {
+        setShowRegistriesNeedFirebase(true);
+      }
+    },
+    [isDemoMode, registriesAvailable]
+  );
+  // "Not added yet": open the add form with what was typed. A set number goes in
+  // the field; a name cannot (the form takes the number), so say so above it.
+  const addSearched = useCallback((num: string | null, query: string) => {
+    setNewSetNumber(num ?? '');
+    setAddHint(
+      num ? null : `You searched for "${query}". The form takes the set number: type it here.`
+    );
+    setIsAdding(true);
+  }, []);
+  const handleSearchActive = useCallback(() => setSearchWanted(true), []);
 
   // Mirrors isBatchRefreshing for code that must not wait for a re-render: the
   // desktop worker checks it before starting a request, and a second refresh
@@ -533,13 +613,15 @@ export default function App() {
     let release: (() => void) | undefined;
 
     try {
-      // Website: hand the whole job to the desktop app when it is running. It
+      // Website: hand the whole job to the desktop app, or the local service on
+      // the PC that holds the lease (service/worker.ts), when one is running. It
       // reads the shops in its own browser, so no AI is spent, and the results
       // arrive through the live sets subscription. Gemini only if it can't.
-      if (!opts.targets && !isDesktopApp && desktopReachable) {
+      // With this PC's lookup service up, the page reads them itself through it.
+      if (!opts.targets && !localReader && desktopReachable) {
         setActiveOperation({
           setId: 'Bulk',
-          message: `Refreshing ${targets.length} sets in the desktop app (local browser, no AI). This can take a while...`,
+          message: `Refreshing ${targets.length} sets on your PC (its own browser, no AI). This can take a while...`,
         });
         const outcome = await delegateRefresh(
           skipLegoInfo ? 'prices' : 'all',
@@ -547,9 +629,7 @@ export default function App() {
         );
         if (outcome === 'done') return true;
         if (outcome === 'failed')
-          setActionError(
-            'The desktop app could not finish the refresh, so Gemini is used instead.'
-          );
+          setActionError('Your PC could not finish the refresh, so Gemini is used instead.');
       }
       // Through Drive the results reach the desktop as one batch, sent when the run ends.
       release = driveBackend?.hold();
@@ -583,7 +663,7 @@ export default function App() {
           try {
             setActiveOperation({ setId: set.setNumber, message: 'Fetching Set Data & Image' });
 
-            const legoRes = await fetch(`/api/lego/${set.setNumber}`, { headers });
+            const legoRes = await lookupFetch(`/api/lego/${set.setNumber}`, { headers });
             const down = await scraperFailureOf(legoRes);
             if (down) {
               scraperDown = down;
@@ -598,39 +678,17 @@ export default function App() {
             if (legoRes.ok) {
               const legoData = await legoRes.json();
               if (legoData?.image) imagesResolved.add(set.setNumber);
-              if (legoData && legoData.priceHuf !== undefined) {
-                // A placeholder ("633412-1") never replaces a real name.
-                const finalName = mergeLookupName(legoData.name, set);
-                const updates: any = {
-                  name: finalName,
-                  ...(legoData.image ? { productImage: legoData.image } : {}),
-                  legoUrl: legoData.url || set.legoUrl,
-                  legoPriceError: false,
-                  isTemporary: legoData.isTemporary || false,
-                  releaseDate: legoData.releaseDate || null,
-                  hasFetchedLegoInfo: true,
-                  lastLegoPriceRefreshTime: Date.now(),
-                };
-                if (legoData.priceHuf > 0 || !set.legoPriceHuf) {
-                  updates.legoPriceHuf = legoData.priceHuf;
-                }
-
-                if (
-                  (finalName || '').toLowerCase().includes('minifigure') ||
-                  set.setNumber.length > 5 ||
-                  set.name.toLowerCase().includes('minifigure')
-                ) {
+              const updates = detailsRefreshWrites(set, legoData);
+              if (updates) {
+                if (wantsMinifigures(set, updates.name ?? '')) {
                   setActiveOperation({ setId: set.setNumber, message: 'Fetching Minifigures' });
-                  try {
-                    const mfRes = await fetch(`/api/minifigures/${set.setNumber}`);
-                    if (mfRes.ok) {
-                      const mfData = await mfRes.json();
-                      if (mfData.figures && mfData.figures.length > 0) {
-                        updates.minifigures = mfData.figures;
-                        updates.minifiguresStatus = set.minifiguresStatus || {};
-                      }
-                    }
-                  } catch (e) {}
+                  const figures = await fetchSetFigures(set.setNumber, {
+                    fetchImpl: lookupFetch,
+                  }).catch(() => null);
+                  if (figures && figures.length > 0) {
+                    updates.minifigures = figures;
+                    updates.minifiguresStatus = set.minifiguresStatus || {};
+                  }
                 }
 
                 await updateSet(set.id, updates);
@@ -644,12 +702,12 @@ export default function App() {
 
         // Gap-fill: any sets still without an image get one via a single batched
         // call (cheerio-first; misses go to Gemini on the web, the local browser
-        // on desktop).
+        // on desktop and through the local service).
         const setsMissingImage = targets.filter((s) => !imagesResolved.has(s.setNumber));
         if (setsMissingImage.length > 0 && !scraperDown) {
           try {
             setActiveOperation({ setId: 'Bulk', message: 'Fetching Missing Images...' });
-            const imgRes = await fetch('/api/batch-images', {
+            const imgRes = await lookupFetch('/api/batch-images', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ setNumbers: setsMissingImage.map((s) => s.setNumber) }),
@@ -683,14 +741,14 @@ export default function App() {
           setBatchProgress(null);
           setActiveOperation({
             setId: 'Bulk',
-            // The desktop app reads every shop page in its own browser, one at a
-            // time, so a full refresh takes minutes rather than seconds.
-            message: isDesktopApp
+            // The local browser (desktop app or service) reads every shop page
+            // one at a time, so a full refresh takes minutes rather than seconds.
+            message: localReader
               ? `Reading market prices in the local browser for ${targets.length} sets. This takes a few minutes...`
               : 'Fetching Market Prices via Gemini...',
           });
           const setNumbers = targets.map((s) => s.setNumber);
-          const marketRes = await fetch(`/api/prices-batch`, {
+          const marketRes = await lookupFetch(`/api/prices-batch`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ setNumbers, sources: priceSources }),
@@ -715,29 +773,16 @@ export default function App() {
             for (const set of targets) {
               const marketPrices = batchPrices[set.setNumber];
               if (marketPrices) {
-                setUpdates.push(
-                  updateSet(set.id, {
-                    marketPrices: isDesktopApp
-                      ? marketPrices
-                      : keepDesktopOnlyQuotes(set.marketPrices, marketPrices, priceSources),
-                    lastPricesRefreshTime: Date.now(),
-                    // Name and image from a shop listing, only where the set
-                    // still has none (e.g. promotional items like 633412).
-                    ...identityFromQuotes(
-                      { ...set, ...resolved.get(set.id) },
-                      marketPrices,
-                      priceSources
-                    ),
-                  })
+                const { setUpdate, historyEntry } = priceRefreshWrites(
+                  { ...set, ...resolved.get(set.id) },
+                  marketPrices,
+                  priceSources,
+                  today,
+                  Date.now(),
+                  // The website cannot read Tesco: it keeps the desktop app's last quote.
+                  isDesktopApp ? undefined : set.marketPrices
                 );
-
-                // Only what this refresh found: a kept desktop-only quote is not a new reading.
-                const historyEntry: PriceHistory = {
-                  date: today,
-                  exchangeRate: marketPrices.exchangeRate ?? 0,
-                  ...priceHistoryColumns(marketPrices, priceSources),
-                };
-
+                setUpdates.push(updateSet(set.id, setUpdate));
                 historyEntries.push({ setId: set.id, entry: historyEntry });
               }
             }
@@ -792,8 +837,9 @@ export default function App() {
     }
   }
   const quickRefresh = useRef(false);
-  // One window: an action chosen while the app is open (pwa-kit/launch) waits here like the first one, and runs
-  // once signed in. The tick makes the effects below look again when it arrives.
+  const [showStorage, setShowStorage] = useState(false);
+  // One window: an action chosen while the app is open (pwa-kit/launch, or the tray menu) waits here like the
+  // first one, and runs once signed in. The tick makes the effects below look again when it arrives.
   const [quickTick, setQuickTick] = useState(0);
   useEffect(
     () =>
@@ -805,10 +851,19 @@ export default function App() {
   );
   useEffect(() => {
     const action = quickAction.current;
+    if (action?.storage) {
+      quickAction.current = null;
+      if (isDesktopApp) openDesktopSettings();
+      else setShowStorage(true);
+      return;
+    }
     if (!action || !uid || loading) return;
     quickAction.current = null;
     if (action.filter) setFilter(action.filter);
-    if (action.add) setIsAdding(true);
+    if (action.add) {
+      setAddHint(null);
+      setIsAdding(true);
+    }
     quickRefresh.current = action.refreshPrices;
   }, [uid, loading, quickTick]);
   useEffect(() => {
@@ -816,6 +871,40 @@ export default function App() {
     quickRefresh.current = false;
     if (filteredSets.length > 0) void batchRefreshRef.current();
   }, [filter, loading, filteredSets.length, quickTick]);
+
+  // The local service's tray icon for the installed Chrome app: the desktop app's tray menu (Refresh prices now and
+  // Settings... arrive as quick actions, Quit closes the window), a tooltip about this device's data, and the same
+  // count as the app icon (the planned sets whose price dropped, 0 while it is not known).
+  const online = useOnline();
+  const onTrayAction = useCallback((url: string) => {
+    let action: QuickAction | null;
+    try {
+      action = readQuickAction(new URL(url, window.location.href).search);
+    } catch {
+      return;
+    }
+    if (!action) return;
+    quickAction.current = action;
+    setQuickTick((n) => n + 1);
+  }, []);
+  const onTrayQuit = useCallback(() => window.close(), []);
+  const trayHandlers = useMemo(
+    () => ({ onQuickAction: onTrayAction, onQuit: onTrayQuit }),
+    [onTrayAction, onTrayQuit]
+  );
+  useTrayService(
+    !isDesktopApp && !isDemoMode,
+    priceDrops ?? 0,
+    storageLine({
+      signedIn: Boolean(user),
+      loading,
+      source,
+      problem: firestoreHealth !== null,
+      online,
+      sets,
+    }),
+    trayHandlers
+  );
   // Daily refresh at 04:00 local time.
   //
   // Desktop app only. Automatic refreshes moved there because it scrapes with a
@@ -969,6 +1058,7 @@ export default function App() {
         hasFetchedLegoInfo: false,
       });
       setNewSetNumber('');
+      setAddHint(null);
       setIsAdding(false);
     } catch (err) {
       console.error('Failed to add set', err);
@@ -1070,16 +1160,34 @@ export default function App() {
       )}
       <header className="bg-lego-yellow border-b-4 border-black p-4 sticky top-0 z-50 shadow-md">
         <div className="max-w-6xl mx-auto flex justify-between items-center">
-          <div className="flex items-center gap-3">
+          {/* On a phone the search field takes the whole header while it is open
+              (`searchCompact`), so the logo and the controls step aside. */}
+          <div className={`flex items-center gap-3 ${searchCompact ? 'max-lg:hidden' : ''}`}>
             <div className="p-2 bg-white border-2 border-black rounded shadow-[2px_2px_0px_0px_rgba(0,0,0,1)]">
               <ClassicSpaceLogo size={24} />
             </div>
-            <h1 className="text-2xl font-black uppercase tracking-tighter hidden sm:block">
+            {/* Between lg and xl the header field needs the room: the logo stands for the name. */}
+            <h1 className="text-2xl font-black uppercase tracking-tighter hidden sm:block lg:hidden xl:block">
               Brick Tracker
             </h1>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-4">
+          <SetSearch
+            sets={activeSets}
+            registries={searchRegistries}
+            compact={searchCompact}
+            onCompactChange={setSearchCompact}
+            onActive={handleSearchActive}
+            formatPrice={formatPrice}
+            onOpenSet={openSearchedSet}
+            onOpenChecklist={openSearchedChecklist}
+            onOpenRegistry={openSearchedRegistry}
+            onAdd={addSearched}
+          />
+
+          <div
+            className={`flex items-center gap-2 sm:gap-4 ${searchCompact ? 'max-lg:hidden' : ''}`}
+          >
             <div className="flex items-center gap-2">
               <label htmlFor="display-currency" className="sr-only">
                 Display currency
@@ -1314,6 +1422,9 @@ export default function App() {
             )}
           </div>
         </div>
+        {refreshServiceOn && (
+          <ServiceRefreshPanel service={refreshService} uid={firebaseUser?.uid ?? null} />
+        )}
 
         {/* Stats */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
@@ -1357,8 +1468,9 @@ export default function App() {
                     onUpdate={updateSet}
                     onDelete={handleDeleteSet}
                     // Website only: hand the card's refreshes to the desktop
-                    // app when it runs. Stable identity, so the memo holds.
-                    delegateRefresh={!isDemoMode && !isDesktopApp ? delegateRefresh : undefined}
+                    // app when it runs, unless this PC's lookup service reads
+                    // them here. Stable identity, so the memo holds.
+                    delegateRefresh={!isDemoMode && !localReader ? delegateRefresh : undefined}
                     getPriceHistory={priceHistoryFor}
                     onAddPriceHistory={addPriceHistory}
                     priceSources={priceSources}
@@ -1366,6 +1478,7 @@ export default function App() {
                     exchangeRates={exchangeRates}
                     readOnly={isDemoMode}
                     onStatusUpdate={setActiveOperation}
+                    focus={searchFocus && searchFocus.setId === set.id ? searchFocus : null}
                   />
                 </div>
               ))}
@@ -1446,13 +1559,35 @@ export default function App() {
       </AnimatePresence>
 
       <button
-        onClick={() => setIsAdding(true)}
+        onClick={() => {
+          setAddHint(null);
+          setIsAdding(true);
+        }}
         className="fixed bottom-6 right-6 z-50 w-12 h-12 bg-lego-red text-white border-2 border-black rounded-full shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] flex items-center justify-center hover:bg-red-600 hover:-translate-y-1 hover:shadow-[4px_6px_0px_0px_rgba(0,0,0,1)] active:shadow-[1px_1px_0px_0px_rgba(0,0,0,1)] active:translate-x-[2px] active:translate-y-[2px] transition-all"
         title="Add New Set"
         aria-label="Add New Set"
       >
         <Plus size={24} />
       </button>
+
+      {showStorage && !isDesktopApp && (
+        <WebStorageDialog
+          onClose={() => setShowStorage(false)}
+          signedIn={Boolean(user)}
+          source={source}
+          projectId={source === 'firestore' ? (firebaseConfig?.projectId ?? null) : null}
+          problem={firestoreHealth ? stepsFor(firestoreHealth.kind).title : null}
+          switched={choice.switched}
+          online={online}
+          sets={sets}
+          canChoose={canChoose && !isDemoMode}
+          preference={preference}
+          onPreference={(next) => {
+            setPreference(next);
+            writeSourcePreference(next);
+          }}
+        />
+      )}
 
       <AnimatePresence>
         {showPriceSourcesSetting && (
@@ -1470,9 +1605,11 @@ export default function App() {
               <p className="text-sm font-bold text-gray-600 mb-6">
                 Configure websites to search for market prices. Use <code>{'{setNumber}'}</code> in
                 the URL template where the Lego set number should go.{' '}
-                {isDesktopApp
+                {localReader === 'desktop'
                   ? 'The desktop app reads these pages with its own browser. Teach a new shop once, and it is remembered on every device.'
-                  : 'Gemini will scrape these URLs.'}
+                  : localReader === 'service'
+                    ? 'The local service on this PC reads these pages with its own browser. Teach a new shop once, and it is remembered on every device.'
+                    : 'Gemini will scrape these URLs.'}
               </p>
               {priceSourcesError && (
                 <div
@@ -1654,10 +1791,11 @@ export default function App() {
                             ' Only the desktop app can read this shop; the website shows the price it last found, with any Clubcard price beside the regular one.'}
                         </p>
                       )}
-                      {isDesktopApp && !isPermanent && !isBuiltInLookup && (
+                      {localReader && !isPermanent && !isBuiltInLookup && (
                         <TeachSourcePanel
                           source={source}
                           sampleSetNumbers={teachSamples}
+                          geminiMissing={localReader === 'service' && serviceGemini === false}
                           onSave={(recipe) =>
                             savePriceSources(
                               priceSources.map((s) =>
@@ -1823,6 +1961,9 @@ export default function App() {
                       </div>
                     )}
                   </div>
+                  {addHint && (
+                    <p className="mt-2 ml-1 text-xs font-bold text-gray-600">{addHint}</p>
+                  )}
                 </div>
 
                 <div>

@@ -160,6 +160,48 @@ Firestore's health: in Auto a classified Firestore failure switches to Drive
 when a Drive session exists, else the banner's "Use my desktop's copy" is
 the sign-in click; `probeFirestore` every 5 min offers "Switch back".
 
+**The 04:00 refresh also runs as a local service** (`service/`, CHROME.LT.REFRESH):
+`lt-prices`, a leased desktop-kit service (`service/prices.mjs`, registered
+once per machine with `desktop-kit-service services add`), runs on the
+machine holding lego-tracker's lease (the mini PC when the laptop is off).
+It is its own npm package (desktop-kit from `vendor/desktop-kit-0.1.0.tgz`,
+packed from desktop-kit f8c76b0, and playwright-core), so Playwright never
+reaches the Vercel install; the root typecheck and tests cover it, CI
+installs it first. It reads shops with `desktop-kit/scraper` (Playwright over
+its pipe; Playwright's Chromium, then the installed Edge, then Chrome; en-US,
+off-screen, person-paced) through `service/kitScraper.ts`, the same recipes
+and helpers as `desktop/src/scraper/engine.ts`, and prices through
+`batchMarketPrices` (`lib/server-api.ts`). Firestore is the lease's own
+service account over REST (`service/firestoreRest.ts`; the kit reads the key,
+this code only gets tokens), so it writes what the clients write
+(`priceRefreshWrites`, `src/lib/priceRefresh.ts`) and claims the day's
+`refreshRequests/daily-<uid>-<day>` first, which keeps a desktop app still
+signed in from running the day again. The account is `BRICK_TRACKER_UID`, else
+the one the website named (POST `/account`, kept at `localService/lego-tracker`,
+which no client rule reaches). The website shows it (`useRefreshService`,
+`ServiceRefreshPanel`): the last run and its machine with Refresh now on the
+lease holder, else which machine runs it. `npm run test:service-browser` runs
+the scraper on fixture pages on 127.0.0.1 with a real browser (not in CI);
+`service/scripts/try-scrape.ts` tries one browser on a live shop by hand.
+
+**On the website the lookups follow "service up", not Electron**
+(CHROME.LT.LOOKUP): `lt-lookup` (`service/lookup.mjs`, a *local* service, so
+it runs on every PC where it is on) serves only `/api/lego`,
+`/api/minifigures`, `/api/batch-images`, `/api/prices` and `/api/prices-batch`
+from `registerApiRoutes` with the kit scraper (`service/lookupService.ts`).
+`src/lib/platform.ts` keeps `localBrowser()` ('desktop', 'service' or null;
+`useLocalBrowser` health-checks every minute while visible) and
+`lookupFetch`, which sends those routes to the service while it is up and
+falls back to the website's route on the host's own "No such service" /
+"Service not running" or no answer; the scraper's `scraperUnavailable` 503
+passes through. With the service up the page reads shops itself instead of
+handing the refresh to a desktop app, and says "local browser" not Gemini.
+Teaching (CHROME.LT.TEACH) goes the same way but never to the website
+(`localBrowserUrl`): lt-lookup also serves `/api/teach-source`, with Gemini
+from the `GEMINI_API_KEY` environment variable of the service (set by the
+user on the PC; no key store), and `GET /teach` says only whether it is set.
+Without it the Teach panel shows a note, never a key field.
+
 **Routing is hand-rolled** in `src/main.tsx` by matching `window.location.pathname`.
 There is no router library. `App` and `RegistryView` are lazy-loaded and mutually
 exclusive.
@@ -301,7 +343,13 @@ exclusive.
   and card refreshes to it as `refreshRequests` docs, and the desktop claims
   and runs them with the normal refresh (`useDesktopWorker`,
   `src/lib/desktopWorker.ts`). Claim and cancel are transactions, so only one
-  side acts on a request. The website falls back to Gemini when the desktop
+  side acts on a request. The protocol is desktop-kit's `desktop-kit/sync/jobs`
+  (vendored as `vendor/desktop-kit-0.1.0.tgz`): `desktopWorker.ts` keeps this
+  app's names, collections and payload over it, and `refreshJobs` gives the
+  website's hand-off and the daily request. The desktop's claim stays in
+  `firestoreChannel`, at the head of the run queue it shares with the Drive
+  mailbox (the kit's `serve` claims in a queue of its own). Change the protocol
+  in the kit. The website falls back to Gemini when the desktop
   is offline, does not claim within 45 s, or fails. Through Drive the
   request is a `refresh` op (`DriveBackend.delegateRefresh`): replies polled
   every 5 s, the ops file removed if the desktop has not started in 60 s,
@@ -310,6 +358,21 @@ exclusive.
   run is the same kind of request with a fixed per-day id
   (`scheduleDailyRun` / `dailyRunAction`), so several desktops signed in to
   one account run it once, not once each.
+- **The local service is the website's scraper too** (CHROME.LT.WORKER,
+  Firestore only, no Drive): `service/worker.ts` writes the same heartbeat
+  every 2 minutes and reads the account's pending `refreshRequests` every
+  15 s (REST has no listener; userId and status, equality only, so no
+  composite index). `RefreshJob.runRequest` claims one only when its turn
+  in the one-browser queue comes (a single write on the version it read,
+  the REST form of the transaction), so a busy service lets the website
+  fall back at 45 s like a busy desktop. Details go through
+  `setDetailsViaBrowser` / `minifiguresViaBrowser` / `scrapeSetImages`
+  (the routes' browser path) and `detailsRefreshWrites`
+  (`src/lib/detailsRefresh.ts`, shared with App), and set writes keep to
+  `SET_UPDATABLE_FIELDS` because the service account is not held to the
+  rules. A desktop's fixed-id 04:00 request it claims is recorded as the
+  day's run. The heartbeat cannot say which one is online, so the
+  website's hand-off messages say "on your PC".
 - **The website is an installable app (PWA), on pwa-kit** (`C:/git_personal/pwa-kit`,
   linked as `file:../pwa-kit`): `pwa.config.ts` states the manifest and the
   three quick actions the user picked (Track a set, Log a purchase, Refresh
@@ -317,16 +380,58 @@ exclusive.
   in `App.tsx`); the Vite plugin writes `manifest.webmanifest`, adds the head
   tags and bundles `src/sw.ts` into `sw.js` with the build's file list for
   the precache (no hand-written manifest or worker in `public/`: the plugin
-  stops the build if one returns). Icons are in `public/icons/` (generated by
-  `scripts/generate-pwa-icons.mjs` from `desktop/icon.mjs`). Navigations are
+  stops the build if one returns). Icons are in `public/icons/` (Glim the Ghost on an
+  app tile, baked with `docs/design/logo-minifigs/make_icons.py`, which also
+  writes the desktop app's `desktop/icons/<size>.png`, so both apps show the
+  same image; the desktop build wraps those into `dist/icon.ico` with
+  `desktop/icon.mjs`). Navigations are
   network-first with the cached `index.html` offline; `/api/` and other
   origins are never touched; updates take over at once (`update: 'auto'`). The
   worker is registered on the production website only (`src/lib/pwa.ts`), not
   in dev or the desktop build (`--mode desktop` has no PWA).
+- **The installed Chrome app has a tray icon from desktop-kit's local service**
+  (`src/lib/trayService.ts`, `useTrayService`; off in the desktop app and Demo
+  Mode). Its menu is the desktop tray's: Open, Refresh prices now and
+  Settings... (quick actions: `/?filter=planned&refresh=prices` and
+  `/?open=storage`, which opens `WebStorageDialog`), Start with Windows (the
+  service's own start at sign-in, not the app's) and Quit (`window.close()`).
+  The tooltip is `storageLine` (`src/lib/storageSummary.ts`). pwa-kit 0.6.0's
+  `connectService` drops fields it does not know, so the page posts `status`
+  and `menu` to `/tray/bricktracker` itself; keep both in step with
+  desktop-kit's `MENU_TOKEN`.
 - **Automatic refresh is desktop-only**, daily at 04:00 local. The scheduler
   in `App.tsx` is gated on `isDesktopApp` (`src/lib/platform.ts`, set by the
   Electron preload). The web app refreshes only when asked, so it does not
   spend Gemini quota per open tab.
+- **The Chrome app's daily backup is a desktop-kit local service**, `lt-backup`
+  (`service/backup.mjs`, logic in `service/backupService.ts`): the desktop's
+  7 daily backups for an account in Firestore. desktop-kit/service's
+  `startServiceBackup` (desktop-kit vendored as `vendor/desktop-kit-0.1.0.tgz`)
+  reads the account over Firestore's REST API as the shared lease's service
+  account and keeps the desktop's format and layout (`state.json` and
+  `backup/state-<day>.bak`, the newest 7) at 05:00 on each PC where it is on.
+  The service account is not held to the rules, so `backupSpec` names exactly
+  the account's documents (its sets with their price history, settings,
+  planned list, registries with reservations). Price rows are create-only with
+  the server's `createdAt`, so a set's history is read whole once and then only
+  its new rows, within a 10,000-read budget a run. The account is
+  `BRICK_TRACKER_UID`, else `localService/lego-tracker`'s uid (what the
+  Chrome app named to `lt-prices`); the folder is `BRICK_TRACKER_BACKUP_DIR`,
+  else the service's own. A mass drop keeps the copy before it for good.
+- **The header set search** (`SetSearch.tsx`, the user's pick A from
+  `docs/proposals/lt-set-search/`) is plain web UI, so the website, the Chrome
+  app and the desktop app share it with no platform branch. The matching is
+  pure and works on the loaded data, never a server call per keystroke
+  (`lib/setSearch.ts`: a number matches the bare stored number by prefix, with
+  or without `-1`; a name needs every term to start a word; accents and case
+  folded). It covers planned and purchased sets, gift registries with who
+  reserved (`useSearchRegistries`, read lazily on first focus, skipped when
+  the backend has no registries, demo registry in Demo Mode) and figures in a
+  series checklist. A name cannot prefill the add form (it takes a number), so
+  the miss row shows "You searched for ..." instead. `SetCard` takes an
+  optional `focus` prop (`SetCardFocus`) to scroll to and flash a hit; keep
+  that prop's callbacks stable for the memo. The title (`h1`) is hidden from
+  `lg` to `xl` so the field fits at 1024px.
 - **Retiring sets come from LEGO.com's last-chance page.** `GET /api/last-chance`
   (`lib/server-api.ts`, logic in `lib/lastChance.ts`) reads robots.txt, then
   every page of `/hu-hu/categories/last-chance-to-buy` one at a time (1.5 s
@@ -357,7 +462,8 @@ exclusive.
   off-screen, `locale: 'en-US'`) each fix a real block; see
   `desktop/README.md` before changing them. Recipes are declarative data
   (`lib/scrapeRecipe.ts`), never code; `/api/teach-source` has Gemini write
-  one and test-runs it, and it 404s on the web (no browser there).
+  one and test-runs it, and it 404s on the web (no browser there; the
+  website teaches through the local service's lt-lookup).
 - **Recipes, teaching and the Gemini key are shared code.** The recipe
   format, matching rules, teaching loop and in-page helpers live in the
   `shop-teacher` package (github.com/zgyorkei/shop-teacher), also used by
@@ -415,6 +521,15 @@ exclusive.
   paths share them. `parseLegoProductPage().isProduct` guards against LEGO's
   not-found page, and Brickset's "{?}" title (or a bare "633412-1") means
   "no name yet".
+- **The figure checklist is for collectible series**, told by number first
+  (`isMinifigureSeries`, `src/lib/minifigureSeries.ts`): LEGO names them
+  only "Series 30" or "F1 Collectible Race Cars Series 2", so a name check
+  misses them. `/api/minifigures` reads Brickset's set search first: a
+  series shows its random pack (sub-set 0) and one sub-set per figure, while
+  its "minifigs in" page for sub-set 1 names only the first figure. A series
+  card without figures asks again when it shows (`checkSeriesFigures`: once
+  a day per device in localStorage `bt.minifigs.checked.v1`, one at a time,
+  `?auto=1` so the web never spends Gemini on it).
 - **Shop listings can name and picture a set** that LEGO.com and Brickset
   do not know (promotional items such as 633412). Desktop price quotes carry
   the listing's `title` and `image`; `identityFromQuotes`

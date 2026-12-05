@@ -136,13 +136,30 @@ service cloud.firestore {
       allow create: if isSignedIn() && isValidSet(incoming()) && 
         incoming().createdAt == request.time;
         
+      // A set doc written before these checks may lack createdAt, setNumber, status, priority or name. No ordinary
+      // update passes then (isValidSet, or createdAt's equality, fails on the missing field), and without createdAt
+      // the list (ordered by it) does not show it. The owner may repair such a doc: the update only adds the missing
+      // fields (createdAt a past time), keeps every field it has, and the result is a valid set like any other.
+      function repairsOlderSet() {
+        return !existing().keys().hasAll(['createdAt', 'setNumber', 'status', 'priority', 'name']) &&
+          incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+          incoming().diff(existing()).addedKeys().hasOnly(['createdAt', 'setNumber', 'status', 'priority', 'name', 'updatedAt']) &&
+          incoming().diff(existing()).changedKeys().hasOnly(['updatedAt']) &&
+          incoming().diff(existing()).removedKeys().size() == 0;
+      }
+
       allow update: if isSignedIn() && isOwner(existing().userId) && isValidSet(incoming()) &&
         incoming().userId == existing().userId &&
-        incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
         (
-          // Action: General Update
-          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'priority', 'orderedDate', 'orderedPriceHuf', 'orderedOriginalPrice', 'orderedCurrency', 'name', 'productImage', 'legoPriceHuf', 'legoUrl', 'isTemporary', 'releaseDate', 'hasFetchedLegoInfo', 'lastLegoPriceRefreshTime', 'marketPrices', 'lastPricesRefreshTime', 'legoPriceError', 'updatedAt', 'quantity', 'minifigures', 'minifiguresStatus'])
+          (
+            'createdAt' in existing() &&
+            incoming().createdAt == existing().createdAt &&
+            // Action: General Update
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'priority', 'orderedDate', 'orderedPriceHuf', 'orderedOriginalPrice', 'orderedCurrency', 'name', 'productImage', 'legoPriceHuf', 'legoUrl', 'isTemporary', 'releaseDate', 'hasFetchedLegoInfo', 'lastLegoPriceRefreshTime', 'marketPrices', 'lastPricesRefreshTime', 'legoPriceError', 'updatedAt', 'quantity', 'minifigures', 'minifiguresStatus'])
+          ) ||
+          // Action: Repair an older doc
+          repairsOlderSet()
         );
         
       allow delete: if isSignedIn() && isOwner(existing().userId);

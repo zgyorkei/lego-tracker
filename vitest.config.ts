@@ -9,6 +9,7 @@ export default defineConfig({
       'lib/**/*.test.ts',
       'tests/**/*.test.ts',
       'desktop/src/**/*.test.ts',
+      'service/**/*.test.ts',
     ],
     coverage: {
       provider: 'v8',

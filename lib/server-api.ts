@@ -938,6 +938,8 @@ export function parseBricksetSeriesSearch(html: string, setNumber: string): Mini
     const heading = $(el).find('h1 a').clone().children().remove().end().text().trim();
     const url = $(el).find('h1 a').attr('href') || '';
     let image = $(el).find('img').attr('src');
+    // Figures listed before their pictures carry the site's relative placeholder.
+    if (image && (!/^https?:\/\//.test(image) || /blankbox/.test(image))) image = undefined;
     if (image) image = image.replace('/small/', '/images/');
 
     const match = url.match(new RegExp(`/sets/${setNumber}-(\\d+)/`));
@@ -958,19 +960,43 @@ export function parseBricksetSeriesSearch(html: string, setNumber: string): Mini
   return out.sort((a, b) => parseInt(a.id.split('-')[1]) - parseInt(b.id.split('-')[1]));
 }
 
+/**
+ * Whether Brickset's set search shows `setNumber` as a collectible series: it
+ * lists a series with its random pack (sub-set 0) and its complete set, also
+ * before any figure is known. A regular set has neither.
+ */
+export function isBricksetSeries(html: string, setNumber: string): boolean {
+  const $ = cheerio.load(html);
+  return $('.set')
+    .toArray()
+    .some((el) => {
+      const url = $(el).find('h1 a').attr('href') || '';
+      const match = url.match(new RegExp(`/sets/${setNumber}-(\\d+)/`));
+      if (!match) return false;
+      const heading = $(el).find('h1 a').clone().children().remove().end().text().trim();
+      return match[1] === '0' || /\{random pack\}|\s-\s(complete|sealed box)$/i.test(heading);
+    });
+}
+
+/**
+ * A series' figures from Brickset's set search, one sub-set each (its
+ * "minifigs in" page for sub-set 1 names only the first figure); for any
+ * other set, the minifigures in it. An unreadable search page gives none, so
+ * the caller's next way of reading (the browser, Gemini) gets its turn.
+ */
 async function scrapeMinifigures(
   setNumber: string,
   fetchHtml: HtmlFetcher
 ): Promise<MinifigureInfo[]> {
-  const inSet = await fetchHtml(`https://brickset.com/minifigs/in-${setNumber}-1`, {
-    timeout: 10000,
-  });
-  const figures = inSet ? parseBricksetMinifigs(inSet) : [];
-  if (figures.length) return figures;
   const search = await fetchHtml(`https://brickset.com/sets?query=${setNumber}`, {
     timeout: 10000,
   });
-  return search ? parseBricksetSeriesSearch(search, setNumber) : [];
+  if (!search) return [];
+  if (isBricksetSeries(search, setNumber)) return parseBricksetSeriesSearch(search, setNumber);
+  const inSet = await fetchHtml(`https://brickset.com/minifigs/in-${setNumber}-1`, {
+    timeout: 10000,
+  });
+  return inSet ? parseBricksetMinifigs(inSet) : [];
 }
 
 interface LegoInfo {
@@ -1038,6 +1064,72 @@ async function scrapeLegoInfoViaBrowser(
     name: viaBrowser.name ?? viaRequest.name,
     image: viaBrowser.image ?? viaRequest.image,
   };
+}
+
+// The local-browser branches of the set-details, minifigure and image routes,
+// as functions: the routes call them with the desktop app's scraper, and the
+// local service (service/) runs them for the refreshes it answers.
+
+/** A set's details as GET /api/lego/:setNumber answers them. */
+export type SetDetails = LegoInfo;
+
+/**
+ * GET /api/lego/:setNumber with a local browser, no AI: LEGO.com first,
+ * Brickset for gaps, and a name without a price returned provisional (the
+ * way Gemini results from fan sites are). Null when neither knows the set.
+ */
+export async function setDetailsViaBrowser(
+  setNumber: string,
+  skipImage: boolean,
+  browserHtml: HtmlFetcher
+): Promise<SetDetails | null> {
+  const info = await scrapeLegoInfoViaBrowser(setNumber, skipImage, browserHtml);
+  if (info.result) return info.result;
+  if (!info.name) return null;
+  return {
+    name: info.name,
+    priceHuf: 0,
+    image: info.image,
+    url: `https://www.lego.com/hu-hu/product/${setNumber}`,
+    isTemporary: true,
+    releaseDate: null,
+  };
+}
+
+/** GET /api/minifigures/:setNumber with a local browser: Brickset by plain request, then through the browser. */
+export async function minifiguresViaBrowser(
+  setNumber: string,
+  browserHtml: HtmlFetcher
+): Promise<MinifigureInfo[]> {
+  const figures = await scrapeMinifigures(setNumber, axiosHtml);
+  return figures.length ? figures : scrapeMinifigures(setNumber, browserHtml);
+}
+
+/**
+ * POST /api/batch-images' scraping into `found`: a plain request for every
+ * set (bounded concurrency), then, with a local browser, LEGO.com and
+ * Brickset in it for the misses, one at a time. Returns the sets still
+ * without an image.
+ */
+export async function scrapeSetImages(
+  setNumbers: string[],
+  browserHtml: HtmlFetcher | null,
+  found: Record<string, string>
+): Promise<string[]> {
+  const missing: string[] = [];
+  await mapWithConcurrency(setNumbers, OUTBOUND_CONCURRENCY, async (setNumber) => {
+    const img = await scrapeSetImage(setNumber);
+    if (img) found[setNumber] = img;
+    else missing.push(setNumber);
+  });
+  if (!browserHtml) return missing;
+  const still: string[] = [];
+  for (const setNumber of missing) {
+    const img = await scrapeSetImage(setNumber, browserHtml, true);
+    if (img) found[setNumber] = img;
+    else still.push(setNumber);
+  }
+  return still;
 }
 
 /**
@@ -1175,7 +1267,12 @@ export interface ApiOptions {
   sessionFetch?: typeof fetch;
   /** Tests: how GET /api/last-chance reaches lego.com (a stored copy of the page, never the live site). */
   lastChanceFetcher?: LastChanceFetcher;
+  /** Where a failed teach run says the Gemini key comes from (default: the desktop app's key). */
+  geminiKeyHint?: string;
 }
+
+const DESKTOP_GEMINI_KEY_HINT =
+  'Check that a Gemini key is set (enter it in BrickBudget, or run npx shop-teacher key set).';
 
 const noLimit = (_req: Request, _res: Response, next: NextFunction) => next();
 
@@ -1418,6 +1515,129 @@ async function scrapeSourcesWithBrowser(
   return out;
 }
 
+/**
+ * The market prices of each set from each source, as POST /api/prices-batch
+ * answers them: `{ [setNumber]: { exchangeRate, [sourceId]: PriceQuote } }`.
+ * With a scraper the shop pages are read in its browser and Gemini is never
+ * called; without one (the website) they go to one batched Gemini call. The
+ * caller validates the lists. Throws a scraperUnavailable error when the
+ * browser did not start, and Gemini's rate-limit error on the web.
+ */
+export async function batchMarketPrices(
+  setNumbers: string[],
+  sources: {
+    id: string;
+    urlTemplate: string;
+    currency: string;
+    name?: string;
+    scraper?: unknown;
+  }[],
+  options: { scraper?: PriceScraper; shops?: BuiltInShops } = {}
+): Promise<Record<string, Record<string, unknown>>> {
+  const rates = await getRates();
+  const hufRate = rates.HUF;
+
+  const blSources = sources.filter((s) => BRICKLINK_SOURCE_IDS.includes(s.id));
+  const geminiSources = sources.filter(isRecipeSource);
+  // The built-in shops (kocka.hu, kockaaruhaz.hu, Tesco) run beside the other
+  // sources; they never throw. Tesco is there only when the scraper has a
+  // fresh browser session (createBuiltInShops).
+  const shopRun = builtInQuotes(
+    sources,
+    setNumbers,
+    rates,
+    options.shops ?? createBuiltInShops(options.scraper)
+  );
+
+  const result: Record<string, Record<string, unknown>> = {};
+  for (const setNumber of setNumbers) result[setNumber] = { exchangeRate: hufRate };
+
+  // 1a. Desktop app: a local browser reads each source page instead of Gemini.
+  if (geminiSources.length > 0 && options.scraper) {
+    const scraped = await scrapeSourcesWithBrowser(
+      options.scraper,
+      setNumbers,
+      geminiSources,
+      rates
+    );
+    for (const setNumber of setNumbers) Object.assign(result[setNumber], scraped[setNumber]);
+  }
+
+  // 1b. Web: non-BrickLink sources via a single batched Gemini call.
+  if (geminiSources.length > 0 && !options.scraper) {
+    const expectedJsonFormat: Record<string, Record<string, { price: number; store: string }>> = {};
+    let prompt = `Find the current lowest market prices for the following Lego sets across the listed sources.\n`;
+    for (const setNumber of setNumbers) {
+      prompt += `\nSet Number: ${setNumber}\nSources:\n`;
+      expectedJsonFormat[setNumber] = {};
+      for (const s of geminiSources) {
+        prompt += `- "${s.id}": ${s.urlTemplate.replace('{setNumber}', setNumber)} (Expected currency: ${s.currency})\n`;
+        expectedJsonFormat[setNumber][s.id] = {
+          price: 0,
+          store: `string (name of the specific store)`,
+        };
+      }
+    }
+    prompt += `\nReturn ONLY a JSON object mapping each setNumber to its sources in this exact format:\n${JSON.stringify(expectedJsonFormat, null, 2)}`;
+
+    const text = await callGeminiWithFallback({
+      prompt,
+      config: { tools: [{ googleSearch: {} }] },
+      timeoutMs: 25000, // Give it a bit more time for batch
+      logLabel: 'prices-batch',
+      accept: isParseableJson,
+    });
+
+    const json = extractJson(text);
+    const parsedBatch = json ? JSON.parse(json) : {};
+    for (const setNumber of setNumbers) {
+      const parsed = parsedBatch[setNumber];
+      if (!parsed) continue;
+      for (const s of geminiSources) {
+        const originalPrice = parsed[s.id]?.price;
+        if (originalPrice) {
+          const sourceRate = rates[s.currency] || 1;
+          const priceInEur = originalPrice / sourceRate;
+          result[setNumber][s.id] = {
+            price: originalPrice,
+            store: parsed[s.id].store,
+            priceHuf: Math.round(priceInEur * hufRate),
+            priceEur: priceInEur,
+            url: s.urlTemplate.replace('{setNumber}', setNumber),
+          };
+        }
+      }
+    }
+  }
+
+  // 2. BrickLink sources: scrape the price guide per set, with bounded
+  // concurrency so a large batch cannot open one socket per set at once.
+  if (blSources.length > 0) {
+    await mapWithConcurrency(setNumbers, OUTBOUND_CONCURRENCY, async (setNumber) => {
+      const bl = await fetchBrickLinkPrices(setNumber, rates);
+      if (!bl) return;
+      for (const s of blSources) {
+        const url = s.urlTemplate.replace('{setNumber}', setNumber);
+        if (s.id === 'bricklink' && bl.cheapestHuf != null) {
+          result[setNumber]['bricklink'] = {
+            price: Math.round((bl.cheapestHuf / hufRate) * 100) / 100,
+            priceHuf: bl.cheapestHuf,
+            priceEur: bl.cheapestHuf / hufRate,
+            store: bl.cheapestCondition || 'BrickLink',
+            url,
+          };
+        }
+      }
+    });
+  }
+
+  // 3. The built-in shops, started above.
+  const shopQuotesBySet = await shopRun;
+  for (const setNumber of setNumbers) Object.assign(result[setNumber], shopQuotesBySet[setNumber]);
+
+  return result;
+}
+
 /** Registers all /api routes (plus the JSON body parser) onto an Express app. */
 export function registerApiRoutes(app: Express, options: ApiOptions = {}): void {
   app.use(express.json({ limit: '64kb' }));
@@ -1445,23 +1665,23 @@ export function registerApiRoutes(app: Express, options: ApiOptions = {}): void 
   // server without one (the website) leaves it out and never asks the shop.
   const builtInShops = createBuiltInShops(options.scraper);
 
-  // API Route: Fetch Minifigure Series Items
+  // API Route: Fetch Minifigure Series Items. `?auto=1` marks the app's own
+  // check of a series that has no figures yet, which never spends Gemini quota.
   app.get('/api/minifigures/:setNumber', expensiveLimit, async (req, res) => {
     const { setNumber } = req.params;
+    const auto = req.query.auto === '1';
     if (!isValidSetNumber(setNumber)) {
       return res.status(400).json({ error: 'setNumber must be alphanumeric, max 20 chars' });
     }
     try {
-      // 1-2. Brickset's minifigs-in-set page, then its series search.
-      let results: any[] = await scrapeMinifigures(setNumber, axiosHtml);
+      // 1-2. Brickset's set search (a series' figures), else its minifigs-in-set
+      // page; 3a. on the desktop, the same Brickset pages through the local browser.
+      let results: MinifigureInfo[] = browserHtml
+        ? await minifiguresViaBrowser(setNumber, browserHtml)
+        : await scrapeMinifigures(setNumber, axiosHtml);
 
-      // 3a. Desktop: the same Brickset pages through the local browser.
-      if (results.length === 0 && browserHtml) {
-        results = await scrapeMinifigures(setNumber, browserHtml);
-      }
-
-      // 3b. Web: Gemini search if still empty.
-      if (results.length === 0 && !browserHtml && process.env.GEMINI_API_KEY) {
+      // 3b. Web: Gemini search if still empty, when the user asked.
+      if (results.length === 0 && !browserHtml && !auto && process.env.GEMINI_API_KEY) {
         console.log('Scraping minifigures failed, attempting Gemini Search fallback...');
         const prompt = `Find all the minifigures or characters included in Lego set ${setNumber}. Prioritize searching jaysbrickblog.com and brickfanatics.com, or other reputable lego news sites. Return a JSON object with this exact shape: { "figures": [{ "id": "string (create a short distinct id, e.g. fig1)", "name": "string", "image": "string (direct image url or null)" }] } Return ONLY the JSON object.`;
         try {
@@ -1512,21 +1732,9 @@ export function registerApiRoutes(app: Express, options: ApiOptions = {}): void 
     const results: Record<string, string> = {};
 
     try {
-      // 1. Scrape each set's image with cheerio first, bounded concurrency.
-      const missing: string[] = [];
-      await mapWithConcurrency(setNumbers as string[], OUTBOUND_CONCURRENCY, async (setNumber) => {
-        const img = await scrapeSetImage(setNumber);
-        if (img) results[setNumber] = img;
-        else missing.push(setNumber);
-      });
-
-      // 2a. Desktop: retry the misses through the local browser, one at a time.
-      if (missing.length > 0 && browserHtml) {
-        for (const setNumber of missing) {
-          const img = await scrapeSetImage(setNumber, browserHtml, true);
-          if (img) results[setNumber] = img;
-        }
-      }
+      // 1. Scrape each set's image with cheerio first, bounded concurrency;
+      // 2a. on the desktop, the misses through the local browser, one at a time.
+      const missing = await scrapeSetImages(setNumbers as string[], browserHtml, results);
 
       // 2b. Web: Gemini fallback only for the sets scraping could not resolve.
       if (missing.length > 0 && !browserHtml && process.env.GEMINI_API_KEY) {
@@ -1689,49 +1897,49 @@ Return ONLY a JSON object mapping each set number to its image URL. Example form
     }
 
     const legoUrlHuf = `https://www.lego.com/hu-hu/product/${setNumber}`;
-
-    // 1-2. Desktop: LEGO.com in the local browser first, Brickset for gaps.
-    // Web: Brickset, then LEGO.com, by plain request (LEGO.com often blocks
-    // or renders its price client-side, hence Brickset first there).
     // Express 4 does not catch an async handler's rejection: unanswered, the
     // request would hang and the process log an unhandled rejection.
-    let info: Awaited<ReturnType<typeof scrapeLegoInfo>>;
-    try {
-      info = browserHtml
-        ? await scrapeLegoInfoViaBrowser(setNumber, skipImage, browserHtml)
-        : await scrapeLegoInfo(setNumber, skipImage, axiosHtml);
-    } catch (e) {
+    const lookupFailed = (e: unknown) => {
       if (answerScraperUnavailable(res, e)) return;
       console.error(`Set info lookup failed for ${setNumber}:`, e);
-      return res
+      res
         .status(500)
         .json({ error: `Set info lookup failed: ${(e as Error)?.message || String(e)}` });
-    }
-    if (info.result) {
-      console.log(`Set info fetched for ${setNumber}:`, info.result);
-      return res.json(info.result);
-    }
-    // The best name and image seen, for the fallbacks below.
-    const fallbackName = info.name;
-    const fallbackImage = info.image;
+    };
 
-    // 3a. Desktop: no AI. A name without a price still beats an error, so it
-    // is returned marked provisional, the way Gemini results from fan sites are.
+    // 1-3a. Desktop: LEGO.com in the local browser first, Brickset for gaps,
+    // no AI (setDetailsViaBrowser).
     if (browserHtml) {
-      if (fallbackName) {
-        return res.json({
-          name: fallbackName,
-          priceHuf: 0,
-          image: fallbackImage,
-          url: legoUrlHuf,
-          isTemporary: true,
-          releaseDate: null,
-        });
+      let details: SetDetails | null;
+      try {
+        details = await setDetailsViaBrowser(setNumber, skipImage, browserHtml);
+      } catch (e) {
+        return lookupFailed(e);
+      }
+      if (details) {
+        console.log(`Set info fetched for ${setNumber}:`, details);
+        return res.json(details);
       }
       return res
         .status(404)
         .json({ error: `Set ${setNumber} was not found on Brickset or LEGO.com.` });
     }
+
+    // 1-2. Web: Brickset, then LEGO.com, by plain request (LEGO.com often
+    // blocks or renders its price client-side, hence Brickset first there).
+    let info: Awaited<ReturnType<typeof scrapeLegoInfo>>;
+    try {
+      info = await scrapeLegoInfo(setNumber, skipImage, axiosHtml);
+    } catch (e) {
+      return lookupFailed(e);
+    }
+    if (info.result) {
+      console.log(`Set info fetched for ${setNumber}:`, info.result);
+      return res.json(info.result);
+    }
+    // The best name and image seen, for the fallback below.
+    const fallbackName = info.name;
+    const fallbackImage = info.image;
 
     // 3b. Web: Gemini search.
     console.warn(
@@ -1795,106 +2003,12 @@ Return ONLY a JSON object mapping each set number to its image URL. Example form
     }
 
     try {
-      const rates = await getRates();
-      const hufRate = rates.HUF;
-
-      const blSources = sources.filter((s: any) => BRICKLINK_SOURCE_IDS.includes(s.id));
-      const geminiSources = sources.filter(isRecipeSource);
-      // The built-in shops run beside the other sources; they never throw.
-      const shopRun = builtInQuotes(sources, setNumbers, rates, builtInShops);
-
-      const result: any = {};
-      for (const setNumber of setNumbers) result[setNumber] = { exchangeRate: hufRate };
-
-      // 1a. Desktop app: a local browser reads each source page instead of Gemini.
-      if (geminiSources.length > 0 && options.scraper) {
-        const scraped = await scrapeSourcesWithBrowser(
-          options.scraper,
-          setNumbers,
-          geminiSources,
-          rates
-        );
-        for (const setNumber of setNumbers) Object.assign(result[setNumber], scraped[setNumber]);
-      }
-
-      // 1b. Web: non-BrickLink sources via a single batched Gemini call.
-      if (geminiSources.length > 0 && !options.scraper) {
-        const expectedJsonFormat: any = {};
-        let prompt = `Find the current lowest market prices for the following Lego sets across the listed sources.\n`;
-        for (const setNumber of setNumbers) {
-          prompt += `\nSet Number: ${setNumber}\nSources:\n`;
-          expectedJsonFormat[setNumber] = {};
-          for (const s of geminiSources) {
-            prompt += `- "${s.id}": ${s.urlTemplate.replace('{setNumber}', setNumber)} (Expected currency: ${s.currency})\n`;
-            expectedJsonFormat[setNumber][s.id] = {
-              price: 0,
-              store: `string (name of the specific store)`,
-            };
-          }
-        }
-        prompt += `\nReturn ONLY a JSON object mapping each setNumber to its sources in this exact format:\n${JSON.stringify(expectedJsonFormat, null, 2)}`;
-
-        const text = await callGeminiWithFallback({
-          prompt,
-          config: { tools: [{ googleSearch: {} }] },
-          timeoutMs: 25000, // Give it a bit more time for batch
-          logLabel: 'prices-batch',
-          accept: isParseableJson,
-        });
-
-        const json = extractJson(text);
-        const parsedBatch = json ? JSON.parse(json) : {};
-        for (const setNumber of setNumbers) {
-          const parsed = parsedBatch[setNumber];
-          if (!parsed) continue;
-          for (const s of geminiSources) {
-            const originalPrice = parsed[s.id]?.price;
-            if (originalPrice) {
-              const sourceRate = rates[s.currency] || 1;
-              const priceInEur = originalPrice / sourceRate;
-              result[setNumber][s.id] = {
-                price: originalPrice,
-                store: parsed[s.id].store,
-                priceHuf: Math.round(priceInEur * hufRate),
-                priceEur: priceInEur,
-                url: s.urlTemplate.replace('{setNumber}', setNumber),
-              };
-            }
-          }
-        }
-      }
-
-      // 2. BrickLink sources: scrape the price guide per set, with bounded
-      // concurrency so a large batch cannot open one socket per set at once.
-      if (blSources.length > 0) {
-        await mapWithConcurrency(
-          setNumbers as string[],
-          OUTBOUND_CONCURRENCY,
-          async (setNumber) => {
-            const bl = await fetchBrickLinkPrices(setNumber, rates);
-            if (!bl) return;
-            for (const s of blSources) {
-              const url = s.urlTemplate.replace('{setNumber}', setNumber);
-              if (s.id === 'bricklink' && bl.cheapestHuf != null) {
-                result[setNumber]['bricklink'] = {
-                  price: Math.round((bl.cheapestHuf / hufRate) * 100) / 100,
-                  priceHuf: bl.cheapestHuf,
-                  priceEur: bl.cheapestHuf / hufRate,
-                  store: bl.cheapestCondition || 'BrickLink',
-                  url,
-                };
-              }
-            }
-          }
-        );
-      }
-
-      // 3. The built-in shops, started above.
-      const shopQuotesBySet = await shopRun;
-      for (const setNumber of setNumbers)
-        Object.assign(result[setNumber], shopQuotesBySet[setNumber]);
-
-      res.json(result);
+      res.json(
+        await batchMarketPrices(setNumbers, sources, {
+          scraper: options.scraper,
+          shops: builtInShops,
+        })
+      );
     } catch (error: any) {
       if (answerScraperUnavailable(res, error)) return;
       console.error('Batch Price Error:', error);
@@ -2207,8 +2321,7 @@ Return ONLY a JSON object mapping each set number to its image URL. Example form
         });
       }
       res.status(500).json({
-        error:
-          'Teaching failed. Check that a Gemini key is set (enter it in BrickBudget, or run npx shop-teacher key set).',
+        error: `Teaching failed. ${options.geminiKeyHint ?? DESKTOP_GEMINI_KEY_HINT}`,
       });
     }
   });

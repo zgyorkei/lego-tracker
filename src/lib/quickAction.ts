@@ -6,6 +6,10 @@
  *   /?filter=planned&buy=pick          show the planned sets, to pick the one bought
  *   /?filter=planned&refresh=prices    show the planned sets and refresh their prices
  *
+ * and one more the tray menu of the local service opens (trayService.ts), as the desktop app's tray does:
+ *
+ *   /?open=storage                     open the storage dialog (Settings...)
+ *
  * With pwa-kit's launch_handler focus-existing the installed app has one window: an action chosen while it is open
  * arrives through pwa-kit/launch (watchQuickActions) instead of as the page's address.
  */
@@ -15,6 +19,8 @@ export interface QuickAction {
   add: boolean;
   filter: 'planned' | null;
   refreshPrices: boolean;
+  /** Open the storage dialog; needs nobody signed in. */
+  storage?: true;
 }
 
 export function readQuickAction(search: string): QuickAction | null {
@@ -24,8 +30,10 @@ export function readQuickAction(search: string): QuickAction | null {
     filter: q.get('filter') === 'planned' ? 'planned' : null,
     refreshPrices: q.get('refresh') === 'prices',
   };
+  if (q.get('open') === 'storage') action.storage = true;
   const isBuy = q.get('buy') === 'pick';
-  if (!action.add && !action.filter && !action.refreshPrices && !isBuy) return null;
+  if (!action.add && !action.filter && !action.refreshPrices && !isBuy && !action.storage)
+    return null;
   // Both the purchase and the refresh start from the planned sets.
   if (isBuy || action.refreshPrices) action.filter = 'planned';
   return action;
@@ -34,7 +42,7 @@ export function readQuickAction(search: string): QuickAction | null {
 /** The address without the action's keys, so a reload does not run it again. */
 export function withoutQuickAction(href: string): string {
   const url = new URL(href);
-  for (const key of ['add', 'filter', 'buy', 'refresh']) url.searchParams.delete(key);
+  for (const key of ['add', 'filter', 'buy', 'refresh', 'open']) url.searchParams.delete(key);
   return url.pathname + url.search + url.hash;
 }
 

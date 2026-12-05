@@ -79,6 +79,13 @@ Firebase configuration and rules deployment are managed in their own Firebase
 store, outside this repo (there is no `firebase.json` here by design). The
 `firestore.rules` in this repo is the readable source of record for what the
 rules should say; when it changes, sync it to the Firebase store.
+`firestore.indexes.json` is the same for the indexes: the one composite index
+the app needs (`sets`: `userId` ascending, `createdAt` descending, for the
+list's query in `src/data/firestoreBackend.ts`). Create it in the Firebase
+console (Firestore, Indexes, Composite) or sync it with the rules.
+The sets update rule also lets the owner repair an older set doc that lacks
+`createdAt`, `setNumber`, `status`, `priority` or `name`: the update may only
+add the missing fields and keep the rest.
 
 ### Planned Sets API
 
