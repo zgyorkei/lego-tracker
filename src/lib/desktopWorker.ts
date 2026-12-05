@@ -14,25 +14,45 @@
 // The website falls back to Gemini when the desktop has not been seen
 // recently, does not claim the request in time (it then cancels it, also in a
 // transaction, so the desktop cannot pick it up afterwards), or reports a
-// failure. These are the pure parts of that protocol; the Firestore side is
+// failure. The protocol is desktop-kit's (desktop-kit/sync/jobs, made general
+// from this file), kept here under this app's names with its own collections
+// and payload (`setIds`), so the rules stay as they are; the Firestore side is
 // in src/hooks/useDesktopWorker.ts.
 // ---------------------------------------------------------------------------
 
+import type { Firestore } from 'firebase/firestore';
+import {
+  JOB_TIMING,
+  canCancel as jobCanCancel,
+  createJobs,
+  dailyJobAction,
+  dailyJobId,
+  isDesktopOnline as jobDesktopOnline,
+  newJob,
+  newJobId,
+  outcomeFor as jobOutcomeFor,
+  shouldClaim as jobShouldClaim,
+  stalePendingMs,
+  type DailyJobAction,
+  type JobOutcome,
+  type JobStatus,
+  type JobsApi,
+} from 'desktop-kit/sync/jobs';
 import { SCRAPER_UNAVAILABLE_STATUS } from '../../lib/scraperErrors';
 
 export const DESKTOP_STATUS_COLLECTION = 'desktopStatus';
 export const REFRESH_REQUESTS_COLLECTION = 'refreshRequests';
 
 /** How often the desktop app says it is alive. */
-export const HEARTBEAT_MS = 2 * 60 * 1000;
+export const HEARTBEAT_MS = JOB_TIMING.heartbeatMs;
 /** A desktop not seen for this long is treated as offline. */
-export const ONLINE_WINDOW_MS = 5 * 60 * 1000;
+export const ONLINE_WINDOW_MS = JOB_TIMING.onlineWindowMs;
 /** How long the website waits for the desktop to claim a request. */
-export const CLAIM_TIMEOUT_MS = 45 * 1000;
+export const CLAIM_TIMEOUT_MS = JOB_TIMING.claimTimeoutMs;
 /** How long the website waits for a claimed request to finish. */
-export const RUN_TIMEOUT_MS = 45 * 60 * 1000;
+export const RUN_TIMEOUT_MS = JOB_TIMING.runTimeoutMs;
 /** Pending requests older than this are never picked up (the website gave up). */
-export const STALE_PENDING_MS = CLAIM_TIMEOUT_MS + 15 * 1000;
+export const STALE_PENDING_MS = stalePendingMs();
 
 /** Matches the refreshRequests rule's cap. */
 export const MAX_REQUEST_SETS = 500;
@@ -43,7 +63,7 @@ export const MAX_REQUEST_SETS = 500;
  * prices: market prices only (a card's price refresh).
  */
 export type RefreshKind = 'all' | 'details' | 'prices';
-export type RequestStatus = 'pending' | 'running' | 'done' | 'failed' | 'cancelled';
+export type RequestStatus = JobStatus;
 
 export interface RefreshRequest {
   userId: string;
@@ -60,41 +80,29 @@ export interface RefreshRequest {
  * What a website caller should do next. Only "done" means the desktop did the
  * work; on anything else the caller runs its own (Gemini) path.
  */
-export type DelegateOutcome = 'done' | 'failed' | 'unavailable';
+export type DelegateOutcome = JobOutcome;
 
-const ms = (iso: string | null | undefined) => {
-  const t = iso ? Date.parse(iso) : NaN;
-  return Number.isFinite(t) ? t : null;
-};
-
-/** Whether a desktop heartbeat is recent enough to hand it work. */
-export function isDesktopOnline(lastSeenAt: string | null | undefined, now = Date.now()): boolean {
-  const seen = ms(lastSeenAt);
-  // A heartbeat from a clock slightly ahead still counts as recent.
-  return seen != null && now - seen < ONLINE_WINDOW_MS && seen - now < ONLINE_WINDOW_MS;
-}
+/** Whether a desktop heartbeat is recent enough to hand it work (a clock slightly ahead still counts). */
+export const isDesktopOnline = (lastSeenAt: string | null | undefined, now = Date.now()): boolean =>
+  jobDesktopOnline(lastSeenAt, now);
 
 /** Whether the desktop should claim this request now. */
-export function shouldClaim(
+export const shouldClaim = (
   req: Pick<RefreshRequest, 'status' | 'requestedAt'> | undefined,
   now = Date.now()
-): boolean {
-  if (!req || req.status !== 'pending') return false;
-  const asked = ms(req.requestedAt);
-  return asked != null && now - asked < STALE_PENDING_MS;
-}
+): boolean => jobShouldClaim(req, now);
 
 /** Whether a website that stopped waiting may cancel the request. */
 export const canCancel = (req: Pick<RefreshRequest, 'status'> | undefined): boolean =>
-  req?.status === 'pending';
+  jobCanCancel(req);
 
 /** The outcome a website waiter reports for a request's current state, or null to keep waiting. */
-export function outcomeFor(status: RequestStatus | undefined): DelegateOutcome | null {
-  if (status === 'done') return 'done';
-  if (status === 'failed') return 'failed';
-  if (status === 'cancelled') return 'unavailable';
-  return null;
-}
+export const outcomeFor = (status: RequestStatus | undefined): DelegateOutcome | null =>
+  jobOutcomeFor(status);
+
+/** A request's set ids: de-duplicated and capped. */
+export const requestSetIds = (setIds: string[]): string[] =>
+  [...new Set(setIds)].slice(0, MAX_REQUEST_SETS);
 
 /** A new request document; set ids are de-duplicated and capped. */
 export function newRequest(
@@ -103,14 +111,19 @@ export function newRequest(
   setIds: string[],
   now = new Date()
 ): RefreshRequest {
-  return {
-    userId,
-    kind,
-    setIds: [...new Set(setIds)].slice(0, MAX_REQUEST_SETS),
-    status: 'pending',
-    requestedAt: now.toISOString(),
-  };
+  return newJob(userId, kind, { setIds: requestSetIds(setIds) }, now) as RefreshRequest;
 }
+
+/**
+ * desktop-kit's jobs on this app's collections: the website's hand-off (watchDesktop, delegate) and the daily
+ * request (scheduleDaily). Pass the set ids through requestSetIds.
+ */
+export const refreshJobs = (api: JobsApi, db: Firestore) =>
+  createJobs<{ setIds: string[] }>(api, db, {
+    statusCollection: DESKTOP_STATUS_COLLECTION,
+    jobsCollection: REFRESH_REQUESTS_COLLECTION,
+    warn: (message, err) => console.warn(message, err),
+  });
 
 // ---- The daily 4AM refresh -------------------------------------------------
 //
@@ -121,46 +134,27 @@ export function newRequest(
 // exactly one desktop run it, and every desktop sees when it is done.
 
 /** After a failed daily run, wait this long before trying again. */
-export const DAILY_RETRY_MS = 30 * 60 * 1000;
+export const DAILY_RETRY_MS = JOB_TIMING.dailyRetryMs;
 
 /** The day's request id; satisfies isValidId (Firebase uids are alphanumeric). */
-export const dailyRequestId = (uid: string, day: string) => `daily-${uid}-${day}`;
+export const dailyRequestId = (uid: string, day: string) => dailyJobId(uid, day);
 
 /**
  * create: no request for today yet. retry: today's run failed (or was
  * abandoned) long enough ago to try again. done: finished, by any desktop.
- * wait: someone is on it.
+ * wait: someone is on it. A pending one nobody claimed in time (every desktop
+ * busy or gone) is made fresh; a running one a desktop died in is given up on
+ * after RUN_TIMEOUT_MS.
  */
-export type DailyRunAction = 'create' | 'retry' | 'done' | 'wait';
+export type DailyRunAction = DailyJobAction;
 
-export function dailyRunAction(
+export const dailyRunAction = (
   existing: Pick<RefreshRequest, 'status' | 'requestedAt' | 'claimedAt' | 'finishedAt'> | undefined,
   now = Date.now()
-): DailyRunAction {
-  if (!existing) return 'create';
-  switch (existing.status) {
-    case 'done':
-      return 'done';
-    case 'failed':
-    case 'cancelled':
-      return now - (ms(existing.finishedAt) ?? 0) > DAILY_RETRY_MS ? 'retry' : 'wait';
-    case 'pending':
-      // Nobody claimed it in time (every desktop busy or gone): make it fresh.
-      return shouldClaim(existing, now) ? 'wait' : 'retry';
-    case 'running':
-      // A desktop that died mid-run leaves it running; give up on it eventually.
-      return now - (ms(existing.claimedAt) ?? 0) > RUN_TIMEOUT_MS ? 'retry' : 'wait';
-    default:
-      return 'wait';
-  }
-}
+): DailyRunAction => dailyJobAction(existing, now);
 
-/** Random request id that satisfies the rules' isValidId. */
-export function newRequestId(): string {
-  const bytes = new Uint8Array(12);
-  crypto.getRandomValues(bytes);
-  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
-}
+/** Random request id (24 hex digits) that satisfies the rules' isValidId. */
+export const newRequestId = (): string => newJobId();
 
 /**
  * The reason a route answered "the desktop browser did not start" (503 with

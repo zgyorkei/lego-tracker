@@ -668,9 +668,9 @@
   <section id="s-handoff" class="prose">
     <div class="section-head"><h2>The desktop does the website's work</h2><p>While the desktop app runs, the website hands it every refresh instead of asking Gemini, through Firestore or through Google Drive.</p></div>
     <ol>
-      <li>The desktop app says it is online every 2 minutes.</li>
+      <li>The desktop app says it is online every 2 minutes. Brick Tracker's local service does the same on the PC that holds the app's lease, with no window open (through Firestore only).</li>
       <li>You press <em>Update all</em>, or refresh a card, on any device. The website writes a request: which sets, and whether details, prices or both.</li>
-      <li>The desktop app takes the request and runs its normal local-browser refresh. The website shows "Refreshing in the desktop app (local browser, no AI)".</li>
+      <li>The desktop app or the service takes the request and runs its normal local-browser refresh. The website shows "Refreshing on your PC (its own browser, no AI)".</li>
       <li>The new prices arrive on every device, and the request is cleared.</li>
     </ol>
     <p class="callout warn">The website falls back to Gemini when the desktop app has not been seen for 5 minutes, reports a failure, or does not start the request in time: 45 seconds through Firestore, 60 seconds through Google Drive (where the request is withdrawn first). In Firestore, claiming and cancelling are transactions, so a request is never done twice.</p>

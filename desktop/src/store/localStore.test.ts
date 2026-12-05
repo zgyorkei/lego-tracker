@@ -208,19 +208,33 @@ describe('LocalStore', () => {
     const pricedEverywhere = async () => {
       const s = store();
       await s.open(SUB);
-      const marketPrices = Object.fromEntries(ALL.map((id, i) => [id, { price: 10 + i, priceHuf: 4000 + 100 * i }]));
-      s.applySets(snap([set('a', { status: 'planned', priority: 'high', setNumber: '10333', marketPrices })]));
+      const marketPrices = Object.fromEntries(
+        ALL.map((id, i) => [id, { price: 10 + i, priceHuf: 4000 + 100 * i }])
+      );
+      s.applySets(
+        snap([set('a', { status: 'planned', priority: 'high', setNumber: '10333', marketPrices })])
+      );
       s.setPlannedList({ token, title: 'Planned sets', createdAt: '2026-11-05T00:00:00.000Z' });
       return s;
     };
     const published = (s: LocalStore) =>
-      (s.plannedListResponse(token)?.sets[0] as { prices: { sourceId: string; sourceName: string }[] }).prices;
+      (
+        s.plannedListResponse(token)?.sets[0] as {
+          prices: { sourceId: string; sourceName: string }[];
+        }
+      ).prices;
 
     it('adds BrickLink to a list stored before it was permanent', async () => {
       const s = await pricedEverywhere();
       s.putPriceSources([SHOP]);
       expect(published(s)).toEqual(
-        expect.arrayContaining([expect.objectContaining({ sourceId: 'bricklink', sourceName: 'BrickLink', priceHuf: 4100 })])
+        expect.arrayContaining([
+          expect.objectContaining({
+            sourceId: 'bricklink',
+            sourceName: 'BrickLink',
+            priceHuf: 4100,
+          }),
+        ])
       );
     });
 
@@ -274,15 +288,24 @@ describe('LocalStore', () => {
         null,
         [],
         [SHOP],
-        [{ id: 'bricklink-new', name: 'BrickLink new', currency: 'EUR' }, { id: 'arukereso', name: 'Arukereso', currency: 'HUF' }],
+        [
+          { id: 'bricklink-new', name: 'BrickLink new', currency: 'EUR' },
+          { id: 'arukereso', name: 'Arukereso', currency: 'HUF' },
+        ],
         [{ id: 'bricklink', name: 'Old BrickLink name', currency: 'HUF' }, SHOP],
       ];
       for (const list of lists) {
         s.putPriceSources(list);
-        const page = ensureBrickLinkSources<{ id: string; name: string }>(list ?? DEFAULT_PRICE_SOURCES);
+        const page = ensureBrickLinkSources<{ id: string; name: string }>(
+          list ?? DEFAULT_PRICE_SOURCES
+        );
         const desktop = published(s);
-        expect(desktop.map((p) => p.sourceId).sort(), JSON.stringify(list)).toEqual(page.map((x) => x.id).sort());
-        expect(desktop.map((p) => p.sourceName).sort(), JSON.stringify(list)).toEqual(page.map((x) => x.name).sort());
+        expect(desktop.map((p) => p.sourceId).sort(), JSON.stringify(list)).toEqual(
+          page.map((x) => x.id).sort()
+        );
+        expect(desktop.map((p) => p.sourceName).sort(), JSON.stringify(list)).toEqual(
+          page.map((x) => x.name).sort()
+        );
       }
     });
   });

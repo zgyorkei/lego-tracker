@@ -19,9 +19,18 @@ jobs:
           cache-dependency-path: |
             package-lock.json
             desktop/package-lock.json
+            service/package-lock.json
 
       - name: Install dependencies
         run: npm ci
+
+      # service/ (the local service's price refresh) is its own npm package
+      # too: desktop-kit from vendor/ and playwright-core, which downloads no
+      # browser. The root typecheck and tests reach it.
+      - name: Install service dependencies
+        run: npm --prefix service ci
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
 
       - name: Typecheck
         run: npm run typecheck

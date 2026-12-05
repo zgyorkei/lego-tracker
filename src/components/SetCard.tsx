@@ -33,16 +33,36 @@ import {
 import { format } from 'date-fns';
 import { formatPrice as formatPriceUtil, convertFromHuf } from '../lib/currency';
 import { Modal } from './Modal';
-import { isDesktopApp } from '../lib/platform';
+import { hasLocalBrowser, lookupFetch } from '../lib/platform';
 import { identityFromQuotes, mergeLookupName } from '../lib/setIdentity';
+import {
+  checkSeriesFigures,
+  fetchSetFigures,
+  isMinifigureSeries,
+  wantsFigures,
+} from '../lib/minifigureSeries';
 import type { DelegateOutcome } from '../lib/desktopWorker';
 
 // Lazy so recharts (~350 kB with its d3 deps) is only fetched when a user
 // actually opens the price-history panel.
 const PriceHistoryChart = lazy(() => import('./PriceHistoryChart'));
 
+/**
+ * Asked by the header search (components/SetSearch.tsx): bring this card into
+ * view and flash it. With a `figureId` the card also turns to its series
+ * checklist and the figure is the one brought into view. A new `nonce` repeats
+ * the request for the same card.
+ */
+export interface SetCardFocus {
+  setId: string;
+  nonce: number;
+  figureId?: string;
+}
+
 interface SetCardProps {
   set: LegoSet;
+  /** Stable (the App's state object or null) so `React.memo` still holds. */
+  focus?: SetCardFocus | null;
   // These resolve so callers can await/catch them. They were typed as void,
   // which made the fire-and-forget call sites below silently unhandleable.
   onUpdate: (id: string, updates: Partial<LegoSet>) => Promise<void>;
@@ -64,6 +84,7 @@ interface SetCardProps {
 
 const SetCardComponent: React.FC<SetCardProps> = ({
   set,
+  focus = null,
   onUpdate,
   onDelete,
   getPriceHistory,
@@ -182,6 +203,38 @@ const SetCardComponent: React.FC<SetCardProps> = ({
     }
   }, [wantedFigures.length, isFlipped]);
 
+  // The header search asked for this card: open it up, turn to the checklist
+  // when a figure was asked for, bring the card (or the figure) to the middle of
+  // the screen and flash it for 1.6 s. The checklist appears after the flip
+  // animation, so wait for the figure to exist (at most 1.5 s).
+  const rootRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!focus) return;
+    setIsCollapsed(false);
+    if (focus.figureId) setIsFlipped(true);
+    let tries = 0;
+    const timer = setInterval(
+      () => {
+        tries += 1;
+        const root = rootRef.current;
+        const target = focus.figureId
+          ? Array.from(root?.querySelectorAll<HTMLElement>('[data-figure-id]') ?? []).find(
+              (e) => e.dataset.figureId === focus.figureId
+            )
+          : root;
+        if (!target && tries < 15) return;
+        clearInterval(timer);
+        const el = target ?? root;
+        if (!el) return;
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        el.classList.add('search-flash');
+        setTimeout(() => el.classList.remove('search-flash'), 1600);
+      },
+      focus.figureId ? 100 : 50
+    );
+    return () => clearInterval(timer);
+  }, [focus]);
+
   const toggleMinifigureStatus = (figureId: string, currentStatus?: MinifigureStatus) => {
     if (readOnly) return;
     const nextStatus: MinifigureStatus =
@@ -249,6 +302,47 @@ const SetCardComponent: React.FC<SetCardProps> = ({
     }
   }, [set.setNumber, set.status]);
 
+  // A series without figures (added before Brickset listed them) asks again
+  // when its card shows; checkSeriesFigures paces it.
+  const hasFigures = !!set.minifigures?.length;
+  const hasChecklist = hasFigures || isMinifigureSeries(set);
+  const seriesWithoutFigures = !readOnly && hasChecklist && !hasFigures;
+  useEffect(() => {
+    if (!seriesWithoutFigures) return;
+    void checkSeriesFigures(
+      { setNumber: set.setNumber, name: set.name },
+      { fetchImpl: lookupFetch }
+    ).then((figures) => {
+      if (!figures) return;
+      onUpdate(set.id, { minifigures: figures }).catch(() => {
+        /* useSets already surfaced the failure */
+      });
+    });
+  }, [seriesWithoutFigures, set.id, set.setNumber, set.name, onUpdate]);
+
+  const [checkingFigures, setCheckingFigures] = useState(false);
+  const [figureCheckNote, setFigureCheckNote] = useState<string | null>(null);
+  const checkFiguresNow = async () => {
+    setCheckingFigures(true);
+    setFigureCheckNote(null);
+    const figures = await fetchSetFigures(set.setNumber, { fetchImpl: lookupFetch }).catch(
+      () => null
+    );
+    if (figures?.length) {
+      await onUpdate(set.id, {
+        minifigures: figures,
+        minifiguresStatus: set.minifiguresStatus || {},
+      }).catch(() => {
+        /* useSets already surfaced the failure */
+      });
+    } else {
+      setFigureCheckNote(
+        figures ? 'Still none listed.' : 'The check did not get through. Try again later.'
+      );
+    }
+    setCheckingFigures(false);
+  };
+
   const refreshLegoData = async (updateInfo: boolean, updatePrice: boolean) => {
     if (updateInfo) setLoadingLegoInfo(true);
     if (updatePrice) setLoadingLegoPrice(true);
@@ -261,10 +355,10 @@ const SetCardComponent: React.FC<SetCardProps> = ({
       });
     }
 
-    // Website: the desktop app looks the set up with its own browser when it
-    // runs; the details arrive through the sets subscription.
+    // Website: the desktop app (or the local service) looks the set up with its
+    // own browser when it runs; the details arrive through the sets subscription.
     if (delegateRefresh) {
-      onStatusUpdate?.({ setId: set.setNumber, message: 'Looking up the set in the desktop app' });
+      onStatusUpdate?.({ setId: set.setNumber, message: 'Looking up the set on your PC' });
       if ((await delegateRefresh('details', [set.id])) === 'done') {
         if (updateInfo) setLoadingLegoInfo(false);
         if (updatePrice) setLoadingLegoPrice(false);
@@ -276,7 +370,7 @@ const SetCardComponent: React.FC<SetCardProps> = ({
     try {
       const shouldSkipImage = !updateInfo;
 
-      const res = await fetch(`/api/lego/${set.setNumber}?skipImage=${shouldSkipImage}`);
+      const res = await lookupFetch(`/api/lego/${set.setNumber}?skipImage=${shouldSkipImage}`);
       if (res.status === 429) {
         throw new Error('Rate limit exceeded (429)');
       }
@@ -295,27 +389,20 @@ const SetCardComponent: React.FC<SetCardProps> = ({
           updates.legoUrl = data.url || set.legoUrl;
         }
 
-        if (
-          (updates.name || '').toLowerCase().includes('minifigure') ||
-          set.setNumber.length > 5 ||
-          set.name.toLowerCase().includes('minifigure')
-        ) {
+        if (wantsFigures(set, updates.name)) {
           if (onStatusUpdate && !set.minifigures) {
             onStatusUpdate({
               setId: set.setNumber,
               message: 'Fetching Minifigures',
             });
           }
-          try {
-            const mfRes = await fetch(`/api/minifigures/${set.setNumber}`);
-            if (mfRes.ok) {
-              const mfData = await mfRes.json();
-              if (mfData.figures && mfData.figures.length > 0) {
-                updates.minifigures = mfData.figures;
-                updates.minifiguresStatus = set.minifiguresStatus || {};
-              }
-            }
-          } catch (e) {}
+          const figures = await fetchSetFigures(set.setNumber, { fetchImpl: lookupFetch }).catch(
+            () => null
+          );
+          if (figures && figures.length > 0) {
+            updates.minifigures = figures;
+            updates.minifiguresStatus = set.minifiguresStatus || {};
+          }
         }
       }
 
@@ -352,19 +439,21 @@ const SetCardComponent: React.FC<SetCardProps> = ({
     if (onStatusUpdate) {
       onStatusUpdate({
         setId: set.setNumber,
-        // The desktop app reads shop pages in its own browser, no AI involved.
-        message: isDesktopApp
+        // The desktop app or the local service reads shop pages in its own
+        // browser, no AI involved.
+        message: hasLocalBrowser()
           ? 'Reading market prices in the local browser'
           : 'Fetching Market Price using Gemini',
       });
     }
 
-    // Website: the desktop app reads the shops with its own browser when it
-    // runs (no AI); prices and history arrive through the sets subscription.
+    // Website: the desktop app (or the local service) reads the shops with its
+    // own browser when it runs (no AI); prices and history arrive through the
+    // sets subscription.
     if (delegateRefresh) {
       onStatusUpdate?.({
         setId: set.setNumber,
-        message: 'Reading market prices in the desktop app',
+        message: 'Reading market prices on your PC',
       });
       if ((await delegateRefresh('prices', [set.id])) === 'done') {
         setLoadingMarketPrices(false);
@@ -376,7 +465,7 @@ const SetCardComponent: React.FC<SetCardProps> = ({
 
     try {
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      const res = await fetch(`/api/prices/${set.setNumber}`, {
+      const res = await lookupFetch(`/api/prices/${set.setNumber}`, {
         method: 'POST',
         headers,
         body: JSON.stringify({ sources: priceSources }),
@@ -493,6 +582,7 @@ const SetCardComponent: React.FC<SetCardProps> = ({
 
   return (
     <motion.div
+      ref={rootRef}
       layout
       initial={{ opacity: 0, scale: 0.95 }}
       animate={{ opacity: 1, scale: 1 }}
@@ -570,7 +660,7 @@ const SetCardComponent: React.FC<SetCardProps> = ({
                         <span className="text-xs uppercase font-bold mt-1">No Image</span>
                       </div>
                     )}
-                    {set.minifigures && set.minifigures.length > 0 && (
+                    {hasChecklist && (
                       <button
                         onClick={() => setIsFlipped(true)}
                         className="absolute bottom-2 left-2 right-2 z-20 bg-lego-blue hover:bg-blue-600 text-white text-[10px] font-black uppercase tracking-wider py-1.5 rounded opacity-100 md:opacity-0 md:group-hover:opacity-100 transition-opacity"
@@ -1123,79 +1213,105 @@ const SetCardComponent: React.FC<SetCardProps> = ({
                     Back to Info <ArrowRight size={12} />
                   </button>
                 </div>
-                <div className="p-4 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4 max-h-[60vh] overflow-y-auto w-full">
-                  {set.minifigures?.map((fig) => {
-                    const status = set.minifiguresStatus?.[fig.id] || 'none';
-                    return (
-                      <div
-                        key={fig.id}
-                        className="bg-white border-2 border-black rounded shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] flex flex-col group relative overflow-hidden transition-all hover:-translate-y-1 hover:shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] min-h-[220px]"
+                {!hasFigures ? (
+                  <div className="p-6 flex flex-col items-center gap-3 text-center">
+                    <p className="text-sm font-bold text-gray-700">
+                      No figures are listed for this series yet.
+                    </p>
+                    <p className="text-xs text-gray-500 max-w-xs">
+                      They usually appear around its release. This card looks again every day.
+                    </p>
+                    {!readOnly && (
+                      <button
+                        onClick={checkFiguresNow}
+                        disabled={checkingFigures}
+                        className="text-[10px] font-black uppercase text-white bg-lego-blue hover:bg-blue-600 py-1.5 px-3 rounded transition-colors disabled:opacity-50"
                       >
-                        <div className="h-32 min-h-32 bg-gray-50 p-2 relative flex items-center justify-center border-b-2 border-black shrink-0">
-                          {fig.image ? (
-                            <img
-                              src={fig.image}
-                              alt={fig.name}
-                              className="w-full h-full object-contain"
-                              referrerPolicy="no-referrer"
-                            />
-                          ) : (
-                            <AlertCircle className="text-gray-300" />
-                          )}
-                          {status === 'got' && (
-                            <div className="absolute inset-0 bg-green-500/20 backdrop-blur-[1px] flex items-center justify-center">
-                              <CheckCircle className="text-green-600 drop-shadow-[0_4px_4px_rgba(0,0,0,0.5)] w-12 h-12" />
-                            </div>
-                          )}
-                          {status === 'wanted' && (
-                            <div className="absolute inset-0 bg-lego-blue/10 flex items-start justify-end p-2 pointer-events-none">
-                              <Star className="text-lego-blue fill-lego-blue drop-shadow w-5 h-5" />
-                            </div>
-                          )}
-                        </div>
-                        <div className="p-2 flex-grow flex flex-col">
-                          <span className="text-[9px] font-black text-gray-400 leading-none uppercase shrink-0">
-                            {fig.id}
-                          </span>
-                          <h4 className="text-[11px] font-bold leading-tight my-1.5 shrink-0 line-clamp-3">
-                            {fig.name}
-                          </h4>
-                          <div className="mt-auto flex gap-1 content-end pt-2 shrink-0">
-                            <button
-                              onClick={() =>
-                                toggleMinifigureStatus(
-                                  fig.id,
-                                  status === 'wanted' ? 'wanted' : 'none'
-                                )
-                              }
-                              className={`flex-1 py-1.5 flex items-center justify-center rounded border border-black transition-colors ${status === 'wanted' ? 'bg-lego-blue text-white shadow-[1px_1px_0px_0px_rgba(0,0,0,1)]' : 'bg-gray-50 text-gray-400 hover:bg-gray-100'}`}
-                              title="Want it"
-                              aria-label="Mark minifigure as wanted"
-                            >
-                              <Star
-                                size={12}
-                                className={status === 'wanted' ? 'fill-current' : ''}
+                        {checkingFigures ? 'Checking...' : 'Check now'}
+                      </button>
+                    )}
+                    {figureCheckNote && (
+                      <p className="text-xs text-gray-500" role="status">
+                        {figureCheckNote}
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <div className="p-4 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4 max-h-[60vh] overflow-y-auto w-full">
+                    {set.minifigures?.map((fig) => {
+                      const status = set.minifiguresStatus?.[fig.id] || 'none';
+                      return (
+                        <div
+                          key={fig.id}
+                          data-figure-id={fig.id}
+                          className="bg-white border-2 border-black rounded shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] flex flex-col group relative overflow-hidden transition-all hover:-translate-y-1 hover:shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] min-h-[220px]"
+                        >
+                          <div className="h-32 min-h-32 bg-gray-50 p-2 relative flex items-center justify-center border-b-2 border-black shrink-0">
+                            {fig.image ? (
+                              <img
+                                src={fig.image}
+                                alt={fig.name}
+                                className="w-full h-full object-contain"
+                                referrerPolicy="no-referrer"
                               />
-                            </button>
-                            <button
-                              onClick={() =>
-                                toggleMinifigureStatus(
-                                  fig.id,
-                                  status === 'got' ? 'got' : status === 'wanted' ? 'got' : 'none'
-                                )
-                              }
-                              className={`flex-1 py-1.5 flex items-center justify-center rounded border border-black transition-colors ${status === 'got' ? 'bg-green-500 text-white shadow-[1px_1px_0px_0px_rgba(0,0,0,1)]' : 'bg-gray-50 text-gray-400 hover:bg-gray-100'}`}
-                              title="Got it"
-                              aria-label="Mark minifigure as collected"
-                            >
-                              <Check size={12} strokeWidth={status === 'got' ? 3 : 2} />
-                            </button>
+                            ) : (
+                              <AlertCircle className="text-gray-300" />
+                            )}
+                            {status === 'got' && (
+                              <div className="absolute inset-0 bg-green-500/20 backdrop-blur-[1px] flex items-center justify-center">
+                                <CheckCircle className="text-green-600 drop-shadow-[0_4px_4px_rgba(0,0,0,0.5)] w-12 h-12" />
+                              </div>
+                            )}
+                            {status === 'wanted' && (
+                              <div className="absolute inset-0 bg-lego-blue/10 flex items-start justify-end p-2 pointer-events-none">
+                                <Star className="text-lego-blue fill-lego-blue drop-shadow w-5 h-5" />
+                              </div>
+                            )}
+                          </div>
+                          <div className="p-2 flex-grow flex flex-col">
+                            <span className="text-[9px] font-black text-gray-400 leading-none uppercase shrink-0">
+                              {fig.id}
+                            </span>
+                            <h4 className="text-[11px] font-bold leading-tight my-1.5 shrink-0 line-clamp-3">
+                              {fig.name}
+                            </h4>
+                            <div className="mt-auto flex gap-1 content-end pt-2 shrink-0">
+                              <button
+                                onClick={() =>
+                                  toggleMinifigureStatus(
+                                    fig.id,
+                                    status === 'wanted' ? 'wanted' : 'none'
+                                  )
+                                }
+                                className={`flex-1 py-1.5 flex items-center justify-center rounded border border-black transition-colors ${status === 'wanted' ? 'bg-lego-blue text-white shadow-[1px_1px_0px_0px_rgba(0,0,0,1)]' : 'bg-gray-50 text-gray-400 hover:bg-gray-100'}`}
+                                title="Want it"
+                                aria-label="Mark minifigure as wanted"
+                              >
+                                <Star
+                                  size={12}
+                                  className={status === 'wanted' ? 'fill-current' : ''}
+                                />
+                              </button>
+                              <button
+                                onClick={() =>
+                                  toggleMinifigureStatus(
+                                    fig.id,
+                                    status === 'got' ? 'got' : status === 'wanted' ? 'got' : 'none'
+                                  )
+                                }
+                                className={`flex-1 py-1.5 flex items-center justify-center rounded border border-black transition-colors ${status === 'got' ? 'bg-green-500 text-white shadow-[1px_1px_0px_0px_rgba(0,0,0,1)]' : 'bg-gray-50 text-gray-400 hover:bg-gray-100'}`}
+                                title="Got it"
+                                aria-label="Mark minifigure as collected"
+                              >
+                                <Check size={12} strokeWidth={status === 'got' ? 3 : 2} />
+                              </button>
+                            </div>
                           </div>
                         </div>
-                      </div>
-                    );
-                  })}
-                </div>
+                      );
+                    })}
+                  </div>
+                )}
               </motion.div>
             )}
           </AnimatePresence>
@@ -1212,7 +1328,8 @@ const SetCardComponent: React.FC<SetCardProps> = ({
                   exit={{ scale: 0.95 }}
                   className="bg-white rounded-xl shadow-2xl p-6 w-full max-w-sm relative"
                 >
-                  <button title="Close"
+                  <button
+                    title="Close"
                     onClick={() => setShowOrderDialog(false)}
                     aria-label="Close"
                     className="absolute top-4 right-4 text-gray-400 hover:text-gray-900"
