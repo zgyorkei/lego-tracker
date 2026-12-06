@@ -7,11 +7,12 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   BACKUP_NOT_SET_UP,
   memoryLogger,
   registerService,
+  setLeaseApp,
   startServiceHost,
   updateSettings,
   type ServiceHost,
@@ -19,10 +20,15 @@ import {
 import {
   ACCOUNT_DOC,
   BACKUP_AT,
+  DATABASE_UNUSABLE,
+  DATABASE_VARIABLE,
+  DEFAULT_DATABASE_WARNING,
   KEY_UNUSABLE,
   KEY_VARIABLE,
   NOT_SET_UP,
   backupAccount,
+  backupDatabase,
+  backupFirestore,
   backupRoot,
   backupSpec,
   noFirestoreNote,
@@ -118,12 +124,153 @@ describe('the service account key lt-backup reads Firestore with', () => {
   });
 });
 
+describe('which Firestore database lt-backup reads', () => {
+  // The live site's named database (a database id is not a secret).
+  const NAMED = 'ai-studio-1194a9a5-a224-4199-91a2-12532db60a46';
+  const PROJECT = 'gen-lang-client-0093247413';
+  let home: string;
+  let keyFile: string;
+  const ctx = () => ({ app: 'lego-tracker', dataDir: path.join(home, 'data', 'lt-backup') });
+  const keyEnv = (more: Record<string, string> = {}) => ({ [KEY_VARIABLE]: keyFile, ...more });
+  const warnings = () => {
+    const lines: string[] = [];
+    return { lines, warn: (m: string) => lines.push(m) };
+  };
+
+  beforeEach(() => {
+    home = fs.mkdtempSync(path.join(os.tmpdir(), 'lt-backup-db-'));
+    // Only the shape of a key file (never signed with): nothing here is a credential.
+    keyFile = path.join(home, 'key.json');
+    fs.writeFileSync(
+      keyFile,
+      JSON.stringify({
+        type: 'service_account',
+        project_id: PROJECT,
+        client_email: 'brick-tracker-service@example.iam.gserviceaccount.com',
+        private_key: '-----BEGIN PRIVATE KEY-----\nnot-a-real-key\n-----END PRIVATE KEY-----\n',
+      })
+    );
+    // Solo: the lease names no Firestore for any app.
+    updateSettings(home, () => {});
+  });
+
+  afterEach(() => {
+    fs.rmSync(home, { recursive: true, force: true });
+  });
+
+  it('names the database variable the user sets on the PC', () => {
+    expect(DATABASE_VARIABLE).toBe('BRICK_TRACKER_FIRESTORE_DATABASE');
+  });
+
+  it('is the one BRICK_TRACKER_FIRESTORE_DATABASE names when the key file is used and the lease is solo', () => {
+    const w = warnings();
+    const target = backupFirestore(ctx(), keyEnv({ [DATABASE_VARIABLE]: ` ${NAMED} ` }), w.warn);
+    expect(target).toMatchObject({ projectId: PROJECT, databaseId: NAMED });
+    expect(w.lines).toEqual([]);
+  });
+
+  it('is the same with no settings file at all (no lease)', () => {
+    fs.rmSync(path.join(home, 'service.json'), { force: true });
+    const target = backupFirestore(ctx(), keyEnv({ [DATABASE_VARIABLE]: NAMED }));
+    expect(target).toMatchObject({ projectId: PROJECT, databaseId: NAMED });
+  });
+
+  it('takes a lease entry with no database, using the variable for the database', () => {
+    setLeaseApp(home, 'lego-tracker', { projectId: PROJECT, keyFile });
+    const target = backupFirestore(ctx(), keyEnv({ [DATABASE_VARIABLE]: NAMED }));
+    expect(target).toMatchObject({ projectId: PROJECT, databaseId: NAMED });
+  });
+
+  it('is the lease entry own database when it names one, whatever the variable says', () => {
+    setLeaseApp(home, 'lego-tracker', {
+      projectId: PROJECT,
+      keyFile,
+      databaseId: 'lease-database',
+    });
+    const w = warnings();
+    const target = backupFirestore(ctx(), keyEnv({ [DATABASE_VARIABLE]: NAMED }), w.warn);
+    expect(target).toMatchObject({ databaseId: 'lease-database' });
+    // The lease wins even over an id that would be refused: nothing to refuse, nothing to warn about.
+    expect(
+      backupFirestore(ctx(), keyEnv({ [DATABASE_VARIABLE]: 'NOT valid' }), w.warn)
+    ).toMatchObject({ databaseId: 'lease-database' });
+    expect(w.lines).toEqual([]);
+  });
+
+  it('refuses a variable that is not a database id: nothing is read, and the variable is named', () => {
+    for (const bad of [
+      'NOT valid',
+      'Upper-Case',
+      'a/b',
+      '../other',
+      'ab',
+      '-leading',
+      'x'.repeat(64),
+    ]) {
+      const w = warnings();
+      expect(backupFirestore(ctx(), keyEnv({ [DATABASE_VARIABLE]: bad }), w.warn)).toBeNull();
+      expect(w.lines).toEqual([DATABASE_UNUSABLE]);
+    }
+    expect(DATABASE_UNUSABLE).toContain(DATABASE_VARIABLE);
+    expect(DATABASE_UNUSABLE).not.toContain('a/b');
+  });
+
+  it('accepts (default) when the user says so, without a warning', () => {
+    const w = warnings();
+    const target = backupFirestore(ctx(), keyEnv({ [DATABASE_VARIABLE]: '(default)' }), w.warn);
+    expect(target).toMatchObject({ databaseId: '(default)' });
+    expect(w.lines).toEqual([]);
+  });
+
+  it('keeps (default) without the variable and warns once, naming it', () => {
+    const unsets: Record<string, string>[] = [{}, { [DATABASE_VARIABLE]: '   ' }];
+    for (const unset of unsets) {
+      const w = warnings();
+      const target = backupFirestore(ctx(), keyEnv(unset), w.warn);
+      expect(target).toMatchObject({ projectId: PROJECT, databaseId: '(default)' });
+      expect(w.lines).toEqual([DEFAULT_DATABASE_WARNING]);
+    }
+    expect(DEFAULT_DATABASE_WARNING).toContain(DATABASE_VARIABLE);
+    expect(DEFAULT_DATABASE_WARNING).toContain(KEY_VARIABLE);
+  });
+
+  it('leaves the lease key alone: the variable counts only with the key file variable', () => {
+    setLeaseApp(home, 'lego-tracker', { projectId: PROJECT, keyFile });
+    const w = warnings();
+    const env = { [DATABASE_VARIABLE]: NAMED };
+    expect(backupFirestore(ctx(), env, w.warn)).toMatchObject({ databaseId: '(default)' });
+    expect(w.lines).toEqual([]);
+  });
+
+  it('says what is missing, not the database, when the key file gives nothing', () => {
+    const w = warnings();
+    const env = { [KEY_VARIABLE]: path.join(home, 'gone.json'), [DATABASE_VARIABLE]: NAMED };
+    expect(backupFirestore(ctx(), env, w.warn)).toBeNull();
+    expect(w.lines).toEqual([KEY_UNUSABLE]);
+    const none = warnings();
+    expect(backupFirestore(ctx(), { [DATABASE_VARIABLE]: NAMED }, none.warn)).toBeNull();
+    expect(none.lines).toEqual([NOT_SET_UP]);
+  });
+
+  it('changes nothing else of what the kit found', () => {
+    const found = { projectId: 'p-roject', databaseId: '(default)', token: async () => 't' };
+    const out = backupDatabase(found, undefined, {
+      [KEY_VARIABLE]: 'k',
+      [DATABASE_VARIABLE]: NAMED,
+    });
+    expect(out).toEqual({ ...found, databaseId: NAMED });
+    expect(out?.token).toBe(found.token);
+    expect(backupDatabase(null, undefined, { [KEY_VARIABLE]: 'k' })).toBeNull();
+  });
+});
+
 describe('the lt-backup service in the kit host', () => {
   const ORIGIN = 'https://lego-tracker.example';
   const VARIABLES = [
     'BRICK_TRACKER_UID',
     'BRICK_TRACKER_BACKUP_DIR',
     'BRICK_TRACKER_FIRESTORE_KEY_FILE',
+    'BRICK_TRACKER_FIRESTORE_DATABASE',
   ] as const;
   const saved = VARIABLES.map((v) => process.env[v]);
   let home: string;

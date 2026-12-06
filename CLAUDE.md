@@ -433,7 +433,18 @@ exclusive.
   (never DPAPI, safeStorage, Credential Manager or keytar); its project is
   the key's `project_id`. The shared lease's key file is the way only while the
   variable is not set, and with neither the service says Firestore is not set
-  up and writes nothing. A body Firestore sends that cannot be read (a reset
+  up and writes nothing. The app's data lives in a **named** database (the
+  website's `VITE_FIREBASE_DATABASE_ID`), but `leaseFirestoreOf` answers
+  `(default)` when the lease names none, so with the key file variable and no
+  database in the lease (solo, none, or an entry without `databaseId`)
+  `backupFirestore` (`service/backupService.ts`) takes the id from the
+  non-secret `BRICK_TRACKER_FIRESTORE_DATABASE`: an invalid id (`isDatabaseId`,
+  `service/firestoreTarget.ts`) is refused (nothing is backed up, a warning
+  names the variable), unset keeps `(default)` with one warning naming it. A
+  lease entry's `databaseId` always wins, and the variable is ignored when the
+  lease's own key is used (key file variable unset). `lt-prices` reads
+  Firestore only through the lease entry (`leaseFirestore`) and has no key file
+  variable, so none of this applies to it. A body Firestore sends that cannot be read (a reset
   while streaming, a proxy's page, a 200 that is not a page) fails the whole
   run, so a copy is whole or not made and the earlier files stay.
   The service account is not held to the rules, so `backupSpec` names exactly

@@ -65,6 +65,26 @@ Install as a Chrome app: open the site in Chrome, menu, Cast, save and share,
 Install page as app. Sign-in (Firebase browser flow) and offline reading are
 the site's own and do not change.
 
+### Local services (the Chrome app's backup)
+
+The `lt-backup` service (`service/backup.mjs`, run by desktop-kit's local
+service host) copies the account's Firestore data to this PC every day at
+05:00. With no shared lease entry for the app, it reads Firestore with a
+service account key file you point it at through two environment variables
+on this PC (user variables, never in a repository):
+
+| Variable | Value |
+|---|---|
+| `BRICK_TRACKER_FIRESTORE_KEY_FILE` | The absolute path of the service account key's JSON file, kept outside every repository. A path, not the key itself. |
+| `BRICK_TRACKER_FIRESTORE_DATABASE` | The id of the Firestore database the app uses: the website's `VITE_FIREBASE_DATABASE_ID`, for example `ai-studio-1194a9a5-a224-4199-91a2-12532db60a46`. It is not a secret. |
+
+The app's data lives in a named database, not `(default)`. Without
+`BRICK_TRACKER_FIRESTORE_DATABASE` the backup reads `(default)`, which is empty,
+and the service log warns and names the variable. An id that is not a
+database id is refused and nothing is backed up. A database named by the
+shared lease's entry for the app wins over the variable. Restart the service
+after setting either variable.
+
 ## Deployment
 
 Deployment targets **Vercel**, configured by `vercel.json`:

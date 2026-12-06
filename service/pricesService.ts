@@ -9,16 +9,9 @@
 //   POST /refresh  start a refresh now (202), or 409 while one runs
 //   POST /account  { uid, replace? }: the account the Chrome app is signed in to
 
-import fs from 'node:fs';
 import type http from 'node:http';
 import path from 'node:path';
-import {
-  isFirestoreLease,
-  parseSettings,
-  serviceAccountToken,
-  settingsFile,
-  type ServiceContext,
-} from 'desktop-kit/service';
+import { serviceAccountToken, type ServiceContext } from 'desktop-kit/service';
 import {
   batchMarketPrices,
   minifiguresViaBrowser,
@@ -29,6 +22,7 @@ import {
 import { isValidDocId } from '../lib/data/ids.js';
 import type { MarketPrices } from '../src/types';
 import { createFirestoreRest, type FirestoreRest } from './firestoreRest';
+import { leaseEntry } from './firestoreTarget';
 import { createKitPriceScraper } from './kitScraper';
 import { createRefreshJob, DAILY_AT, type RefreshJob } from './refresh';
 import { startRequestWorker } from './worker';
@@ -45,17 +39,7 @@ export const NOT_SET_UP =
  * or none, or the app is not in it). Read only, from the host's own folder
  * (a service's dataDir is <home>/data/<name>).
  */
-export function leaseFirestore(home: string) {
-  let raw: unknown;
-  try {
-    raw = JSON.parse(fs.readFileSync(settingsFile(home), 'utf8'));
-  } catch {
-    return null;
-  }
-  const settings = parseSettings(raw);
-  if (!isFirestoreLease(settings.lease)) return null;
-  return settings.lease.firestore.apps[APP] ?? null;
-}
+export const leaseFirestore = (home: string) => leaseEntry(home, APP);
 
 function sendJson(res: http.ServerResponse, status: number, body: unknown): void {
   const text = JSON.stringify(body);
