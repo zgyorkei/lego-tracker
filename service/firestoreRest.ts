@@ -8,6 +8,7 @@
 // app's own clients write.
 
 import { decodeFirestoreFields } from '../lib/server-api.js';
+import { DATABASE_ID } from './firestoreTarget';
 
 export const FIRESTORE_URL = 'https://firestore.googleapis.com/v1';
 
@@ -72,7 +73,6 @@ export function encodeFields(data: Record<string, unknown>): Record<string, unkn
 /** Firestore's answers that mean "the precondition did not hold". */
 const CONFLICT = new Set(['ALREADY_EXISTS', 'FAILED_PRECONDITION', 'ABORTED', 'NOT_FOUND']);
 const PROJECT_ID = /^[a-z][a-z0-9-]{4,28}[a-z0-9]$/;
-const DATABASE_ID = /^(\(default\)|[a-z][a-z0-9-]{2,61}[a-z0-9])$/;
 
 /** A document as the REST API sends it. */
 interface RawDoc {
