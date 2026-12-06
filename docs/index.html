@@ -204,7 +204,6 @@
       <div class="cta">
         <a class="btn" href="https://lego.gykovacszoltan.hu/">Try the demo</a>
         <a class="btn blue" href="#setup">Set up your own</a>
-        <a class="btn red" href="https://github.com/zgyorkei/lego-tracker/releases/latest/download/Brick-Tracker-Setup.exe">Download for Windows</a>
         <a class="btn alt" href="https://github.com/zgyorkei/lego-tracker">Source on GitHub</a>
       </div>
     </div>
@@ -557,7 +556,7 @@
       <li><strong>Your sets on your PC.</strong> It keeps every set as files on the PC: with Firebase as a live copy and a backup, or on its own with no Firebase at all; see <a href="#d-storage">where your sets are kept</a>.</li>
       <li><strong>Everything else is identical:</strong> the same screens, the same account, the same data.</li>
     </ul>
-    <p><a class="btn red" href="https://github.com/zgyorkei/lego-tracker/releases/latest/download/Brick-Tracker-Setup.exe">Download for Windows</a> &nbsp;installer, about 240 MB. Run it and follow <a href="#setup-desktop">the setup steps</a>.</p>
+    <p class="callout warn"><strong>The Windows installer is retired.</strong> Brick Tracker no longer ships an Electron desktop build or an installer. Install the website as an app from Chrome or Edge instead (see <a href="#setup-install">step 7</a>); the timed work (the 4AM refresh and the website's requests) runs in the local service, which is set up separately. The text below describes the retired build.</p>
   </section>
 
   <section id="d-storage" class="prose">
@@ -622,8 +621,8 @@
       <li>Closing the window keeps the app in the tray, so the 4AM refresh and the website's requests still happen. Quit from the tray menu.</li>
       <li>It starts with Windows, straight into the tray; the tray menu's <em>Start with Windows</em> turns that off.</li>
       <li>Sign-in opens Google in your normal browser, because Google does not allow signing in inside embedded browsers.</li>
-      <li>To update, run the newer installer: it offers to close the running app and replaces it in place.</li>
-      <li>To remove it, uninstall <em>Brick Tracker</em> from Windows' list of apps. Your setup and sign-in stay in <code>%APPDATA%\Brick Tracker</code>, ready for a reinstall.</li>
+      <li>There is no installer or in-app updater any more: the installed Chrome app updates with the website.</li>
+      <li>An old Electron install can be removed by uninstalling <em>Brick Tracker</em> from Windows' list of apps. Its setup stays in <code>%APPDATA%\Brick Tracker</code> until you delete that folder.</li>
     </ul>
   </section>
 
@@ -831,33 +830,8 @@ SESSION_SECRET=at-least-32-random-characters</code></pre>
     </div>
 
     <div class="step" id="setup-desktop">
-      <h3>The desktop app <span class="opt">Windows; optional with Firebase</span></h3>
-      <p><strong>a. A sign-in client.</strong> In the <a href="https://console.cloud.google.com/">Google Cloud console</a>, open the project Firebase created, or the one from step 3. Desktop only, with no website: create a project (the project picker at the top &rarr; <em>New project</em>).</p>
-      <ol>
-        <li><em>APIs &amp; Services</em> &rarr; <em>OAuth consent screen</em>: it already exists for Firebase's web sign-in or from step 3. Desktop only: <em>Google Auth Platform</em> &rarr; <em>Get started</em>, with an app name, a support email and audience <em>External</em>; it needs no scopes added. Make sure its publishing status is <strong>In production</strong> (in "Testing", sign-ins expire every 7 days and only listed test users can sign in). The app asks for name and email, plus its own Drive folder when you allow Drive, so no Google review is needed.</li>
-        <li><em>Credentials</em> &rarr; <em>Create credentials</em> &rarr; <em>OAuth client ID</em> &rarr; type <strong>Desktop app</strong> &rarr; <em>Create</em> &rarr; <em>Download JSON</em>.</li>
-      </ol>
-      <p><strong>b. Get the installer.</strong> It carries no Firebase project, yours or anybody's: each install is connected to a project in its own setup window (step d), so the same build works for everyone.</p>
-      <p><a class="btn red" href="https://github.com/zgyorkei/lego-tracker/releases/latest/download/Brick-Tracker-Setup.exe">Download for Windows</a> &nbsp;installer, about 240 MB (<a href="https://github.com/zgyorkei/lego-tracker/releases">all releases</a>)</p>
-      <p>Or build it yourself from your fork, or from a clone of the repository if you have no website; it needs no <code>.env</code>, but it does need <a href="https://www.7-zip.org/">7-Zip</a> 26.03 or newer installed (in <code>C:\Program Files\7-Zip</code>, or point <code>SEVENZIP_PATH</code> at its <code>7z.exe</code>):</p>
-<pre><code>cd desktop
-npm install
-npx playwright install chromium
-npm run dist</code></pre>
-      <p>This builds the website, bundles Chromium, and writes <code>desktop\release\&lt;version&gt;-&lt;date&gt;\</code> with <code>Brick-Tracker-Setup.exe</code>.</p>
-      <p><strong>c. Install it.</strong> Run <code>Brick-Tracker-Setup.exe</code> (no admin rights needed). It installs the app to <code>%LOCALAPPDATA%\Programs\Brick Tracker</code>, adds a Start menu shortcut, makes it start with Windows, and starts it. It can be removed again from Windows' list of apps; your settings in <code>%APPDATA%\Brick Tracker</code> are kept. The app is not code-signed, so Windows SmartScreen may warn the first time: <em>More info</em> &rarr; <em>Run anyway</em>.</p>
-      <p><strong>d. Connect it.</strong> The first start opens the setup window:</p>
-      <ul>
-        <li><strong>Where your sets are kept:</strong> <em>On this PC only</em> (without Firebase) or <em>Firebase + a copy on this PC</em> (the first-run choice); see <a href="#d-storage">the difference</a>.</li>
-        <li><strong>Firebase config</strong>, with Firebase only: paste the <code>firebaseConfig</code> snippet from step 2 as the console shows it, and the database ID if it is not <code>(default)</code>.</li>
-        <li><strong>Website address:</strong> your site from step 6 (for example <code>https://bricks.example.com</code>). Gift-registry and Planned Sets links point there, since the app itself runs on <code>localhost</code>, which nobody else can open. Optional on this PC only.</li>
-        <li><strong>Let my phone and website reach this PC's copy (Google Drive):</strong> tick it when you did step 3. The website reads this PC's copy through your Drive (<a href="#s-drive">how</a>).</li>
-        <li><strong>Google sign-in client:</strong> choose the JSON downloaded in step a.</li>
-        <li><strong>Gemini API key</strong>, optional: only for teaching new shops. It is kept in Windows Credential Manager, never in a file or a build.</li>
-      </ul>
-      <p>The settings are saved in <code>%APPDATA%\Brick Tracker</code>. The tray menu's <em>Settings...</em> opens the window again; saving restarts the app.</p>
-      <p><strong>e. Sign in.</strong> <em>Login with Google</em>: Google opens in your normal browser; approve (with Drive allowed, tick Google Drive there too), and you are signed in. If you allow Drive later, the storage pill in the header offers <em>Connect Google Drive</em>. From then on the app lives in the tray, refreshes at 4AM, and does the website's refreshes while it runs.</p>
-      <p class="callout warn">If you build from a terminal inside VS Code, <code>npm start</code> already copes with VS Code's <code>ELECTRON_RUN_AS_NODE</code> variable; other Electron tools may need it cleared.</p>
+      <h3>The desktop app <span class="opt">Retired</span></h3>
+      <p class="callout warn"><strong>The Electron desktop app and its Windows installer are retired.</strong> There is no installer to download, no <code>npm run dist</code> build, no sign-in client file for the desktop and no in-app updater. Install the website as an app from Chrome or Edge (step 7 above) and sign in with Google there. The timed work (the 4AM price refresh and the website&#39;s refresh requests) runs in the local service, which is set up on the PC that should do it; see the <code>service</code> folder of the repository.</p>
     </div>
   </div>
   </section>
@@ -877,7 +851,7 @@ npm run dist</code></pre>
     <div class="section-head"><h2>Updating</h2></div>
     <ul>
       <li><strong>Website:</strong> sync your fork with the original on GitHub (<em>Sync fork</em>); Vercel deploys it. If <code>firestore.rules</code> changed, paste it into the Firebase console again.</li>
-      <li><strong>Desktop app:</strong> download the newest release (or pull and run <code>npm run dist</code> in <code>desktop</code> again), and run the new <code>Brick-Tracker-Setup.exe</code>; it offers to close the running app and replaces it in place. Your sign-in and settings are kept.</li>
+      <li><strong>Installed Chrome app:</strong> it updates with the website. The retired Electron installer and its updater are gone.</li>
     </ul>
   </section>
 
