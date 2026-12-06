@@ -191,14 +191,22 @@ describe('which Firestore database lt-backup reads', () => {
     const target = backupFirestore(ctx(), keyEnv({ [DATABASE_VARIABLE]: NAMED }), w.warn);
     expect(target).toMatchObject({ databaseId: 'lease-database' });
     // The lease wins even over an id that would be refused: nothing to refuse, nothing to warn about.
-    expect(backupFirestore(ctx(), keyEnv({ [DATABASE_VARIABLE]: 'NOT valid' }), w.warn)).toMatchObject(
-      { databaseId: 'lease-database' }
-    );
+    expect(
+      backupFirestore(ctx(), keyEnv({ [DATABASE_VARIABLE]: 'NOT valid' }), w.warn)
+    ).toMatchObject({ databaseId: 'lease-database' });
     expect(w.lines).toEqual([]);
   });
 
   it('refuses a variable that is not a database id: nothing is read, and the variable is named', () => {
-    for (const bad of ['NOT valid', 'Upper-Case', 'a/b', '../other', 'ab', '-leading', 'x'.repeat(64)]) {
+    for (const bad of [
+      'NOT valid',
+      'Upper-Case',
+      'a/b',
+      '../other',
+      'ab',
+      '-leading',
+      'x'.repeat(64),
+    ]) {
       const w = warnings();
       expect(backupFirestore(ctx(), keyEnv({ [DATABASE_VARIABLE]: bad }), w.warn)).toBeNull();
       expect(w.lines).toEqual([DATABASE_UNUSABLE]);
@@ -215,7 +223,8 @@ describe('which Firestore database lt-backup reads', () => {
   });
 
   it('keeps (default) without the variable and warns once, naming it', () => {
-    for (const unset of [{}, { [DATABASE_VARIABLE]: '   ' }]) {
+    const unsets: Record<string, string>[] = [{}, { [DATABASE_VARIABLE]: '   ' }];
+    for (const unset of unsets) {
       const w = warnings();
       const target = backupFirestore(ctx(), keyEnv(unset), w.warn);
       expect(target).toMatchObject({ projectId: PROJECT, databaseId: '(default)' });
@@ -245,7 +254,10 @@ describe('which Firestore database lt-backup reads', () => {
 
   it('changes nothing else of what the kit found', () => {
     const found = { projectId: 'p-roject', databaseId: '(default)', token: async () => 't' };
-    const out = backupDatabase(found, undefined, { [KEY_VARIABLE]: 'k', [DATABASE_VARIABLE]: NAMED });
+    const out = backupDatabase(found, undefined, {
+      [KEY_VARIABLE]: 'k',
+      [DATABASE_VARIABLE]: NAMED,
+    });
     expect(out).toEqual({ ...found, databaseId: NAMED });
     expect(out?.token).toBe(found.token);
     expect(backupDatabase(null, undefined, { [KEY_VARIABLE]: 'k' })).toBeNull();
