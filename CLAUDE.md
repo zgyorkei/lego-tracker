@@ -19,10 +19,9 @@ npm run format     # prettier --write .  (format:check is the CI variant)
 ```
 
 CI (`.github/workflows/ci.yml`) gates typecheck, lint, format:check, test and
-build, plus `npm --prefix desktop ci` and the desktop typecheck (no Electron
-or Playwright binaries; tsc comes from the root install). Run
-`npm run format` before committing. Prettier covers `desktop/`
-too; `docs/`, `scripts/` and `*.md` are ignored (`.prettierignore`).
+build, plus `npm --prefix service ci` (no browser download). Run
+`npm run format` before committing. `docs/`, `scripts/` and `*.md` are
+ignored by Prettier (`.prettierignore`).
 `endOfLine` is `auto` because Windows checkouts here are CRLF (`core.autocrlf`)
 and CI's are LF; do not change it to `lf`. The one-time format pass is listed
 in `.git-blame-ignore-revs` (GitHub applies it; locally run
@@ -60,7 +59,14 @@ memory only (`offlineCacheFor`, `src/lib/offlineCopy.ts`), because its own
 local copy is its offline store and a second persistent write queue beside
 the push queue would send an edit twice.
 
-**The desktop app is local-first** (local-storage plan, Phases 2-3): it reads
+**Retired (CHROME.RETIRE): the Electron desktop app.** `desktop/` is gone, so
+the paragraphs below that describe its main process (the local-first store and
+its `store` IPC bridge, the Drive publisher and inbox in `desktop/src/drive/`,
+the Google session and its `safeStorage` token, the setup window, the
+packaging) say how it worked up to that commit; read them in git history with
+the code. The page code that still reads the bridge is dead (always false).
+
+**The desktop app was local-first** (local-storage plan, Phases 2-3): it read
 and writes its copy in `<userData>/data/<googleSub>/` through `LocalBackend`
 and the `store` IPC bridge (`lib/data/storeBridge.ts`, `desktop/src/store/`),
 and `src/data/firestoreSync.ts` keeps that copy and Firestore in step (pull
@@ -475,12 +481,17 @@ exclusive.
   holds it until read) and the toast shows once; a system notification joins
   only while the page is hidden and the user already allowed them (the app
   never asks for the permission).
-- **The desktop app (`desktop/`) is its own npm package**, so Electron and
-  Playwright never reach the Vercel install. It reuses `registerApiRoutes`,
-  passing `{ scraper }` to swap Gemini for Playwright in the price routes; do
-  not fork the routes. Scraper launch settings (bundled Chromium, headed
-  off-screen, `locale: 'en-US'`) each fix a real block; see
-  `desktop/README.md` before changing them. Recipes are declarative data
+- **The Electron desktop app is retired** (CHROME.RETIRE): `desktop/`, its
+  installer, updater, packaging and desktop-only sign-in are gone, and so is
+  `--mode desktop`. The local service (`service/`, on desktop-kit's host) is
+  the local browser. It reuses `registerApiRoutes`, passing `{ scraper }` to
+  swap Gemini for Playwright in the price routes; do not fork the routes.
+  Scraper launch settings (staged Chromium, headed off-screen,
+  `locale: 'en-US'`) each fix a real block; see `service/kitScraper.ts`
+  before changing them. The page code that still reads the old Electron
+  bridge (`window.legoTrackerDesktop`, `isDesktopApp` in
+  `src/lib/platform.ts`) is dead: always false, left for a later removal.
+  Recipes are declarative data
   (`lib/scrapeRecipe.ts`), never code; `/api/teach-source` has Gemini write
   one and test-runs it, and it 404s on the web (no browser there; the
   website teaches through the local service's lt-lookup).
@@ -489,54 +500,14 @@ exclusive.
   `shop-teacher` package (github.com/zgyorkei/shop-teacher), also used by
   BrickBudget; `lib/scrapeRecipe.ts` and `lib/teachSource.ts` only re-export
   them under this app's names. Change them there, tag a release and bump the
-  dependency in both `package.json` files (root and `desktop/`).
-- **The desktop app's Gemini key** is the one shared with the user's other
-  apps: shop-teacher keeps it in Windows Credential Manager, and
-  `desktop/src/main.ts` puts it in `GEMINI_API_KEY` at start. A key in
-  `desktop/.env` is moved there once. The web deployment still reads
-  `GEMINI_API_KEY` from the environment.
-- **The desktop installer belongs to nobody's Firebase project.** The web
-  app inside it is built with `npm run build:desktop` (`--mode desktop`),
-  which leaves out `VITE_FIREBASE_*` and `firebase-applet-config.json`; the
-  setup window (`desktop/src/setup.ts`; first start, tray "Settings..." and
-  the app's Settings buttons through `settings:open`) saves the storage
-  choice, the user's project and website address as `app-config.json`
-  (`lib/appConfig.ts`), and the preload hands it to the page synchronously.
-  The form preselects `storageOf(current)`, so a first run and a config
-  saved before the choice both show "Firebase + a copy on this PC"
-  (desktop-kit sync plan D1-A); "On this PC only" is the choice for an
-  install with no Firebase project.
-  `package.mjs` refuses a web build that contains a Firebase API key, the
-  builder's project or a Google client id (`*.apps.googleusercontent.com`).
-  Never bake a project, client or domain into the desktop build.
-  Releases go to GitHub Releases as `Brick-Tracker-Setup.exe` (a fixed
-  asset name, so the intro page's `releases/latest/download/...` link keeps
-  working); upload that one file from `desktop/release`, never
-  `win-unpacked/`, `builder-debug.yml` or a bundle with secrets.
-- **Desktop secrets and setup** (`desktop/.env`, `desktop/oauth-client.json`,
-  `desktop/app-config.json`, and `google-session.bin` in the data folder) are
-  gitignored or outside the tree and must never be committed or
-  packaged. A packaged app reads them from `%APPDATA%\Brick Tracker`.
-- **7-Zip: only the installed 26.03 or newer.** Older and bundled copies
-  fail the build machine's security check. `npm run dist` builds a per-user
-  NSIS installer with electron-builder 26 (`desktop/scripts/package.mjs`),
-  which finds `C:\Program Files\7-Zip\7z.exe`, refuses anything below 26.03,
-  and passes it as `ELECTRON_BUILDER_7ZIP_PATH` so electron-builder never
-  downloads its own. Keep the `toolsets` (NSIS/rcedit as `.tar.gz`/`.zip`,
-  no 7z-packed downloads) and the `electron-winstaller` stub in
-  `desktop/package.json` (Squirrel vendors 7-Zip 16.04): a devDependency
-  `file:./stubs/electron-winstaller` plus the override `"$electron-winstaller"`.
-  Do not put the `file:` path in `overrides` itself: npm resolves it against
-  the dependent package's folder, the lock gets a broken entry, and
-  `npm ci` (CI's desktop typecheck) refuses to install. Never
-  run a `7za`/`7z` from `node_modules` or electron-builder's cache. The
-  installer's start-with-Windows entry (`desktop/installer/installer.nsh`)
-  must keep Electron's value name `electron.app.Brick Tracker` and
-  `--hidden`, or the tray's toggle stops seeing it. Its `preInit` pins the
-  install folder to `Programs\Brick Tracker`: a one-click per-user NSIS
-  installer would otherwise use the package name (`lego-tracker-desktop`)
-  and leave older copies beside the new one.
-- On desktop the set-details route reads LEGO.com first in the browser
+  dependency in the root `package.json`.
+- **The Gemini key** is the one shared with the user's other apps. The web
+  deployment reads `GEMINI_API_KEY` from the environment. No secret goes in
+  the repository.
+- **No packaging in this repository.** There is no installer, updater or
+  signing step, so the 7-Zip rule has nothing to apply to here; the Chrome
+  app is the website installed from Chrome.
+- With a local browser (the local service) the set-details route reads LEGO.com first in the browser
   (`scrapeLegoInfoViaBrowser`: official HUF price, image, en-us name), with
   Brickset for gaps; image and minifigure routes retry failed requests through
   the browser (`fetchPageHtml`). None of them call Gemini. Keep the parsers

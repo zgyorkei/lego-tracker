@@ -8,16 +8,7 @@ import prettier from 'eslint-config-prettier';
 export default tseslint.config(
   // Build output, deps, and relocated one-off debug scripts are not linted.
   {
-    ignores: [
-      'dist',
-      'build',
-      'coverage',
-      'node_modules',
-      'scripts',
-      'desktop/dist',
-      'desktop/release',
-      'desktop/build-resources',
-    ],
+    ignores: ['dist', 'build', 'coverage', 'node_modules', 'scripts'],
   },
 
   js.configs.recommended,
@@ -53,14 +44,7 @@ export default tseslint.config(
 
   // Backend (Node)
   {
-    files: [
-      'server.ts',
-      'lib/**/*.ts',
-      'api/**/*.ts',
-      'vite.config.ts',
-      'desktop/**/*.{ts,mjs}',
-      'service/**/*.{ts,mjs}',
-    ],
+    files: ['server.ts', 'lib/**/*.ts', 'api/**/*.ts', 'vite.config.ts', 'service/**/*.{ts,mjs}'],
     languageOptions: {
       globals: globals.node,
     },

@@ -12,7 +12,7 @@ export interface TrayHandlers {
  * While `enabled`, tells the local service on this PC the app is open (its tray icon) and keeps it told the
  * notification `count` and the tooltip's `status`. The link opens once per enabled spell and closes when it ends or
  * the page goes away; a count or status that changes is sent on the open link, and the latest handlers answer the
- * menu. Not enabled in the desktop app (Electron has its own tray) or in demo mode.
+ * menu. Not enabled in a host with the retired desktop bridge or in demo mode.
  */
 export function useTrayService(
   enabled: boolean,

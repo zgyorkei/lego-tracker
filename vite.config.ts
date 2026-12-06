@@ -10,22 +10,19 @@ import { CLIENT_ENV_PREFIXES, ENV_NAMES, readEnv } from './lib/envSettings';
 /**
  * Stops a website build that has nowhere to keep sets: it would deploy fine
  * and then fail for every visitor. A website needs a Firebase project, or a
- * Google client id to read the desktop app's copy through Google Drive (its
- * two server-only secrets are set where the API runs, not here). Desktop
- * builds (`--mode desktop`) carry neither on purpose; the desktop app's setup
- * supplies a project at run time (see src/lib/firebaseConfig.ts). CI only
- * checks that the code builds, so it sets ALLOW_MISSING_FIREBASE_CONFIG=1.
+ * Google client id to read a PC's copy through Google Drive (its two
+ * server-only secrets are set where the API runs, not here). CI only checks
+ * that the code builds, so it sets ALLOW_MISSING_FIREBASE_CONFIG=1.
  */
 function checkFirebaseConfig(mode: string) {
-  if (mode === 'desktop') return;
   const env = loadEnv(mode, __dirname, CLIENT_ENV_PREFIXES);
   if (env.VITE_FIREBASE_API_KEY && env.VITE_FIREBASE_PROJECT_ID) return;
   if (existsSync(path.join(__dirname, 'firebase-applet-config.json'))) return;
   if (/\.apps\.googleusercontent\.com$/.test(readEnv(env, ENV_NAMES.googleClientId) ?? '')) return;
   const message =
     'Nowhere to keep sets: set the VITE_FIREBASE_* variables or add firebase-applet-config.json ' +
-    `(Firebase), or ${ENV_NAMES.googleClientId.join(' or ')} (the desktop app's copy through Google Drive; see ` +
-    '.env.example). For the desktop app, run npm run build:desktop instead.';
+    `(Firebase), or ${ENV_NAMES.googleClientId.join(' or ')} (a PC's copy through Google Drive; see ` +
+    '.env.example).';
   if (process.env.ALLOW_MISSING_FIREBASE_CONFIG === '1') {
     console.warn(`warning: ${message}`);
     return;
@@ -40,8 +37,7 @@ export default defineConfig(({ command, mode }) => {
   return {
     // Only these prefixes reach the page: VITE_* and the client id's other name.
     envPrefix: CLIENT_ENV_PREFIXES,
-    // The PWA (manifest, head tags, precaching worker) is built from pwa.config.ts;
-    // off in the desktop build, which has no use for an install prompt.
+    // The PWA (manifest, head tags, precaching worker) is built from pwa.config.ts.
     plugins: [
       react(),
       tailwindcss(),

@@ -3,12 +3,11 @@ import type { DesktopStoreBridge } from '../../lib/data/storeBridge';
 import type { DesktopDriveBridge } from '../../lib/drive/bridge';
 import { LOCAL_SERVICE_URL, LOOKUP_SERVICE } from './localService';
 
-// The desktop (Electron) build exposes a bridge object on window from its
-// preload script. Its presence is the single switch between the two runtimes:
-// the desktop app scrapes with a local browser and refreshes automatically,
-// while the web app uses the Gemini-backed routes and refreshes on request.
-//
-// The bridge is defined in desktop/src/preload.ts.
+// A host that wraps the page can expose a bridge object on window. The Electron
+// app that did is retired (CHROME.RETIRE), so nothing sets it any more: every
+// check below is false in the Chrome app and the website, and the local browser
+// is the local service (useLocalBrowser). The bridge's shape stays declared
+// here until the code that still reads it is removed.
 declare global {
   interface Window {
     legoTrackerDesktop?: {

@@ -436,7 +436,7 @@ export default function App() {
 
   // The count on the tray icon and the installed Chrome app's icon: the planned sets whose price dropped at the last
   // refresh (CHROME.LT.COUNT). It is null (icon left as it was) while loading, after a load error and in demo mode.
-  // The desktop app (Electron) has its own tray and takes neither. The tray icon itself is set up further down.
+  // A host with the retired desktop bridge (isDesktopApp, always false now) would take neither. The tray icon itself is set up further down.
   const priceDrops = usePriceDrops(sets, !isDemoMode && !loading && !setsError);
   useAppBadge(isDesktopApp ? null : priceDrops);
 

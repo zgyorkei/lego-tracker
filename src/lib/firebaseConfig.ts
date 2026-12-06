@@ -1,25 +1,18 @@
 import { usesFirebase, type FirebaseWebConfig } from '../../lib/appConfig';
 import { desktopConfig } from './platform';
 
-// Built with `vite build --mode desktop` (npm run build:desktop): the desktop
-// installer carries no Firebase project of its own, so it can be handed to
-// anybody; each install gets its project from the setup it runs on first
-// start, through the preload bridge.
-const DESKTOP_BUILD = import.meta.env.MODE === 'desktop';
-
 /**
  * Which Firebase project this copy of the app talks to, or null when none is
  * configured (on the website main.tsx then shows how to set one up instead of
  * the app).
  *
- * Desktop app: its own setup (%APPDATA%\Brick Tracker\app-config.json), and
- * null "On this PC only", even with a project kept there for switching back.
- * Website: VITE_FIREBASE_* at build time, else the gitignored
+ * A host that hands the page a bridge config (desktopConfig, see platform.ts;
+ * no host does since the Electron app was retired, CHROME.RETIRE) decides
+ * first. Website: VITE_FIREBASE_* at build time, else the gitignored
  * firebase-applet-config.json. Nothing falls back to anybody else's project.
  */
 function resolveFirebaseConfig(): FirebaseWebConfig | null {
   if (desktopConfig) return usesFirebase(desktopConfig) ? desktopConfig.firebase : null;
-  if (DESKTOP_BUILD) return null;
 
   if (import.meta.env.VITE_FIREBASE_API_KEY) {
     return {

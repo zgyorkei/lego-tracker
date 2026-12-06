@@ -2,11 +2,11 @@
 // desktop-kit service host imports): the website's set lookup, price and
 // teaching routes answered on this PC with the kit scraper, so the Chrome app
 // reads LEGO.com, Brickset and the shops with a real browser instead of
-// asking Gemini, and teaches a shop as the desktop app does.
+// asking Gemini, and teaches a shop.
 //
-// The same registerApiRoutes as the website and the desktop app's local
-// server (desktop/src/localServer.ts), with the scraper injected and no rate
-// limits (loopback, one person). Only these routes are reachable, at
+// The same registerApiRoutes as the website (and as the retired Electron
+// app's local server), with the scraper injected and no rate limits
+// (loopback, one person). Only these routes are reachable, at
 // http://127.0.0.1:47380/services/lt-lookup/...:
 //   GET  /api/lego/:setNumber         details, LEGO.com price, image
 //   GET  /api/minifigures/:setNumber  a set's or a series' minifigures

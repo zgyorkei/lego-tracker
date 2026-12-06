@@ -18,10 +18,10 @@
 
 ## Local Store (desktop)
 
-11. The desktop keeps each Google account's data in its own folder, `%APPDATA%\Brick Tracker\data\<google sub>\` (`desktop/src/store/`). Only the main process reads and writes it; the page reaches it over IPC, and every handler checks that the sender frame is the app's own origin, as the setup window's handlers do. `userId` is never stored there: the Firestore pusher writes the signed-in uid.
-12. Local data is never served over HTTP. The desktop's server listens on 127.0.0.1 only, and the one route answering from local data is `GET /api/planned-sets/:token`: read-only, by the list's random token, with the same whitelisted payload as the public snapshot (no `userId`).
+11. (Retired with the Electron app, CHROME.RETIRE: it kept each Google account's data in its own folder under `%APPDATA%\Brick Tracker\data\<google sub>\`, read and written only by its main process over origin-checked IPC. Nothing in the repository does that now.)
+12. Local data is never served over HTTP to anything but this PC. The local service listens on 127.0.0.1 only (desktop-kit's host refuses any other address). The retired Electron app's own server, which answered `GET /api/planned-sets/:token` from local data, is gone.
 13. The copy is a backup, so nothing from outside may empty it silently: remote removals are applied only from server snapshots (`fromCache === false`); a snapshot removing more than max(3, 10%) of the synced sets, or coming from another project or uid, is held until the user decides; an empty store is never written over a non-empty one; 7 daily backups are kept.
-14. The desktop's Google Drive refresh token is kept only in `google-session.bin`, encrypted with Electron `safeStorage` (Windows DPAPI, this Windows user). Drive access tokens never leave the main process. Signing out forgets the token without revoking it, because Google's consent is per project: a revoke would also cut the website's access. `package.mjs` refuses a package containing that file.
+14. (Retired with the Electron app, CHROME.RETIRE: its Google Drive refresh token lived in `google-session.bin`, encrypted with Electron `safeStorage`, and its desktop-only Google sign-in is removed.) The website's Google sign-in is the only one now. Signing out forgets the token without revoking it, because Google's consent is per project: a revoke would also cut the other clients' access.
 
 ## Google Drive Mailbox
 

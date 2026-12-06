@@ -1,11 +1,10 @@
 // The local service's PriceScraper (lib/server-api.ts) on desktop-kit's shared
-// Scraper: what the Electron app's PlaywrightScraper (desktop/src/scraper/
-// engine.ts) does in its own browser, read with the same recipes and in-page
-// helpers (shop-teacher/browser), so the service and the desktop app read a
-// shop alike.
+// Scraper: what the retired Electron app's PlaywrightScraper did in its own
+// browser (CHROME.RETIRE), read with the same recipes and in-page helpers
+// (shop-teacher/browser).
 //
 // The kit drives the browser over Playwright's pipe, never a debugging port.
-// The settings the desktop README explains each fix a real block and are kept:
+// The settings the retired desktop app's README explained each fix a real block and are kept:
 // a real window parked off-screen (Cloudflare never cleared headless), an
 // en-US browser (Amazon.de serves a Hungarian or German one its 503 page), a
 // persistent profile per browser, one page at a time with a person-paced pause

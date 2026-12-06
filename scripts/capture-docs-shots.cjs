@@ -5,13 +5,14 @@
 //   npm run dev                                  (in one terminal)
 //   node scripts/capture-docs-shots.cjs [baseUrl]   (default http://localhost:3000)
 //
-// Uses the desktop package's Playwright (desktop/node_modules). Writes JPEGs to
+// Uses the service package's playwright-core (npm --prefix service ci) and the
+// installed Edge, started by Playwright over its pipe. Writes JPEGs to
 // docs/shots/.
 const path = require('path');
 const fs = require('fs');
 
 const root = path.resolve(__dirname, '..');
-const { chromium } = require(path.join(root, 'desktop', 'node_modules', 'playwright'));
+const { chromium } = require(path.join(root, 'service', 'node_modules', 'playwright-core'));
 const base = (process.argv[2] || 'http://localhost:3000').replace(/\/+$/, '');
 const out = path.join(root, 'docs', 'shots');
 fs.mkdirSync(out, { recursive: true });
@@ -30,7 +31,7 @@ async function openDemo(page) {
 }
 
 (async () => {
-  const browser = await chromium.launch({ headless: true });
+  const browser = await chromium.launch({ channel: 'msedge', headless: true });
 
   // Desktop-sized website.
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 960 }, deviceScaleFactor: 1 });
