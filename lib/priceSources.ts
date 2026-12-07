@@ -71,6 +71,17 @@ export const DEFAULT_PRICE_SOURCES: DefaultPriceSource[] = [
     currency: 'HUF',
     color: '#7c3aed',
   },
+  {
+    // Alza, read by its own lookup (lib/alza.ts) in the local browser only:
+    // Cloudflare refuses plain HTTP and robots.txt forbids its search, so the
+    // lookup reads the LEGO category listing once and finds the set there by its
+    // code. The template only names the shop.
+    id: 'alza',
+    name: 'alza.hu',
+    urlTemplate: 'https://www.alza.hu/jatekok/lego/18851136.htm',
+    currency: 'HUF',
+    color: '#0ea5e9',
+  },
 ];
 
 // Sources that are always present and cannot be edited/removed in the UI. The
@@ -80,12 +91,13 @@ export const PERMANENT_SOURCE_IDS = ['bricklink'];
 // Sources the server prices with its own lookup, not from the URL template, so
 // the editor locks their fields and offers no teaching. They can still be
 // removed, unlike BrickLink.
-export const BUILT_IN_LOOKUP_IDS = ['bricklink', 'kocka', 'kockaaruhaz', 'tesco'] as const;
+export const BUILT_IN_LOOKUP_IDS = ['bricklink', 'kocka', 'kockaaruhaz', 'tesco', 'alza'] as const;
 export type BuiltInLookup = (typeof BUILT_IN_LOOKUP_IDS)[number];
 
-// Lookups only the desktop app can run (it reads the shop in a browser); the
-// website keeps their last quote rather than dropping it on a refresh.
-export const DESKTOP_ONLY_LOOKUPS: readonly BuiltInLookup[] = ['tesco'];
+// Lookups only a local browser can run (the desktop app, or the local service
+// behind the Chrome app, which reads the shop in a browser); the website keeps
+// their last quote rather than dropping it on a refresh.
+export const DESKTOP_ONLY_LOOKUPS: readonly BuiltInLookup[] = ['tesco', 'alza'];
 
 // Shops whose lookup also reads a source the user made for them, whatever its
 // id: a list that already had the shop keeps its own entry (and its price
@@ -93,12 +105,13 @@ export const DESKTOP_ONLY_LOOKUPS: readonly BuiltInLookup[] = ['tesco'];
 const LOOKUP_BY_SHOP: Record<string, BuiltInLookup> = {
   'kockaaruhaz.hu': 'kockaaruhaz',
   'tesco.hu': 'tesco',
+  'alza.hu': 'alza',
 };
 
 // Defaults added after users already had lists: each is given to an existing
 // list once. A source the user removes stays removed, as amazon and arukereso
 // do; Reset Defaults brings it back.
-export const ADDED_DEFAULT_IDS = ['kocka', 'kockaaruhaz', 'tesco'];
+export const ADDED_DEFAULT_IDS = ['kocka', 'kockaaruhaz', 'tesco', 'alza'];
 
 /** The most sources a list holds (the editor's limit, checked in lib/data/ops.ts). */
 export const MAX_PRICE_SOURCES = 15;

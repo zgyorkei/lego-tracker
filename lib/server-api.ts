@@ -11,6 +11,7 @@ import type { PriceQuote } from './priceQuote.js';
 import { lookupKocka } from './kocka.js';
 import { lookupKockaAruhaz } from './kockaaruhaz.js';
 import { createTesco } from './tesco.js';
+import { createAlza, type AlzaPrice } from './alza.js';
 import { builtInLookupOf, type BuiltInLookup } from './priceSources.js';
 import { SET_NUMBER_RE } from './setNumber.js';
 import {
@@ -453,8 +454,8 @@ const BRICKLINK_SOURCE_IDS = ['bricklink'];
 // read by their own code on the server, never by Gemini or the desktop
 // browser's recipes: kocka.hu (lib/kocka.ts, a POST form with a CSRF token)
 // and kockaaruhaz.hu (lib/kockaaruhaz.ts, its search cards' microdata), on the
-// web and in the desktop app alike, and Tesco (lib/tesco.ts) in the desktop
-// app only.
+// web and in the desktop app alike, and Tesco (lib/tesco.ts) and alza.hu
+// (lib/alza.ts, its LEGO category listing) with a local browser only.
 // Each shop is read one request at a time, 1.5 s apart, so a large batch takes
 // a while. A web function has 60 s (api/index.ts), so it stops starting a
 // shop's lookups after this long; the sets it did not reach get no price from
@@ -567,18 +568,32 @@ export const builtInQuotes = async (
   return out;
 };
 
+// One alza.hu reader per scraper, so its read listing (lib/alza.ts) is shared by
+// every batch and card refresh the same browser serves.
+const alzaReaders = new WeakMap<object, (setNumber: string) => Promise<AlzaPrice | null>>();
+function alzaFor(scraper: PriceScraper & Required<Pick<PriceScraper, 'fetchPageHtml'>>) {
+  let lookup = alzaReaders.get(scraper);
+  if (!lookup) {
+    lookup = createAlza({ read: (url) => scraper.fetchPageHtml(url) }).lookup;
+    alzaReaders.set(scraper, lookup);
+  }
+  return lookup;
+}
+
 /**
  * The built-in shops a server can read: kocka.hu and kockaaruhaz.hu by plain
  * HTTP, with the web's time budget when there is no scraper (a web function),
  * none with one; Tesco only when the scraper has a fresh browser session
- * (fetchFreshPageHtml), so a server without one (the website) never asks the
- * shop. registerApiRoutes uses it, and so does any other host of the price
+ * (fetchFreshPageHtml), and alza.hu only when it has a browser at all
+ * (fetchPageHtml), so a server without one (the website) never asks those
+ * shops. registerApiRoutes uses it, and so does any other host of the price
  * code (the Chrome app's local service) that calls builtInQuotes.
  */
 export function createBuiltInShops(scraper?: PriceScraper): BuiltInShops {
   const budgetMs = scraper ? null : KOCKA_WEB_BUDGET_MS;
   const freshHtml = scraper?.fetchFreshPageHtml?.bind(scraper);
   return {
+    ...(scraper?.fetchPageHtml ? { alza: { store: 'alza.hu', lookup: alzaFor(scraper), budgetMs: null } } : {}),
     kocka: { store: 'kocka.hu', lookup: lookupKocka, budgetMs },
     kockaaruhaz: { store: 'kockaaruhaz.hu', lookup: lookupKockaAruhaz, budgetMs },
     ...(freshHtml
