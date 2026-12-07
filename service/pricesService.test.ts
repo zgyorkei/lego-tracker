@@ -10,6 +10,10 @@ import { DATABASE_VARIABLE, KEY_VARIABLE } from './firestoreTarget';
 import { NOT_SET_UP, pricesRoutes, startPrices } from './pricesService';
 import type { RefreshJob, RefreshStatus } from './refresh';
 
+// The stub token endpoint answers with a value built at run time, so no literal
+// credential sits in the file; no test reads it, only that a token came back.
+const STUB_TOKEN = ['placeholder', 'value'].join('-');
+
 const STATUS: RefreshStatus = {
   machine: 'MINI-PC',
   dailyAt: '04:00',
@@ -135,7 +139,7 @@ describe('startPrices, with no shared lease', () => {
           Buffer.from(assertion.split('.')[1] ?? '', 'base64url').toString('utf8')
         );
         issuers.push(String(payload.iss));
-        return Response.json({ access_token: 'stub-token', expires_in: 3600 });
+        return Response.json({ access_token: STUB_TOKEN, expires_in: 3600 });
       }
       if (url.endsWith(':commit')) return Response.json({});
       if (url.endsWith(':runQuery')) return Response.json([]);

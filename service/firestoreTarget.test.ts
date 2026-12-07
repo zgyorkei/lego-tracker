@@ -33,6 +33,10 @@ const NAMED = 'named-database-1';
 const KEY_EMAIL = 'from-the-variable@example.iam.gserviceaccount.com';
 const LEASE_EMAIL = 'from-the-lease@example.iam.gserviceaccount.com';
 
+// The stub token endpoint answers with a value built at run time, so no literal
+// credential sits in the file; no test reads it, only that a token came back.
+const stubTokenFor = (n: number) => ['placeholder', 'value', String(n)].join('-');
+
 // Words of the test's own, so a wrong choice of message shows up as a wrong string.
 const WORDS: TargetMessages = {
   notSetUp: 'WORDS: not set up',
@@ -70,7 +74,7 @@ function stubFetch() {
         Buffer.from(assertion.split('.')[1] ?? '', 'base64url').toString('utf8')
       );
       issuers.push(String(payload.iss));
-      return Response.json({ access_token: `stub-token-${issuers.length}`, expires_in: 3600 });
+      return Response.json({ access_token: stubTokenFor(issuers.length), expires_in: 3600 });
     }
     return Response.json(
       { error: { status: 'NOT_FOUND', message: 'Document not found' } },

@@ -124,11 +124,35 @@ database named by the shared lease's entry for the app win over the variables
 (the key file variable's key still signs in). With neither route, the price
 refresh says Firestore is not set up and names both: set the two variables, or
 `desktop-kit-service lease app add lego-tracker <key.json> [--database <id>]`.
-Restart the services after setting either variable.
+After setting either variable, restart the service host (last paragraph below):
+a service reads the variables from the host's own environment, which is fixed
+when the host starts, so switching one service off and on does not give it a
+new value.
 
-`prices.mjs` loads its TypeScript through `tsx` when the service starts, so
-after a change to `service/` there is no build: from `C:\git_personal\desktop-kit`
-run `node bin/desktop-kit-service.mjs reload`, and refresh in the app.
+`prices.mjs` and `backup.mjs` load their TypeScript through `tsx` when the
+service starts, so there is no build after a change to `service/`, but the
+running service must be restarted. `desktop-kit-service reload` does not do it:
+a reload restarts no running service (one whose module path is unchanged keeps
+running its old code). Switching a service off and on does: each `services`
+change reloads the host, `off` stops the service and `on` starts it again with
+a fresh import of the changed files. From `C:\git_personal\desktop-kit`, run
+these, then refresh in the app:
+
+```powershell
+node bin/desktop-kit-service.mjs services off lt-prices
+node bin/desktop-kit-service.mjs services on lt-prices
+node bin/desktop-kit-service.mjs services off lt-backup
+node bin/desktop-kit-service.mjs services on lt-backup
+```
+
+After setting or changing one of the two variables, restart the host itself
+from a new terminal (one opened after the variable was set), then run
+`node bin/desktop-kit-service.mjs status` to check both services run:
+
+```powershell
+node bin/desktop-kit-service.mjs stop
+node bin/desktop-kit-service.mjs start
+```
 
 ## Deployment
 
