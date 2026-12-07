@@ -70,8 +70,7 @@ export const pricesFirestore = (
   env: Env = process.env,
   warn: (message: string) => void = () => {},
   tokenOptions: TargetTokenOptions = {}
-): FirestoreTarget | null =>
-  resolveFirestoreTarget(ctx, PRICES_MESSAGES, env, warn, tokenOptions);
+): FirestoreTarget | null => resolveFirestoreTarget(ctx, PRICES_MESSAGES, env, warn, tokenOptions);
 
 /** The REST store over a found target (the kit signs in; only its tokens come here). */
 export const openPricesStore = (target: FirestoreTarget, fetchImpl?: typeof fetch): FirestoreRest =>
@@ -166,11 +165,7 @@ export function pricesRoutes(job: RefreshJob, signal?: AbortSignal) {
  * BRICK_TRACKER_UID) are read; `fetchImpl` is for the tests' stub of Google and
  * Firestore (the host passes neither).
  */
-export function startPrices(
-  ctx: ServiceContext,
-  env: Env = process.env,
-  fetchImpl?: typeof fetch
-) {
+export function startPrices(ctx: ServiceContext, env: Env = process.env, fetchImpl?: typeof fetch) {
   // What went wrong, in words, when there is no way to Firestore: each run says it, never a token.
   let problem = NOT_SET_UP;
   const target = pricesFirestore(

@@ -143,9 +143,15 @@ describe('the Firestore resolver of the local services', () => {
     it('is the same with no settings file at all', async () => {
       fs.rmSync(path.join(home, 'service.json'), { force: true });
       const stub = stubFetch();
-      const target = resolveFirestoreTarget(ctx(), WORDS, keyEnv({ [DATABASE_VARIABLE]: NAMED }), undefined, {
-        fetch: stub.impl,
-      });
+      const target = resolveFirestoreTarget(
+        ctx(),
+        WORDS,
+        keyEnv({ [DATABASE_VARIABLE]: NAMED }),
+        undefined,
+        {
+          fetch: stub.impl,
+        }
+      );
       expect(target).toMatchObject({ projectId: KEY_PROJECT, databaseId: NAMED });
     });
 
@@ -167,7 +173,11 @@ describe('the Firestore resolver of the local services', () => {
 
   describe('with an entry for the app in the shared lease', () => {
     it('uses the lease entry alone when the key file variable is not set', async () => {
-      setLeaseApp(home, APP, { projectId: LEASE_PROJECT, keyFile: leaseKeyFile, databaseId: 'lease-db' });
+      setLeaseApp(home, APP, {
+        projectId: LEASE_PROJECT,
+        keyFile: leaseKeyFile,
+        databaseId: 'lease-db',
+      });
       const stub = stubFetch();
       const w = warnings();
       const target = resolveFirestoreTarget(ctx(), WORDS, {}, w.warn, { fetch: stub.impl });
@@ -178,15 +188,25 @@ describe('the Firestore resolver of the local services', () => {
     });
 
     it('lets the key file variable win: its key signs, whatever key the lease names', async () => {
-      setLeaseApp(home, APP, { projectId: LEASE_PROJECT, keyFile: leaseKeyFile, databaseId: 'lease-db' });
+      setLeaseApp(home, APP, {
+        projectId: LEASE_PROJECT,
+        keyFile: leaseKeyFile,
+        databaseId: 'lease-db',
+      });
       const stub = stubFetch();
-      const target = resolveFirestoreTarget(ctx(), WORDS, keyEnv(), undefined, { fetch: stub.impl });
+      const target = resolveFirestoreTarget(ctx(), WORDS, keyEnv(), undefined, {
+        fetch: stub.impl,
+      });
       await readThrough(target, stub);
       expect(stub.issuers).toEqual([KEY_EMAIL]);
     });
 
     it('takes the lease entry project and database over the key file own project and the variable', async () => {
-      setLeaseApp(home, APP, { projectId: LEASE_PROJECT, keyFile: leaseKeyFile, databaseId: 'lease-db' });
+      setLeaseApp(home, APP, {
+        projectId: LEASE_PROJECT,
+        keyFile: leaseKeyFile,
+        databaseId: 'lease-db',
+      });
       const stub = stubFetch();
       const w = warnings();
       const target = resolveFirestoreTarget(
@@ -246,7 +266,12 @@ describe('the Firestore resolver of the local services', () => {
         const w = warnings();
         expect(resolveFirestoreTarget(ctx(), WORDS, {}, w.warn)).toBeNull();
         expect(
-          resolveFirestoreTarget(ctx(), WORDS, { [KEY_VARIABLE]: '   ', [DATABASE_VARIABLE]: NAMED }, w.warn)
+          resolveFirestoreTarget(
+            ctx(),
+            WORDS,
+            { [KEY_VARIABLE]: '   ', [DATABASE_VARIABLE]: NAMED },
+            w.warn
+          )
         ).toBeNull();
         expect(w.lines).toEqual([WORDS.notSetUp, WORDS.notSetUp]);
       }
@@ -266,23 +291,43 @@ describe('the Firestore resolver of the local services', () => {
       for (const bad of Object.values(unusable)) {
         const w = warnings();
         expect(
-          resolveFirestoreTarget(ctx(), WORDS, { [KEY_VARIABLE]: bad, [DATABASE_VARIABLE]: NAMED }, w.warn)
+          resolveFirestoreTarget(
+            ctx(),
+            WORDS,
+            { [KEY_VARIABLE]: bad, [DATABASE_VARIABLE]: NAMED },
+            w.warn
+          )
         ).toBeNull();
         expect(w.lines).toEqual([WORDS.keyUnusable]);
       }
     });
 
     it('refuses a database variable that is not a database id: nothing is read, nothing is guessed', () => {
-      for (const bad of ['NOT valid', 'Upper-Case', 'a/b', '../other', 'ab', '-leading', 'x'.repeat(64)]) {
+      for (const bad of [
+        'NOT valid',
+        'Upper-Case',
+        'a/b',
+        '../other',
+        'ab',
+        '-leading',
+        'x'.repeat(64),
+      ]) {
         const w = warnings();
-        expect(resolveFirestoreTarget(ctx(), WORDS, keyEnv({ [DATABASE_VARIABLE]: bad }), w.warn)).toBeNull();
+        expect(
+          resolveFirestoreTarget(ctx(), WORDS, keyEnv({ [DATABASE_VARIABLE]: bad }), w.warn)
+        ).toBeNull();
         expect(w.lines).toEqual([WORDS.databaseUnusable]);
       }
     });
 
     it('accepts (default) when the user says so, without a warning', () => {
       const w = warnings();
-      const target = resolveFirestoreTarget(ctx(), WORDS, keyEnv({ [DATABASE_VARIABLE]: '(default)' }), w.warn);
+      const target = resolveFirestoreTarget(
+        ctx(),
+        WORDS,
+        keyEnv({ [DATABASE_VARIABLE]: '(default)' }),
+        w.warn
+      );
       expect(target).toMatchObject({ projectId: KEY_PROJECT, databaseId: '(default)' });
       expect(w.lines).toEqual([]);
     });
@@ -313,7 +358,10 @@ describe('the Firestore resolver of the local services', () => {
       databaseId: '(default)',
       token: async () => 't',
     };
-    const out = settleDatabase(found, undefined, WORDS, { [KEY_VARIABLE]: 'k', [DATABASE_VARIABLE]: NAMED });
+    const out = settleDatabase(found, undefined, WORDS, {
+      [KEY_VARIABLE]: 'k',
+      [DATABASE_VARIABLE]: NAMED,
+    });
     expect(out).toEqual({ ...found, databaseId: NAMED });
     expect(out?.token).toBe(found.token);
     expect(settleDatabase(null, undefined, WORDS, { [KEY_VARIABLE]: 'k' })).toBeNull();
@@ -324,7 +372,9 @@ describe('the Firestore resolver of the local services', () => {
   it('picks the message by whether the key file variable is set', () => {
     expect(noFirestoreNote(WORDS, {})).toBe(WORDS.notSetUp);
     expect(noFirestoreNote(WORDS, { [KEY_VARIABLE]: '  ' })).toBe(WORDS.notSetUp);
-    expect(noFirestoreNote(WORDS, { [KEY_VARIABLE]: 'D:\\keys\\gone.json' })).toBe(WORDS.keyUnusable);
+    expect(noFirestoreNote(WORDS, { [KEY_VARIABLE]: 'D:\\keys\\gone.json' })).toBe(
+      WORDS.keyUnusable
+    );
   });
 
   it('knows a database id by Firestore own rule', () => {
@@ -369,7 +419,9 @@ describe('what each service says when it has no way to Firestore', () => {
     const text = PRICES_MESSAGES.notSetUp;
     expect(text).toContain(KEY);
     expect(text).toContain(DATABASE);
-    expect(text).toContain('desktop-kit-service lease app add lego-tracker <key.json> [--database <id>]');
+    expect(text).toContain(
+      'desktop-kit-service lease app add lego-tracker <key.json> [--database <id>]'
+    );
     expect(text).toContain('shared lease');
     expect(text).toContain("this PC's service");
   });

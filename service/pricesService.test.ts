@@ -139,7 +139,10 @@ describe('startPrices, with no shared lease', () => {
       }
       if (url.endsWith(':commit')) return Response.json({});
       if (url.endsWith(':runQuery')) return Response.json([]);
-      return Response.json({ error: { status: 'NOT_FOUND', message: 'Not found' } }, { status: 404 });
+      return Response.json(
+        { error: { status: 'NOT_FOUND', message: 'Not found' } },
+        { status: 404 }
+      );
     }) as typeof fetch;
     return { impl, urls, issuers };
   }

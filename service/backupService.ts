@@ -108,8 +108,7 @@ export const backupRoot = (env: Env = process.env): string | undefined =>
   env[DIR_VARIABLE]?.trim() || undefined;
 
 /** What to say when there is no way to Firestore: the variable is set but unusable, or nothing is set up. */
-export const noFirestoreNote = (env: Env = process.env): string =>
-  targetNote(BACKUP_MESSAGES, env);
+export const noFirestoreNote = (env: Env = process.env): string => targetNote(BACKUP_MESSAGES, env);
 
 /** How the service reaches the app's Firestore: its project, database and an access token (leaseFirestoreOf). */
 export type BackupTarget = FirestoreTarget;
