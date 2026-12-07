@@ -1,7 +1,16 @@
 // The lt-prices service's start (service/prices.mjs is the module the
-// desktop-kit service host imports): Firestore through the app's lease, the kit
-// scraper, the 04:00 run, the website's refresh requests (service/worker.ts)
-// and the routes the Chrome app calls.
+// desktop-kit service host imports): Firestore through the user's key file
+// variable or the app's lease, the kit scraper, the 04:00 run, the website's
+// refresh requests (service/worker.ts) and the routes the Chrome app calls.
+//
+// Firestore is found as lt-backup finds it (service/firestoreTarget.ts):
+// BRICK_TRACKER_FIRESTORE_KEY_FILE (the key file's path; its project_id is the
+// project) with BRICK_TRACKER_FIRESTORE_DATABASE (the named database's id), else
+// the shared lease's entry for the app. The variables work on any lease setting,
+// so a PC on lease solo needs only them. Nothing else here needs the lease's
+// Firestore form: in solo the host's own claim is local (desktop-kit's soloLease)
+// and the day's request claim (service/refresh.ts) is a Firestore document of
+// the account, which the key's service account writes like any other.
 //
 // Routes, at http://127.0.0.1:47380/services/lt-prices/ (the host answers 503
 // while the service is not running here, so only the lease holder answers):
@@ -10,8 +19,7 @@
 //   POST /account  { uid, replace? }: the account the Chrome app is signed in to
 
 import type http from 'node:http';
-import path from 'node:path';
-import { serviceAccountToken, type ServiceContext } from 'desktop-kit/service';
+import type { ServiceContext } from 'desktop-kit/service';
 import {
   batchMarketPrices,
   minifiguresViaBrowser,
@@ -22,7 +30,15 @@ import {
 import { isValidDocId } from '../lib/data/ids.js';
 import type { MarketPrices } from '../src/types';
 import { createFirestoreRest, type FirestoreRest } from './firestoreRest';
-import { leaseEntry } from './firestoreTarget';
+import {
+  DATABASE_VARIABLE,
+  KEY_VARIABLE,
+  resolveFirestoreTarget,
+  type Env,
+  type FirestoreTarget,
+  type TargetMessages,
+  type TargetTokenOptions,
+} from './firestoreTarget';
 import { createKitPriceScraper } from './kitScraper';
 import { createRefreshJob, DAILY_AT, type RefreshJob } from './refresh';
 import { startRequestWorker } from './worker';
@@ -31,15 +47,40 @@ export const APP = 'lego-tracker';
 export const SERVICE = 'lt-prices';
 const MAX_BODY = 4 * 1024;
 
-export const NOT_SET_UP =
-  "Firestore is not set up for lego-tracker in this PC's service: add the app to the shared lease (desktop-kit-service lease app lego-tracker ...)";
+/** Neither route is set: no key file variable, and the shared lease has no entry for the app (or is solo or none). */
+export const NOT_SET_UP = `Firestore is not set up for lego-tracker in this PC's service: set ${KEY_VARIABLE} to the path of the service account key file (and ${DATABASE_VARIABLE} to the named database's id), or add the app to the shared lease (desktop-kit-service lease app add lego-tracker <key.json> [--database <id>])`;
+/** The variable is set, but there is nothing to read Firestore with: no file, or a key without a project. */
+export const KEY_UNUSABLE = `${KEY_VARIABLE} is set, but it does not name a service account key file with a project_id (and the lease has no entry for lego-tracker): no prices are refreshed`;
+/** The key file variable is used, the lease names no database and none is set here: "(default)" is read. */
+export const DEFAULT_DATABASE_WARNING = `${KEY_VARIABLE} is used and the lease names no Firestore database for lego-tracker, so the price refresh reads the (default) database. If Brick Tracker keeps its data in a named database, set ${DATABASE_VARIABLE} to its id (the website's VITE_FIREBASE_DATABASE_ID)`;
+/** The database variable is set to something that is not a database id: refused, so the wrong database is never read. */
+export const DATABASE_UNUSABLE = `${DATABASE_VARIABLE} is set, but it is not a Firestore database id ("(default)" or a name of lower case letters, digits and '-'): no prices are refreshed`;
 
-/**
- * The app's project in the shared lease's settings, or null (the lease is solo
- * or none, or the app is not in it). Read only, from the host's own folder
- * (a service's dataDir is <home>/data/<name>).
- */
-export const leaseFirestore = (home: string) => leaseEntry(home, APP);
+/** What the price refresh says when there is no way to Firestore. */
+export const PRICES_MESSAGES: TargetMessages = {
+  notSetUp: NOT_SET_UP,
+  keyUnusable: KEY_UNUSABLE,
+  defaultDatabase: DEFAULT_DATABASE_WARNING,
+  databaseUnusable: DATABASE_UNUSABLE,
+};
+
+/** The app's Firestore for the price refresh, or null (and a warning in words) when there is no way to it. */
+export const pricesFirestore = (
+  ctx: Pick<ServiceContext, 'app' | 'dataDir'>,
+  env: Env = process.env,
+  warn: (message: string) => void = () => {},
+  tokenOptions: TargetTokenOptions = {}
+): FirestoreTarget | null =>
+  resolveFirestoreTarget(ctx, PRICES_MESSAGES, env, warn, tokenOptions);
+
+/** The REST store over a found target (the kit signs in; only its tokens come here). */
+export const openPricesStore = (target: FirestoreTarget, fetchImpl?: typeof fetch): FirestoreRest =>
+  createFirestoreRest({
+    projectId: target.projectId,
+    databaseId: target.databaseId,
+    token: target.token,
+    ...(fetchImpl ? { fetch: fetchImpl } : {}),
+  });
 
 function sendJson(res: http.ServerResponse, status: number, body: unknown): void {
   const text = JSON.stringify(body);
@@ -120,20 +161,34 @@ export function pricesRoutes(job: RefreshJob, signal?: AbortSignal) {
   };
 }
 
-export function startPrices(ctx: ServiceContext) {
-  const project = leaseFirestore(path.resolve(ctx.dataDir, '..', '..'));
+/**
+ * The service. `env` is where the key file and database variables (and
+ * BRICK_TRACKER_UID) are read; `fetchImpl` is for the tests' stub of Google and
+ * Firestore (the host passes neither).
+ */
+export function startPrices(
+  ctx: ServiceContext,
+  env: Env = process.env,
+  fetchImpl?: typeof fetch
+) {
+  // What went wrong, in words, when there is no way to Firestore: each run says it, never a token.
+  let problem = NOT_SET_UP;
+  const target = pricesFirestore(
+    ctx,
+    env,
+    (m) => {
+      problem = m;
+      ctx.log.warn(m);
+    },
+    fetchImpl ? { fetch: fetchImpl } : {}
+  );
   let store: FirestoreRest | null = null;
   const storeOf = (): FirestoreRest => {
-    if (!project) throw new Error(NOT_SET_UP);
-    // The lease's own service account: its key file stays in the kit's profile and only the kit reads it.
-    store ??= createFirestoreRest({
-      projectId: project.projectId,
-      databaseId: project.databaseId,
-      token: serviceAccountToken(project.keyFile),
-    });
+    if (!target) throw new Error(problem);
+    // The key file's or the lease's service account: only the kit reads the key file, to sign in.
+    store ??= openPricesStore(target, fetchImpl);
     return store;
   };
-  if (!project) ctx.log.warn(NOT_SET_UP);
 
   const scraper = createKitPriceScraper({
     dataDir: ctx.dataDir,
@@ -154,11 +209,12 @@ export function startPrices(ctx: ServiceContext) {
     machine: ctx.machine,
     dataDir: ctx.dataDir,
     log: ctx.log,
+    env,
   });
 
   ctx.daily(DAILY_AT, (signal) => job.runDaily(signal), { name: 'prices' });
   // The heartbeat makes websites hand their refreshes here, so only with a project to serve them from.
-  if (project) startRequestWorker({ store: storeOf, job, log: ctx.log, signal: ctx.signal });
+  if (target) startRequestWorker({ store: storeOf, job, log: ctx.log, signal: ctx.signal });
 
   return {
     stop: () => scraper.close(),
