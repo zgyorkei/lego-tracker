@@ -64,7 +64,7 @@ import {
   type QuickAction,
 } from './lib/quickAction';
 import { formatPrice as formatPriceUtil } from './lib/currency';
-import { ClassicSpaceLogo } from './components/ClassicSpaceLogo';
+import { AppLogo } from './components/AppLogo';
 import { SetCard, type SetCardFocus } from './components/SetCard';
 import { SetSearch } from './components/SetSearch';
 import { useSearchRegistries } from './hooks/useSearchRegistries';
@@ -1077,9 +1077,7 @@ export default function App() {
           className="lego-card p-8 max-w-md w-full text-center"
         >
           <div className="flex justify-center mb-6">
-            <div className="w-20 h-20 bg-lego-yellow rounded-xl border-4 border-black flex items-center justify-center shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
-              <ClassicSpaceLogo size={48} />
-            </div>
+            <AppLogo size={80} className="drop-shadow-[4px_4px_0_rgba(0,0,0,1)]" />
           </div>
           <h1 className="text-4xl font-black text-lego-red uppercase tracking-tighter mb-2">
             Brick Tracker
@@ -1161,13 +1159,14 @@ export default function App() {
       <header className="bg-lego-yellow border-b-4 border-black p-4 sticky top-0 z-50 shadow-md">
         <div className="max-w-6xl mx-auto flex justify-between items-center">
           {/* On a phone the search field takes the whole header while it is open
-              (`searchCompact`), so the logo and the controls step aside. */}
-          <div className={`flex items-center gap-3 ${searchCompact ? 'max-lg:hidden' : ''}`}>
-            <div className="p-2 bg-white border-2 border-black rounded shadow-[2px_2px_0px_0px_rgba(0,0,0,1)]">
-              <ClassicSpaceLogo size={24} />
-            </div>
-            {/* Between lg and xl the header field needs the room: the logo stands for the name. */}
-            <h1 className="text-2xl font-black uppercase tracking-tighter hidden sm:block lg:hidden xl:block">
+              (`searchCompact`), so the logo and the controls step aside. The logo
+              never shrinks: the search field and the selects give way instead. */}
+          <div
+            className={`flex flex-none items-center gap-3 ${searchCompact ? 'max-lg:hidden' : ''}`}
+          >
+            <AppLogo size={40} className="flex-none drop-shadow-[2px_2px_0_rgba(0,0,0,1)]" />
+            {/* Where the header is tight (below md, and between lg and xl) the logo stands for the name. */}
+            <h1 className="text-2xl font-black uppercase tracking-tighter hidden md:block lg:hidden xl:block">
               Brick Tracker
             </h1>
           </div>
@@ -1186,9 +1185,9 @@ export default function App() {
           />
 
           <div
-            className={`flex items-center gap-2 sm:gap-4 ${searchCompact ? 'max-lg:hidden' : ''}`}
+            className={`flex min-w-0 items-center gap-1.5 sm:gap-4 ${searchCompact ? 'max-lg:hidden' : ''}`}
           >
-            <div className="flex items-center gap-2">
+            <div className="flex flex-none items-center gap-2">
               <label htmlFor="display-currency" className="sr-only">
                 Display currency
               </label>
@@ -1209,7 +1208,7 @@ export default function App() {
               </select>
             </div>
             {canChoose && !isDemoMode && (
-              <div className="flex items-center gap-2">
+              <div className="flex min-w-0 items-center gap-2">
                 <label htmlFor="data-source" className="sr-only">
                   Where your sets come from on this device
                 </label>
@@ -1222,7 +1221,7 @@ export default function App() {
                     setPreference(next);
                     writeSourcePreference(next);
                   }}
-                  className="px-2 py-1.5 bg-gray-100 border-2 border-black rounded font-black text-[10px] uppercase cursor-pointer outline-none hover:bg-gray-200 transition-colors"
+                  className="min-w-0 max-w-full truncate px-2 py-1.5 bg-gray-100 border-2 border-black rounded font-black text-[10px] uppercase cursor-pointer outline-none hover:bg-gray-200 transition-colors"
                 >
                   <option value="auto">Data: Auto</option>
                   <option value="firebase">Data: Firebase</option>
@@ -1234,7 +1233,7 @@ export default function App() {
               onClick={() => setShowPriceSourcesSetting(true)}
               aria-label="Price sources"
               title="Price sources"
-              className="px-3 py-1.5 bg-black text-white rounded font-black text-[10px] uppercase flex items-center gap-2 hover:bg-gray-800 transition-colors"
+              className="flex-none px-3 py-1.5 bg-black text-white rounded font-black text-[10px] uppercase flex items-center gap-2 hover:bg-gray-800 transition-colors"
             >
               <ShoppingBag size={14} /> <span className="hidden sm:inline">Sources</span>
             </button>
@@ -1251,7 +1250,7 @@ export default function App() {
                 onClick={() => setIsDemoMode(false)}
                 aria-label="Exit Demo"
                 title="Exit Demo"
-                className="p-2 hover:bg-black/5 rounded-full transition-colors flex items-center gap-2 font-black text-xs uppercase"
+                className="flex-none p-2 hover:bg-black/5 rounded-full transition-colors flex items-center gap-2 font-black text-xs uppercase"
               >
                 <span className="hidden sm:inline text-red-600">Exit Demo</span>
                 <LogOutIcon size={20} className="text-red-600" />
@@ -1261,10 +1260,13 @@ export default function App() {
                 onClick={() => void handleSignOut()}
                 aria-label="Sign out"
                 title="Sign out"
-                className="p-2 hover:bg-black/5 rounded-full transition-colors flex items-center gap-2 font-black text-xs uppercase"
+                className="flex-none p-2 hover:bg-black/5 rounded-full transition-colors flex items-center gap-2 font-black text-xs uppercase"
               >
-                <span className="hidden sm:inline">{user?.displayName?.split(' ')[0]}</span>
-                <LogOutIcon size={20} />
+                {/* A very long first name is cut (with ...) rather than pushing the controls. */}
+                <span className="hidden sm:block max-w-[6rem] lg:max-w-[9rem] truncate">
+                  {user?.displayName?.split(' ')[0]}
+                </span>
+                <LogOutIcon size={20} className="flex-none" />
               </button>
             )}
           </div>
