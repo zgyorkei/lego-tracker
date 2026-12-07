@@ -7,6 +7,7 @@ import {
   LOCAL_SERVICE_URL,
   lookupRunning,
   notHereLine,
+  runningLine,
   startServiceRefresh,
   viewFromHealth,
   type ServiceLastRun,
@@ -29,16 +30,13 @@ const health = (o: { state?: string; holds?: boolean; holder?: string } = {}) =>
 
 describe('the local service, as the website sees it', () => {
   it('is here only when lt-prices runs and this PC holds the lease', () => {
-    expect(viewFromHealth(health({ state: 'running', holds: true }))).toEqual({
-      kind: 'here',
-      machine: 'LAPTOP',
-    });
+    // No view carries a machine name, even when the health route names one.
+    expect(viewFromHealth(health({ state: 'running', holds: true }))).toEqual({ kind: 'here' });
     expect(viewFromHealth(health({ state: 'waiting', holder: 'MINI-PC' }))).toEqual({
       kind: 'standby',
-      holder: 'MINI-PC',
       state: 'waiting',
     });
-    expect(viewFromHealth(health())).toEqual({ kind: 'standby', holder: null, state: null });
+    expect(viewFromHealth(health())).toEqual({ kind: 'standby', state: null });
     expect(viewFromHealth({ ok: true, service: 'something-else' })).toEqual({ kind: 'absent' });
     expect(viewFromHealth(null)).toEqual({ kind: 'absent' });
   });
@@ -75,7 +73,7 @@ describe('the local service, as the website sees it', () => {
     await expect(startServiceRefresh(f)).rejects.toThrow('Service not running');
   });
 
-  it('names the machine that ran the last refresh', () => {
+  it('says when the last refresh ran and how it went, never on which machine', () => {
     const run: ServiceLastRun = {
       kind: 'daily',
       startedAt: '2026-12-01T03:00:00.000Z',
@@ -85,20 +83,31 @@ describe('the local service, as the website sees it', () => {
       sets: 12,
       priced: 11,
     };
-    expect(lastRunLine(run)).toMatch(/^Daily refresh .* on MINI-PC: 11 of 12 sets$/);
+    expect(lastRunLine(run)).toMatch(/^Daily refresh [^:]*\d{2}:\d{2}: 11 of 12 sets$/);
     expect(lastRunLine({ ...run, outcome: 'failed', note: 'no browser' })).toMatch(
-      /failed .* on MINI-PC: no browser$/
+      /^Daily refresh failed .*: no browser$/
     );
+    expect(lastRunLine({ ...run, outcome: 'skipped', note: 'no sets' })).toMatch(/: no sets$/);
+    for (const line of [
+      lastRunLine(run),
+      lastRunLine({ ...run, outcome: 'failed', note: 'no browser' }),
+    ])
+      expect(line).not.toMatch(/MINI-PC/);
     expect(lastRunLine(null)).toMatch(/No refresh/);
   });
 
-  it('says the service is not running here and who runs the refresh', () => {
+  it('says how far a running refresh is, without a machine', () => {
+    expect(runningLine({ done: 12, total: 64 })).toBe('Refreshing prices: 12 of 64');
+  });
+
+  it('says the service is not running here, without naming the machine that runs it', () => {
     expect(notHereLine({ kind: 'absent' })).toMatch(
       /not running on this PC.*lease runs the 04:00 refresh/
     );
-    expect(notHereLine({ kind: 'standby', holder: 'MINI-PC', state: 'waiting' })).toBe(
-      "MINI-PC holds Brick Tracker's lease and runs the 04:00 refresh."
+    expect(notHereLine({ kind: 'standby', state: 'waiting' })).toBe(
+      "The local service runs on this PC, but its price refresh does not: the PC that holds Brick Tracker's lease runs it."
     );
+    expect(notHereLine({ kind: 'standby', state: 'failed' })).toMatch(/failed to start/);
   });
 });
 
