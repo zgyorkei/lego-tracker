@@ -53,6 +53,15 @@ import type { DelegateOutcome } from '../lib/desktopWorker';
 // actually opens the price-history panel.
 const PriceHistoryChart = lazy(() => import('./PriceHistoryChart'));
 
+// A price source's tile, with or without a price: the tiles of one set share
+// these, so the source names line up on one row at the top and the value (or
+// N/A) sits under them at the bottom. A long name wraps to two lines at most
+// (the full name is the tile's title) instead of widening or moving the tile.
+const TILE_SIZE = 'min-w-[160px] max-w-[240px] snap-start shrink-0';
+const TILE_NAME_ROW = 'px-4 pt-5';
+const TILE_NAME =
+  'block text-[10px] font-black leading-[1.15] uppercase tracking-wider break-words line-clamp-2';
+
 /**
  * Asked by the header search (components/SetSearch.tsx): bring this card into
  * view and flash it. With a `figureId` the card also turns to its series
@@ -1033,13 +1042,21 @@ const SetCardComponent: React.FC<SetCardProps> = ({
                               {priceSources.map((source) => {
                                 const priceData = mergedPrices[source.id];
                                 if (!isPriceQuote(priceData))
+                                  // Same shape as a tile with a price: the name at the top
+                                  // (`TILE_NAME_ROW`), the value row at the bottom, so every
+                                  // name of a set sits on one row.
                                   return (
-                                    <div
-                                      key={source.id}
-                                      className="p-4 flex flex-col justify-between h-full min-w-[140px] snap-start shrink-0"
-                                    >
-                                      <p className="text-[10px] font-black text-gray-400 mt-auto mb-auto">
-                                        {source.name.toUpperCase()} (N/A)
+                                    <div key={source.id} className={`flex flex-col ${TILE_SIZE}`}>
+                                      <div className={TILE_NAME_ROW}>
+                                        <p
+                                          title={source.name}
+                                          className={`${TILE_NAME} text-gray-400`}
+                                        >
+                                          {source.name}
+                                        </p>
+                                      </div>
+                                      <p className="px-4 pb-4 pt-2 mt-auto text-sm font-black text-gray-300 tracking-tight">
+                                        N/A
                                       </p>
                                     </div>
                                   );
@@ -1060,21 +1077,24 @@ const SetCardComponent: React.FC<SetCardProps> = ({
                                 return (
                                   <div
                                     key={source.id}
-                                    className={`text-left ${isGreatDeal ? 'bg-green-500 text-white shadow-inner' : mergedPrices.error ? 'bg-red-50' : 'bg-white'} transition-colors relative flex flex-col min-w-[160px] snap-start shrink-0`}
+                                    className={`text-left ${isGreatDeal ? 'bg-green-500 text-white shadow-inner' : mergedPrices.error ? 'bg-red-50' : 'bg-white'} transition-colors relative flex flex-col ${TILE_SIZE}`}
                                   >
-                                    <div className="px-4 pt-5">
+                                    <div className={TILE_NAME_ROW}>
                                       {priceData.url ? (
                                         <a
                                           href={priceData.url}
                                           target="_blank"
                                           rel="noreferrer"
-                                          className={`group/link text-[10px] font-black ${isGreatDeal ? 'text-white' : 'text-blue-500'} hover:underline leading-none inline-flex items-center gap-1 uppercase tracking-wider`}
+                                          title={source.name}
+                                          className={`group/link ${TILE_NAME} ${isGreatDeal ? 'text-white' : 'text-blue-500'} hover:underline`}
                                         >
-                                          {source.name} <ExternalLink size={8} />
+                                          {source.name}{' '}
+                                          <ExternalLink size={8} className="inline-block align-baseline" />
                                         </a>
                                       ) : (
                                         <p
-                                          className={`text-[10px] font-black ${isGreatDeal ? 'text-green-50' : 'text-gray-400'} leading-none uppercase tracking-wider`}
+                                          title={source.name}
+                                          className={`${TILE_NAME} ${isGreatDeal ? 'text-green-50' : 'text-gray-400'}`}
                                         >
                                           {source.name}
                                         </p>

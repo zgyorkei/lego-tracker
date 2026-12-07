@@ -1,11 +1,15 @@
 import { Loader2, RefreshCcw, Server } from 'lucide-react';
 import type { RefreshServiceState } from '../hooks/useRefreshService';
-import { lastRunLine, notHereLine } from '../lib/localService';
+import { lastRunLine, notHereLine, runningLine } from '../lib/localService';
 
 const BUTTON =
   'shrink-0 flex items-center gap-2 bg-white border-2 border-black px-3 py-1 rounded font-black uppercase text-[10px] disabled:opacity-50 disabled:cursor-not-allowed';
 
-/** The website: the local service's 04:00 refresh, the machine that ran it, and Refresh now. */
+/**
+ * The website: the local service's 04:00 refresh (when it last ran and how it
+ * went, or its progress while it runs) and Refresh now. It never names the PC
+ * that does the work: that is not something the user needs.
+ */
 export function ServiceRefreshPanel({
   service,
   uid,
@@ -35,10 +39,7 @@ export function ServiceRefreshPanel({
         <p className="flex items-center gap-2 text-xs font-bold">
           <Server size={14} className="shrink-0" />
           {running ? (
-            <span>
-              {view.machine || 'This PC'} is refreshing prices: {running.done} of {running.total}{' '}
-              sets
-            </span>
+            <span>{runningLine(running)}</span>
           ) : (
             <span>{lastRunLine(status?.lastRun ?? null)}</span>
           )}
@@ -47,7 +48,7 @@ export function ServiceRefreshPanel({
           onClick={() => void service.refreshNow()}
           disabled={starting || running != null}
           className={BUTTON}
-          title="Refresh every set's prices now, with this PC's local service"
+          title="Refresh every set's prices now"
         >
           {starting || running ? (
             <Loader2 size={12} className="animate-spin" />

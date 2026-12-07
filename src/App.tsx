@@ -64,7 +64,7 @@ import {
   type QuickAction,
 } from './lib/quickAction';
 import { formatPrice as formatPriceUtil } from './lib/currency';
-import { ClassicSpaceLogo } from './components/ClassicSpaceLogo';
+import { AppLogo } from './components/AppLogo';
 import { SetCard, type SetCardFocus } from './components/SetCard';
 import { SetSearch } from './components/SetSearch';
 import { useSearchRegistries } from './hooks/useSearchRegistries';
@@ -1077,9 +1077,7 @@ export default function App() {
           className="lego-card p-8 max-w-md w-full text-center"
         >
           <div className="flex justify-center mb-6">
-            <div className="w-20 h-20 bg-lego-yellow rounded-xl border-4 border-black flex items-center justify-center shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
-              <ClassicSpaceLogo size={48} />
-            </div>
+            <AppLogo size={80} className="drop-shadow-[4px_4px_0_rgba(0,0,0,1)]" />
           </div>
           <h1 className="text-4xl font-black text-lego-red uppercase tracking-tighter mb-2">
             Brick Tracker
@@ -1163,9 +1161,7 @@ export default function App() {
           {/* On a phone the search field takes the whole header while it is open
               (`searchCompact`), so the logo and the controls step aside. */}
           <div className={`flex items-center gap-3 ${searchCompact ? 'max-lg:hidden' : ''}`}>
-            <div className="p-2 bg-white border-2 border-black rounded shadow-[2px_2px_0px_0px_rgba(0,0,0,1)]">
-              <ClassicSpaceLogo size={24} />
-            </div>
+            <AppLogo size={40} className="flex-none drop-shadow-[2px_2px_0_rgba(0,0,0,1)]" />
             {/* Between lg and xl the header field needs the room: the logo stands for the name. */}
             <h1 className="text-2xl font-black uppercase tracking-tighter hidden sm:block lg:hidden xl:block">
               Brick Tracker

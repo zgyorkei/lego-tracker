@@ -4,8 +4,8 @@
 // "Refresh now" asks it for one more; lt-lookup answers the set lookup and
 // price routes with the local browser on every PC it is switched on. Every
 // call is health-checked first: a service answers only while it runs on this
-// PC, and on a standby PC the health route names the machine that runs
-// lt-prices instead.
+// PC. The page never says which machine runs lt-prices (the health route
+// would tell it; the user has no use for the name).
 
 export const LOCAL_SERVICE_URL = 'http://127.0.0.1:47380';
 export const SERVICE_APP = 'lego-tracker';
@@ -38,32 +38,30 @@ export interface ServiceRefreshStatus {
 /**
  * absent: no local service answers on this PC (or the browser refused the
  * local network request). standby: it runs, but lt-prices does not run here
- * (another machine holds the lease, or the service is off); `holder` names
- * the machine that holds it when known. here: lt-prices runs on this PC.
+ * (another machine holds the lease, or the service is off). here: lt-prices
+ * runs on this PC. No view names a machine: which PC does the refresh is not
+ * something the page shows (the service's own status still carries it).
  */
 export type ServiceView =
   | { kind: 'absent' }
-  | { kind: 'standby'; holder: string | null; state: string | null }
-  | { kind: 'here'; machine: string };
+  | { kind: 'standby'; state: string | null }
+  | { kind: 'here' };
 
 /** What the health route (desktop-kit's Health with ?app=lego-tracker) says about lt-prices on this PC. */
 export function viewFromHealth(health: unknown): ServiceView {
   const h = health as {
     ok?: unknown;
     service?: unknown;
-    machine?: { name?: unknown };
     services?: { name?: unknown; state?: unknown }[];
-    app?: { holdsLease?: unknown; holder?: { name?: unknown } };
+    app?: { holdsLease?: unknown };
   } | null;
   if (!h || h.ok !== true || h.service !== 'desktop-kit-service') return { kind: 'absent' };
   const entry = Array.isArray(h.services)
     ? h.services.find((s) => s?.name === PRICES_SERVICE)
     : undefined;
   const state = typeof entry?.state === 'string' ? entry.state : null;
-  const holder = typeof h.app?.holder?.name === 'string' ? h.app.holder.name : null;
-  if (state === 'running' && h.app?.holdsLease === true)
-    return { kind: 'here', machine: typeof h.machine?.name === 'string' ? h.machine.name : '' };
-  return { kind: 'standby', holder, state };
+  if (state === 'running' && h.app?.holdsLease === true) return { kind: 'here' };
+  return { kind: 'standby', state };
 }
 
 const at = (iso: string) =>
@@ -74,17 +72,20 @@ const at = (iso: string) =>
     minute: '2-digit',
   });
 
-/** The panel's line for the last run: when, on which machine, and how it went. */
+/** The panel's line for the last run: when and how it went, never on which machine. */
 export function lastRunLine(run: ServiceLastRun | null): string {
   if (!run) return 'No refresh by the local service yet';
   const what =
     run.kind === 'daily' ? 'Daily refresh' : run.kind === 'request' ? 'Website refresh' : 'Refresh';
-  const where = run.machine ? ` on ${run.machine}` : '';
   if (run.outcome === 'done')
-    return `${what} ${at(run.finishedAt)}${where}: ${run.priced} of ${run.sets} sets`;
-  if (run.outcome === 'skipped')
-    return `${what} ${at(run.finishedAt)}${where}: ${run.note ?? 'skipped'}`;
-  return `${what} failed ${at(run.finishedAt)}${where}: ${run.note ?? 'no reason given'}`;
+    return `${what} ${at(run.finishedAt)}: ${run.priced} of ${run.sets} sets`;
+  if (run.outcome === 'skipped') return `${what} ${at(run.finishedAt)}: ${run.note ?? 'skipped'}`;
+  return `${what} failed ${at(run.finishedAt)}: ${run.note ?? 'no reason given'}`;
+}
+
+/** The panel's line while a run is under way: its progress, never which machine. */
+export function runningLine(running: { done: number; total: number }): string {
+  return `Refreshing prices: ${running.done} of ${running.total}`;
 }
 
 /** What the panel says when the refresh does not run on this PC. */
@@ -93,7 +94,6 @@ export function notHereLine(view: Exclude<ServiceView, { kind: 'here' }>): strin
     return "The local service is not running on this PC. The PC that holds Brick Tracker's lease runs the 04:00 refresh.";
   if (view.state === 'failed')
     return "The local service's price refresh failed to start on this PC (desktop-kit-service log).";
-  if (view.holder) return `${view.holder} holds Brick Tracker's lease and runs the 04:00 refresh.`;
   return "The local service runs on this PC, but its price refresh does not: the PC that holds Brick Tracker's lease runs it.";
 }
 
