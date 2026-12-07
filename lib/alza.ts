@@ -74,8 +74,7 @@ const ENTITIES: Record<string, string> = {
 const decodeEntities = (text: string): string =>
   text
     .replace(/&(amp|quot|#39|lt|gt|nbsp|reg);/g, (_, name: string) => ENTITIES[name])
-    .replace(/&#(\d+);/g, (_, n: string) => String.fromCodePoint(Number(n)))
-    .replace(/[  ]/g, ' ');
+    .replace(/&#(\d+);/g, (_, n: string) => String.fromCodePoint(Number(n)));
 const plainText = (html: string): string =>
   decodeEntities(html.replace(/<[^>]*>/g, ' '))
     .replace(/\s+/g, ' ')
