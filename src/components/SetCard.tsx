@@ -1122,7 +1122,7 @@ const SetCardComponent: React.FC<SetCardProps> = ({
                                       aria-label={`Mark as purchased at the ${source.name}${clubcard ? ' Clubcard' : ''} price`}
                                       className={`text-left px-4 pb-4 pt-2 mt-auto w-full transition-colors ${readOnly ? 'cursor-default' : `cursor-pointer ${isGreatDeal ? 'hover:bg-green-600' : 'hover:bg-gray-50'}`}`}
                                     >
-                                      <div className="flex justify-between items-end">
+                                      <div className="flex justify-between items-end gap-2">
                                         <div>
                                           <p
                                             className={`text-sm font-black ${isGreatDeal ? 'text-white' : 'text-gray-700'} tracking-tight flex items-center gap-1`}

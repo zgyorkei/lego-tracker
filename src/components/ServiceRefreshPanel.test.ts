@@ -1,0 +1,95 @@
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { describe, expect, it } from 'vitest';
+import type { RefreshServiceState } from '../hooks/useRefreshService';
+import type { ServiceLastRun, ServiceRefreshStatus } from '../lib/localService';
+import { ServiceRefreshPanel } from './ServiceRefreshPanel';
+
+// A name that must never reach the page, wherever the service data carries it.
+const MACHINE = 'DESKTOP-4K7QX2L';
+
+const lastRun: ServiceLastRun = {
+  kind: 'daily',
+  startedAt: '2026-12-07T03:00:00.000Z',
+  finishedAt: '2026-12-07T03:04:00.000Z',
+  outcome: 'done',
+  machine: MACHINE,
+  sets: 64,
+  priced: 60,
+};
+
+const status = (extra: Partial<ServiceRefreshStatus> = {}): ServiceRefreshStatus => ({
+  machine: MACHINE,
+  dailyAt: '04:00',
+  account: null,
+  running: null,
+  lastRun: null,
+  ...extra,
+});
+
+const service = (extra: Partial<RefreshServiceState>): RefreshServiceState => ({
+  view: { kind: 'here' },
+  status: status(),
+  error: null,
+  starting: false,
+  refreshNow: async () => {},
+  refreshThisAccount: async () => {},
+  ...extra,
+});
+
+const render = (state: Partial<RefreshServiceState>) =>
+  renderToStaticMarkup(createElement(ServiceRefreshPanel, { service: service(state), uid: 'u1' }));
+
+describe('the Refresh panel', () => {
+  it('shows progress while a run is under way, without the machine', () => {
+    const html = render({
+      status: status({ running: { kind: 'manual', done: 12, total: 64 }, lastRun }),
+    });
+    expect(html).toContain('Refreshing prices: 12 of 64');
+    expect(html).not.toContain(MACHINE);
+    expect(html).toContain('Refresh now');
+    // A run under way cannot be started again.
+    expect(html).toMatch(/<button[^>]*disabled/);
+  });
+
+  it('shows when the last run finished and how it went, without the machine', () => {
+    const done = render({ status: status({ lastRun }) });
+    expect(done).toContain('Daily refresh');
+    expect(done).toContain('60 of 64 sets');
+    expect(done).not.toContain(MACHINE);
+    expect(done).not.toMatch(/<button[^>]*disabled/);
+
+    const failed = render({
+      status: status({ lastRun: { ...lastRun, outcome: 'failed', note: 'no browser' } }),
+      error: 'Refresh failed: the service answered 500',
+    });
+    expect(failed).toContain('Daily refresh failed');
+    expect(failed).toContain('no browser');
+    expect(failed).toContain('Refresh failed: the service answered 500');
+    expect(failed).not.toContain(MACHINE);
+  });
+
+  it('says so when the service has not refreshed yet, and still offers Refresh now', () => {
+    const html = render({ status: status() });
+    expect(html).toContain('No refresh by the local service yet');
+    expect(html).toContain('Refresh now');
+  });
+
+  it('does not name the PC that holds the lease when the refresh runs elsewhere', () => {
+    const html = render({
+      view: { kind: 'standby', state: null },
+      // A view built by an older page could still carry a holder: it is never printed.
+      status: null,
+    });
+    expect(html).toContain('the PC that holds Brick Tracker&#x27;s lease runs it');
+    expect(html).not.toContain('<button');
+    expect(html).not.toContain(MACHINE);
+  });
+
+  it('renders nothing until the service has been checked, and when none runs', () => {
+    expect(render({ view: null })).toBe('');
+    const absent = render({ view: { kind: 'absent' }, status: null });
+    expect(absent).toContain('not running on this PC');
+    expect(absent).not.toContain('<button');
+  });
+});
