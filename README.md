@@ -65,13 +65,23 @@ Install as a Chrome app: open the site in Chrome, menu, Cast, save and share,
 Install page as app. Sign-in (Firebase browser flow) and offline reading are
 the site's own and do not change.
 
-### Local services (the Chrome app's backup)
+### Local services (the Chrome app's backup and price refresh)
 
-The `lt-backup` service (`service/backup.mjs`, run by desktop-kit's local
-service host) copies the account's Firestore data to this PC every day at
-05:00. With no shared lease entry for the app, it reads Firestore with a
-service account key file you point it at through two environment variables
-on this PC (user variables, never in a repository):
+Two services of desktop-kit's local service host read the account's Firestore
+data, and both find it the same way (`service/firestoreTarget.ts`):
+
+- `lt-backup` (`service/backup.mjs`) copies the account's data to this PC every
+  day at 05:00.
+- `lt-prices` (`service/prices.mjs`) is the 04:00 price refresh and Refresh now,
+  on the machine that holds the app's lease. It also answers the website's
+  refresh requests.
+
+With no shared lease entry for the app, they read Firestore with a service
+account key file you point them at through two environment variables on this PC
+(user variables, never in a repository). **A PC whose lease is `solo` needs only
+these two variables**: no `desktop-kit-service lease app add` and no Firestore
+lease, so the other apps' leased services (brickbudget, rawe-ceek, smakmal) are
+left as they are.
 
 | Variable | Value |
 |---|---|
@@ -79,11 +89,18 @@ on this PC (user variables, never in a repository):
 | `BRICK_TRACKER_FIRESTORE_DATABASE` | The id of the Firestore database the app uses: the website's `VITE_FIREBASE_DATABASE_ID`, for example `ai-studio-1194a9a5-a224-4199-91a2-12532db60a46`. It is not a secret. |
 
 The app's data lives in a named database, not `(default)`. Without
-`BRICK_TRACKER_FIRESTORE_DATABASE` the backup reads `(default)`, which is empty,
+`BRICK_TRACKER_FIRESTORE_DATABASE` a service reads `(default)`, which is empty,
 and the service log warns and names the variable. An id that is not a
-database id is refused and nothing is backed up. A database named by the
-shared lease's entry for the app wins over the variable. Restart the service
-after setting either variable.
+database id is refused and nothing is backed up or refreshed. A project and a
+database named by the shared lease's entry for the app win over the variables
+(the key file variable's key still signs in). With neither route, the price
+refresh says Firestore is not set up and names both: set the two variables, or
+`desktop-kit-service lease app add lego-tracker <key.json> [--database <id>]`.
+Restart the services after setting either variable.
+
+`prices.mjs` loads its TypeScript through `tsx` when the service starts, so
+after a change to `service/` there is no build: from `C:\git_personal\desktop-kit`
+run `node bin/desktop-kit-service.mjs reload`, and refresh in the app.
 
 ## Deployment
 

@@ -155,7 +155,7 @@ export function pricesRoutes(job: RefreshJob, signal?: AbortSignal) {
     answer().catch((e) => {
       // A Firestore or set-up problem in words; never a token (firestoreRest leaves it out).
       if (!res.headersSent)
-        sendJson(res, 502, { error: e instanceof Error ? e.message.slice(0, 300) : 'failed' });
+        sendJson(res, 502, { error: e instanceof Error ? e.message.slice(0, 500) : 'failed' });
       else res.end();
     });
   };

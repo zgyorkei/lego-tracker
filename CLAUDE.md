@@ -182,9 +182,12 @@ installs it first. It reads shops with `desktop-kit/scraper` (Playwright over
 its pipe; Playwright's Chromium, then the installed Edge, then Chrome; en-US,
 off-screen, person-paced) through `service/kitScraper.ts`, the same recipes
 and helpers as `desktop/src/scraper/engine.ts`, and prices through
-`batchMarketPrices` (`lib/server-api.ts`). Firestore is the lease's own
-service account over REST (`service/firestoreRest.ts`; the kit reads the key,
-this code only gets tokens), so it writes what the clients write
+`batchMarketPrices` (`lib/server-api.ts`). Firestore is a service account
+over REST (`service/firestoreRest.ts`; the kit reads the key, this code only
+gets tokens): the one `BRICK_TRACKER_FIRESTORE_KEY_FILE` names (with
+`BRICK_TRACKER_FIRESTORE_DATABASE`, so a PC on lease solo needs only those),
+else the lease's entry for the app, both through `service/firestoreTarget.ts`
+(see the backup service below), so it writes what the clients write
 (`priceRefreshWrites`, `src/lib/priceRefresh.ts`) and claims the day's
 `refreshRequests/daily-<uid>-<day>` first, which keeps a desktop app still
 signed in from running the day again. The account is `BRICK_TRACKER_UID`, else
@@ -437,14 +440,29 @@ exclusive.
   website's `VITE_FIREBASE_DATABASE_ID`), but `leaseFirestoreOf` answers
   `(default)` when the lease names none, so with the key file variable and no
   database in the lease (solo, none, or an entry without `databaseId`)
-  `backupFirestore` (`service/backupService.ts`) takes the id from the
-  non-secret `BRICK_TRACKER_FIRESTORE_DATABASE`: an invalid id (`isDatabaseId`,
-  `service/firestoreTarget.ts`) is refused (nothing is backed up, a warning
-  names the variable), unset keeps `(default)` with one warning naming it. A
-  lease entry's `databaseId` always wins, and the variable is ignored when the
-  lease's own key is used (key file variable unset). `lt-prices` reads
-  Firestore only through the lease entry (`leaseFirestore`) and has no key file
-  variable, so none of this applies to it. A body Firestore sends that cannot be read (a reset
+  `resolveFirestoreTarget` (`service/firestoreTarget.ts`, below) takes the id
+  from the non-secret `BRICK_TRACKER_FIRESTORE_DATABASE`: an invalid id
+  (`isDatabaseId`) is refused (nothing is backed up, a warning names the
+  variable), unset keeps `(default)` with one warning naming it. A lease
+  entry's `databaseId` always wins, and the variable is ignored when the lease's
+  own key is used (key file variable unset). **`lt-prices` finds Firestore the
+  same way, through the same resolver**
+  (`resolveFirestoreTarget(ctx, messages, env, warn)`, with each service's own
+  words in `TargetMessages`: `BACKUP_MESSAGES` say "nothing is backed up",
+  `PRICES_MESSAGES` "no prices are refreshed"; `startPrices(ctx, env, fetchImpl)`
+  takes the environment and a stub fetch for tests). So a PC on lease `solo`
+  needs only the two variables for the price refresh, and `lease app add` (which
+  turns the lease into the shared Firestore form and leaves the other apps'
+  leased services unconfigured) is the other route, not a requirement. With
+  neither route `NOT_SET_UP` names both. Nothing else in `lt-prices` needs the
+  Firestore lease form: in solo the host's own run claim is desktop-kit's local
+  `soloLease`, and the day's claim in `service/refresh.ts` is the account's
+  Firestore `refreshRequests/daily-<uid>-<day>` document, written by the key's
+  service account whatever the lease form; lease `none` runs no leased service
+  at all, so no resolver can help there. With the key file variable set and a
+  lease entry for the app, the entry's project and database win but the
+  variable's key signs in (desktop-kit's `leaseFirestoreOf`). A body Firestore
+  sends that cannot be read (a reset
   while streaming, a proxy's page, a 200 that is not a page) fails the whole
   run, so a copy is whole or not made and the earlier files stay.
   The service account is not held to the rules, so `backupSpec` names exactly

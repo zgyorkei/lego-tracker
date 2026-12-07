@@ -1,7 +1,13 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { pricesRoutes } from './pricesService';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { memoryLogger, updateSettings, type ServiceContext } from 'desktop-kit/service';
+import { DATABASE_VARIABLE, KEY_VARIABLE } from './firestoreTarget';
+import { NOT_SET_UP, pricesRoutes, startPrices } from './pricesService';
 import type { RefreshJob, RefreshStatus } from './refresh';
 
 const STATUS: RefreshStatus = {
@@ -31,8 +37,7 @@ afterEach(async () => {
 });
 
 /** The routes as the kit's host mounts them: /services/lt-prices stripped, anything else to next(). */
-async function serve(job: RefreshJob) {
-  const handler = pricesRoutes(job);
+async function serve(job: RefreshJob, handler = pricesRoutes(job)) {
   server = http.createServer((req, res) =>
     handler(req, res, () => {
       res.writeHead(404).end();
@@ -93,5 +98,164 @@ describe("the lt-prices service's routes", () => {
     const call = await serve(fakeJob());
     expect((await call('/elsewhere')).status).toBe(404);
     expect((await call('/status', { method: 'POST' })).status).toBe(404);
+  });
+});
+
+// startPrices on a PC whose lease is solo: Firestore is found from the key file
+// and database variables alone. The key is generated for the test (an RSA key
+// written to a temporary folder and deleted), signing only against a stub of
+// Google's token endpoint and Firestore; nothing leaves the PC and no real key
+// file is read. No shop is read either: the first heartbeat is all that runs.
+describe('startPrices, with no shared lease', () => {
+  const KEY_PROJECT = 'key-project-12345';
+  const NAMED = 'named-database-1';
+  const KEY_EMAIL = 'from-the-variable@example.iam.gserviceaccount.com';
+  const UID = 'abcDEF123';
+  const { privateKey } = crypto.generateKeyPairSync('rsa', {
+    modulusLength: 2048,
+    privateKeyEncoding: { type: 'pkcs8', format: 'pem' },
+    publicKeyEncoding: { type: 'spki', format: 'pem' },
+  });
+
+  let home: string;
+  let keyFile: string;
+  let abort: AbortController;
+  let stopped: Array<() => Promise<void>>;
+
+  /** What was asked of Google and Firestore, and which key signed. */
+  function stubFetch() {
+    const urls: string[] = [];
+    const issuers: string[] = [];
+    const impl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      urls.push(url);
+      if (url.startsWith('https://oauth2.googleapis.com/')) {
+        const assertion = new URLSearchParams(String(init?.body)).get('assertion') ?? '';
+        const payload = JSON.parse(
+          Buffer.from(assertion.split('.')[1] ?? '', 'base64url').toString('utf8')
+        );
+        issuers.push(String(payload.iss));
+        return Response.json({ access_token: 'stub-token', expires_in: 3600 });
+      }
+      if (url.endsWith(':commit')) return Response.json({});
+      if (url.endsWith(':runQuery')) return Response.json([]);
+      return Response.json({ error: { status: 'NOT_FOUND', message: 'Not found' } }, { status: 404 });
+    }) as typeof fetch;
+    return { impl, urls, issuers };
+  }
+
+  /** The service as the kit's host starts it, with a context of the test's own. */
+  function start(env: Record<string, string>, stub = stubFetch()) {
+    const log = memoryLogger();
+    const ctx = {
+      name: 'lt-prices',
+      app: 'lego-tracker',
+      kind: 'leased',
+      machine: { id: 'test-machine', name: 'TEST-PC' },
+      log,
+      signal: abort.signal,
+      dataDir: path.join(home, 'data', 'lt-prices'),
+      daily: vi.fn(),
+    } as unknown as ServiceContext;
+    const started = startPrices(ctx, env, stub.impl);
+    stopped.push(started.stop);
+    return { started, log, stub, ctx };
+  }
+
+  async function until(done: () => boolean) {
+    for (let i = 0; i < 250 && !done(); i++) await new Promise((r) => setTimeout(r, 20));
+    expect(done()).toBe(true);
+  }
+
+  beforeEach(() => {
+    home = fs.mkdtempSync(path.join(os.tmpdir(), 'lt-prices-start-'));
+    keyFile = path.join(home, 'key.json');
+    fs.writeFileSync(
+      keyFile,
+      JSON.stringify({
+        type: 'service_account',
+        project_id: KEY_PROJECT,
+        client_email: KEY_EMAIL,
+        private_key: privateKey,
+      })
+    );
+    // Solo: the lease names no Firestore, so only the variables can.
+    updateSettings(home, (s) => {
+      s.lease = 'solo';
+    });
+    abort = new AbortController();
+    stopped = [];
+  });
+
+  afterEach(async () => {
+    abort.abort();
+    await Promise.all(stopped.map((stop) => stop()));
+    fs.rmSync(home, { recursive: true, force: true });
+  });
+
+  it("writes its heartbeat to the key file's project and the named database", async () => {
+    const { started, log, stub } = start({
+      [KEY_VARIABLE]: keyFile,
+      [DATABASE_VARIABLE]: NAMED,
+      BRICK_TRACKER_UID: UID,
+    });
+    await until(() => stub.urls.some((u) => u.endsWith(':commit')));
+    const commit = stub.urls.find((u) => u.endsWith(':commit'));
+    expect(commit).toBe(
+      `https://firestore.googleapis.com/v1/projects/${KEY_PROJECT}/databases/${NAMED}/documents:commit`
+    );
+    expect(stub.issuers[0]).toBe(KEY_EMAIL);
+    expect(log.lines.some((l) => l.includes(NOT_SET_UP))).toBe(false);
+    expect(started.http).toBeTypeOf('function');
+  });
+
+  it('reads the (default) database, with a warning, when no database is named', async () => {
+    const { log, stub } = start({ [KEY_VARIABLE]: keyFile, BRICK_TRACKER_UID: UID });
+    await until(() => stub.urls.some((u) => u.endsWith(':commit')));
+    expect(stub.urls.find((u) => u.endsWith(':commit'))).toBe(
+      `https://firestore.googleapis.com/v1/projects/${KEY_PROJECT}/databases/(default)/documents:commit`
+    );
+    expect(log.lines.some((l) => l.includes('(default)') && l.includes(DATABASE_VARIABLE))).toBe(
+      true
+    );
+  });
+
+  it('says Firestore is not set up, naming both routes, when neither is set', async () => {
+    // No BRICK_TRACKER_UID here: with one, setAccount answers without asking Firestore.
+    const { started, log, stub } = start({});
+    expect(log.lines.some((l) => l.includes(NOT_SET_UP))).toBe(true);
+    // No heartbeat, no sign-in: nothing is asked of Google or Firestore.
+    expect(stub.urls).toEqual([]);
+    const call = await serve(fakeJob(), started.http);
+    const res = await call('/account', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ uid: UID }),
+    });
+    expect(res.status).toBe(502);
+    expect(((await res.json()) as { error: string }).error).toBe(NOT_SET_UP);
+    expect(NOT_SET_UP).toContain(KEY_VARIABLE);
+    expect(NOT_SET_UP).toContain('desktop-kit-service lease app add lego-tracker');
+    expect(stub.urls).toEqual([]);
+  });
+
+  it('refuses a database variable that is not a database id, and reads nothing', async () => {
+    const { log, stub } = start({
+      [KEY_VARIABLE]: keyFile,
+      [DATABASE_VARIABLE]: 'NOT valid',
+      BRICK_TRACKER_UID: UID,
+    });
+    expect(log.lines.some((l) => l.includes('no prices are refreshed'))).toBe(true);
+    await new Promise((r) => setTimeout(r, 100));
+    expect(stub.urls).toEqual([]);
+  });
+
+  it('refuses a key file variable that names no usable key, in words that leave out the path', () => {
+    const gone = path.join(home, 'gone.json');
+    const { log, stub } = start({ [KEY_VARIABLE]: gone, BRICK_TRACKER_UID: UID });
+    const said = log.lines.filter((l) => l.includes('no prices are refreshed'));
+    expect(said.length).toBeGreaterThan(0);
+    expect(log.lines.join('\n')).not.toContain(gone);
+    expect(stub.urls).toEqual([]);
   });
 });
