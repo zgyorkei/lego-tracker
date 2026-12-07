@@ -1,8 +1,8 @@
 // service/prices.mjs and service/lookup.mjs in desktop-kit's own service host,
 // as a machine runs them: registered by their absolute paths, switched on, on
 // a solo lease, on 127.0.0.1 with a free port and a settings folder of its
-// own. Firestore is not set up here (no shared lease), so the routes say so;
-// no browser starts.
+// own. Firestore is not set up here (no key file variable, no shared lease), so
+// the routes say so; no browser starts.
 
 import fs from 'node:fs';
 import os from 'node:os';
@@ -21,11 +21,21 @@ import { NOT_SET_UP } from './pricesService';
 const ORIGIN = 'https://lego-tracker.example';
 
 describe('the lt-prices service in the kit host', () => {
+  // The host runs the services in this process, so on a PC where the user has set
+  // these (the key file, the database, the account) it would read the real
+  // Firestore: they are removed for the test and put back after it.
+  const VARIABLES = [
+    'BRICK_TRACKER_FIRESTORE_KEY_FILE',
+    'BRICK_TRACKER_FIRESTORE_DATABASE',
+    'BRICK_TRACKER_UID',
+  ] as const;
+  const saved = VARIABLES.map((v) => process.env[v]);
   let home: string;
   let host: ServiceHost;
   const log = memoryLogger();
 
   beforeAll(async () => {
+    for (const v of VARIABLES) delete process.env[v];
     home = fs.mkdtempSync(path.join(os.tmpdir(), 'lt-service-home-'));
     updateSettings(home, (s) => {
       s.lease = 'solo';
@@ -60,6 +70,10 @@ describe('the lt-prices service in the kit host', () => {
   afterAll(async () => {
     await host?.stop();
     fs.rmSync(home, { recursive: true, force: true });
+    VARIABLES.forEach((v, i) => {
+      if (saved[i] === undefined) delete process.env[v];
+      else process.env[v] = saved[i];
+    });
   });
 
   const call = (route: string, init: RequestInit = {}) =>
@@ -83,7 +97,7 @@ describe('the lt-prices service in the kit host', () => {
     });
   });
 
-  it('says Firestore is not set up when there is no shared lease', async () => {
+  it('says Firestore is not set up when there is no key file variable and no shared lease', async () => {
     const res = await call('/services/lt-prices/account', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
