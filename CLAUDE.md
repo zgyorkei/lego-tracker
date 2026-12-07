@@ -190,8 +190,12 @@ this code only gets tokens), so it writes what the clients write
 signed in from running the day again. The account is `BRICK_TRACKER_UID`, else
 the one the website named (POST `/account`, kept at `localService/lego-tracker`,
 which no client rule reaches). The website shows it (`useRefreshService`,
-`ServiceRefreshPanel`): the last run and its machine with Refresh now on the
-lease holder, else which machine runs it. `npm run test:service-browser` runs
+`ServiceRefreshPanel`): the progress of a run under way ("Refreshing prices:
+12 of 64") or the last run and how it went, with Refresh now on the lease
+holder. The panel never names the PC that ran or runs the refresh (the user:
+the machine is irrelevant); `ServiceLastRun.machine` and
+`ServiceRefreshStatus.machine` stay in the service's own data but no page text
+reads them (`ServiceRefreshPanel.test.ts` asserts it). `npm run test:service-browser` runs
 the scraper on fixture pages on 127.0.0.1 with a real browser (not in CI);
 `service/scripts/try-scrape.ts` tries one browser on a live shop by hand.
 
@@ -467,8 +471,13 @@ exclusive.
   series checklist. A name cannot prefill the add form (it takes a number), so
   the miss row shows "You searched for ..." instead. `SetCard` takes an
   optional `focus` prop (`SetCardFocus`) to scroll to and flash a hit; keep
-  that prop's callbacks stable for the memo. The title (`h1`) is hidden from
-  `lg` to `xl` so the field fits at 1024px.
+  that prop's callbacks stable for the memo. The field is capped at 420px
+  (`lg:max-w-[420px]`) with real margins, and the header's button groups are
+  `flex-none` so they never shrink into it. The title (`h1`) is hidden below
+  `md` and from `lg` to `xl`, so the field fits at 640-767px and at 1024px.
+  The header logo is Glim the Ghost (`AppLogo`, the app icon's artwork from
+  `public/icons/`, 40px in the header, 80px on the sign-in card), not the old
+  astronaut.
 - **Retiring sets come from LEGO.com's last-chance page.** `GET /api/last-chance`
   (`lib/server-api.ts`, logic in `lib/lastChance.ts`) reads robots.txt, then
   every page of `/hu-hu/categories/last-chance-to-buy` one at a time (1.5 s

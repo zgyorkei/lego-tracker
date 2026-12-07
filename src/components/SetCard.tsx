@@ -1089,7 +1089,10 @@ const SetCardComponent: React.FC<SetCardProps> = ({
                                           className={`group/link ${TILE_NAME} ${isGreatDeal ? 'text-white' : 'text-blue-500'} hover:underline`}
                                         >
                                           {source.name}{' '}
-                                          <ExternalLink size={8} className="inline-block align-baseline" />
+                                          <ExternalLink
+                                            size={8}
+                                            className="inline-block align-baseline"
+                                          />
                                         </a>
                                       ) : (
                                         <p

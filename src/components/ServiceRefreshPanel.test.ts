@@ -8,6 +8,9 @@ import { ServiceRefreshPanel } from './ServiceRefreshPanel';
 // A name that must never reach the page, wherever the service data carries it.
 const MACHINE = 'DESKTOP-4K7QX2L';
 
+// The disabled attribute itself, not the `disabled:` utility classes every button carries.
+const BUTTON_DISABLED = /<button[^>]*\sdisabled=""/;
+
 const lastRun: ServiceLastRun = {
   kind: 'daily',
   startedAt: '2026-12-07T03:00:00.000Z',
@@ -49,7 +52,7 @@ describe('the Refresh panel', () => {
     expect(html).not.toContain(MACHINE);
     expect(html).toContain('Refresh now');
     // A run under way cannot be started again.
-    expect(html).toMatch(/<button[^>]*disabled/);
+    expect(html).toMatch(BUTTON_DISABLED);
   });
 
   it('shows when the last run finished and how it went, without the machine', () => {
@@ -57,7 +60,7 @@ describe('the Refresh panel', () => {
     expect(done).toContain('Daily refresh');
     expect(done).toContain('60 of 64 sets');
     expect(done).not.toContain(MACHINE);
-    expect(done).not.toMatch(/<button[^>]*disabled/);
+    expect(done).not.toMatch(BUTTON_DISABLED);
 
     const failed = render({
       status: status({ lastRun: { ...lastRun, outcome: 'failed', note: 'no browser' } }),
