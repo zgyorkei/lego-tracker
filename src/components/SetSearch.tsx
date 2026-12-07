@@ -476,8 +476,8 @@ export function SetSearch({
   return (
     <div
       ref={wrap}
-      className={`set-search min-w-0 ml-auto lg:ml-0 lg:flex-1 lg:max-w-[560px] lg:mx-4 lg:relative ${
-        compact ? 'max-lg:flex-1' : ''
+      className={`set-search ml-auto lg:ml-4 lg:mr-4 lg:flex-1 lg:min-w-[180px] lg:max-w-[420px] lg:relative ${
+        compact ? 'min-w-0 max-lg:flex-1' : 'max-lg:flex-none'
       }`}
     >
       {!compact && (
