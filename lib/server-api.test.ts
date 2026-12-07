@@ -524,6 +524,78 @@ describe('built-in shop quotes', () => {
       }
       expect(urls).toEqual(['https://bevasarlas.tesco.hu/shop/hu-HU/search?query=10370']);
     });
+
+    // A one-card listing in the shop's markup, with no pager (so the read ends at once).
+    const alzaListing = (code: string, price: string, stock: string) =>
+      `<div id="lblNumberItem">1</div><div class="box browsingitem" data-code="${code}">` +
+      `<a class="name browsinglink" href="/jatekok/lego-technic-d1.htm">LEGO® Technic ${code.slice(2)} Auto</a>` +
+      `<span class="js-price-box__primary-price__value">${price}</span>` +
+      `<span class="avlVal">${stock}</span></div>`;
+
+    it('has alza.hu only for a scraper with a browser, never on the web', () => {
+      expect(createBuiltInShops().alza).toBeUndefined();
+      expect(createBuiltInShops({ scrapePrice: async () => null }).alza).toBeUndefined();
+      const shops = createBuiltInShops({
+        scrapePrice: async () => null,
+        fetchPageHtml: async () => null,
+      });
+      expect(Object.keys(shops).sort()).toEqual(['alza', 'kocka', 'kockaaruhaz']);
+      expect(shops.alza?.store).toBe('alza.hu');
+      expect(shops.alza?.budgetMs).toBeNull();
+      expect(shops.tesco).toBeUndefined();
+    });
+
+    it('reads alza.hu through the scraper browser: one listing read for a batch, the exact set only', async () => {
+      const urls: string[] = [];
+      const scraper = {
+        scrapePrice: async () => null,
+        fetchPageHtml: async (url: string) => {
+          urls.push(url);
+          return alzaListing('LO42143', '125&nbsp;850&nbsp;Ft', 'Raktáron');
+        },
+      };
+      const shops = createBuiltInShops(scraper);
+      const quotes = await builtInQuotes(
+        [
+          { id: 'alza' },
+          { id: 'mine', urlTemplate: 'https://www.alza.hu/search.htm?exps={setNumber}' },
+        ],
+        ['42143', '4214', '10497'],
+        rates,
+        shops
+      );
+      expect(Object.keys(quotes)).toEqual(['42143']);
+      expect(quotes['42143'].alza).toMatchObject({
+        price: 125850,
+        priceHuf: 125850,
+        store: 'alza.hu',
+        url: 'https://www.alza.hu/jatekok/lego-technic-d1.htm',
+      });
+      expect(quotes['42143'].mine).toMatchObject({ price: 125850, store: 'alza.hu' });
+      expect(urls).toEqual(['https://www.alza.hu/jatekok/lego/18851136.htm']);
+      // the same scraper keeps one reader, so a later batch reads no page again
+      await builtInQuotes([{ id: 'alza' }], ['42143'], rates, createBuiltInShops(scraper));
+      expect(urls).toHaveLength(1);
+    });
+
+    it('gives no alza.hu quote for a set that is out of stock or a refused page, never throwing', async () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      try {
+        const soldOut = createBuiltInShops({
+          scrapePrice: async () => null,
+          fetchPageHtml: async () =>
+            alzaListing('LO42143', '125&nbsp;850&nbsp;Ft', 'Pillanatnyilag nem elérhető'),
+        });
+        expect(await builtInQuotes([{ id: 'alza' }], ['42143'], rates, soldOut)).toEqual({});
+        const challenge = createBuiltInShops({
+          scrapePrice: async () => null,
+          fetchPageHtml: async () => '<html><title>Just a moment...</title></html>',
+        });
+        expect(await builtInQuotes([{ id: 'alza' }], ['42143'], rates, challenge)).toEqual({});
+      } finally {
+        warn.mockRestore();
+      }
+    });
   });
 });
 

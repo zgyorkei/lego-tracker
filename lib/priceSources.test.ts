@@ -21,7 +21,7 @@ const OLD_LIST: Source[] = [
   { id: 'bricklink', name: 'BrickLink' },
   { id: 'arukereso', name: 'Arukereso' },
 ];
-const ADDED = ['kocka', 'kockaaruhaz', 'tesco'];
+const ADDED = ['kocka', 'kockaaruhaz', 'tesco', 'alza'];
 
 describe('kocka.hu as a default', () => {
   it('is in the defaults, in forints', () => {
@@ -34,6 +34,7 @@ describe('kocka.hu as a default', () => {
       'kocka',
       'kockaaruhaz',
       'tesco',
+      'alza',
     ]);
   });
 
@@ -62,6 +63,7 @@ describe('kocka.hu as a default', () => {
       'arukereso',
       'kockaaruhaz',
       'tesco',
+      'alza',
     ]);
     expect(bricklinkOf(next)?.offeredDefaults).toEqual(ADDED);
   });
@@ -70,7 +72,7 @@ describe('kocka.hu as a default', () => {
     const given = ensureBrickLinkSources<Source>(OLD_LIST);
     const removed = given.filter((s) => s.id !== 'kocka');
     const next = ensureBrickLinkSources(removed);
-    expect(ids(next)).toEqual(['amazon', 'bricklink', 'arukereso', 'kockaaruhaz', 'tesco']);
+    expect(ids(next)).toEqual(['amazon', 'bricklink', 'arukereso', 'kockaaruhaz', 'tesco', 'alza']);
   });
 
   it('comes back with Reset Defaults', () => {
@@ -128,7 +130,7 @@ describe('kockaaruhaz.hu as a default', () => {
       urlTemplate: 'https://kockaaruhaz.hu/kereses?search_keywords={setNumber}',
     };
     const next = ensureBrickLinkSources<Source>([...OLD_LIST, own]);
-    expect(ids(next)).toEqual(['amazon', 'bricklink', 'arukereso', 'ka', 'kocka', 'tesco']);
+    expect(ids(next)).toEqual(['amazon', 'bricklink', 'arukereso', 'ka', 'kocka', 'tesco', 'alza']);
     expect(next.find((s) => s.id === 'ka')).toBe(own);
     expect(bricklinkOf(next)?.offeredDefaults).toEqual(ADDED);
   });
@@ -168,12 +170,13 @@ describe('Tesco as a default', () => {
       'mytesco',
       'kocka',
       'kockaaruhaz',
+      'alza',
     ]);
     expect(builtInLookupOf(own)).toBe('tesco');
     expect(bricklinkOf(next)?.offeredDefaults).toEqual(ADDED);
   });
 
-  it('is the one lookup only the desktop app runs', () => {
+  it('is one of the lookups only a local browser runs', () => {
     expect(isDesktopOnlySource({ id: 'tesco' })).toBe(true);
     expect(isDesktopOnlySource({ id: 'x', urlTemplate: 'https://www.tesco.hu/{setNumber}' })).toBe(
       true
@@ -186,12 +189,72 @@ describe('Tesco as a default', () => {
   });
 });
 
+describe('alza.hu as a default', () => {
+  it('is in the defaults, in forints, with the LEGO category as its address', () => {
+    expect(DEFAULT_PRICE_SOURCES.find((s) => s.id === 'alza')).toEqual({
+      id: 'alza',
+      name: 'alza.hu',
+      urlTemplate: 'https://www.alza.hu/jatekok/lego/18851136.htm',
+      currency: 'HUF',
+      color: '#0ea5e9',
+    });
+  });
+
+  it('is given to an existing list once, after Tesco, and stays removed once removed', () => {
+    const given = ensureBrickLinkSources<Source>(OLD_LIST);
+    expect(ids(given).at(-1)).toBe('alza');
+    expect(ids(given).indexOf('alza')).toBe(ids(given).indexOf('tesco') + 1);
+    const removed = given.filter((s) => s.id !== 'alza');
+    expect(ids(ensureBrickLinkSources(removed))).not.toContain('alza');
+    expect(ids(ensureBrickLinkSources(DEFAULT_PRICE_SOURCES))).toContain('alza');
+  });
+
+  it('is not given a second time to a list that has its own alza.hu source, which gets the lookup', () => {
+    const own: Source = {
+      id: 'myalza',
+      name: 'Alza',
+      urlTemplate: 'https://www.alza.hu/search.htm?exps={setNumber}',
+    };
+    const next = ensureBrickLinkSources<Source>([...OLD_LIST, own]);
+    expect(ids(next)).not.toContain('alza');
+    expect(ids(next)).toContain('myalza');
+    expect(builtInLookupOf(own)).toBe('alza');
+    expect(bricklinkOf(next)?.offeredDefaults).toEqual(ADDED);
+  });
+
+  it('is read only by a local browser, never by the website', () => {
+    expect(isDesktopOnlySource({ id: 'alza' })).toBe(true);
+    expect(isDesktopOnlySource({ id: 'x', urlTemplate: 'https://www.alza.hu/{setNumber}' })).toBe(
+      true
+    );
+    expect(isDesktopOnlySource({ id: 'x', urlTemplate: 'https://alza.cz/{setNumber}' })).toBe(
+      false
+    );
+  });
+});
+
 describe('builtInLookupOf', () => {
   it('names the lookup by id', () => {
     expect(builtInLookupOf({ id: 'bricklink' })).toBe('bricklink');
     expect(builtInLookupOf({ id: 'kocka' })).toBe('kocka');
     expect(builtInLookupOf({ id: 'kockaaruhaz' })).toBe('kockaaruhaz');
     expect(builtInLookupOf({ id: 'tesco' })).toBe('tesco');
+    expect(builtInLookupOf({ id: 'alza' })).toBe('alza');
+  });
+
+  it('reads a source the user made for alza.hu by its address, not one for another country', () => {
+    expect(
+      builtInLookupOf({
+        id: 'mine',
+        urlTemplate: 'https://www.alza.hu/search.htm?exps={setNumber}',
+      })
+    ).toBe('alza');
+    expect(
+      builtInLookupOf({
+        id: 'mine',
+        urlTemplate: 'https://www.alza.cz/search.htm?exps={setNumber}',
+      })
+    ).toBeNull();
   });
 
   it('reads a source the user made for kockaaruhaz.hu by its address', () => {
