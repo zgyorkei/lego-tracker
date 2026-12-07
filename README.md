@@ -79,8 +79,8 @@ the product page as the link:
   behind the Chrome app). Cloudflare refuses a plain HTTP read and alza.hu's
   robots.txt forbids its search and `/api/`, so the source never searches: it
   reads the shop's LEGO category listing
-  (`https://www.alza.hu/jatekok/lego/18851136.htm`, about 930 products in 40
-  pages) once, a page at a time, 1.5 s apart, and finds each set there by the
+  (`https://www.alza.hu/jatekok/lego/18851136.htm`, about 930 products in about
+  40 pages) once, a page at a time, 1.5 s apart, and finds each set there by the
   product code `LO<set number>`. The listing is kept for 30 minutes, so the
   sets of a run, and a card refreshed soon after, share one read; the first
   lookup after that takes a couple of minutes. The price is the current price
@@ -91,7 +91,10 @@ the product page as the link:
   tried again for 15 minutes.
 
 The website cannot read Tesco or alza.hu: it keeps the quote a local browser
-last found.
+last found. The two services that read shops in a browser, `lt-lookup` and
+`lt-prices`, load `lib/alza.ts` when they start, so after this change switch
+each off and on again (`services off`, then `services on`, as in the next
+section; a `reload` does not restart a running service).
 
 ### Local services (the Chrome app's backup and price refresh)
 
