@@ -350,6 +350,28 @@ exclusive.
   CHROME.LT.LOOKUP) must build its shops with it and pass them to
   `builtInQuotes`; Tesco appears only when its scraper has
   `fetchFreshPageHtml`, so the service's scraper needs that method too.
+- **alza.hu is a local-browser source read from a category listing, not a
+  search** (`lib/alza.ts`, `DESKTOP_ONLY_LOOKUPS`, so the website keeps its last
+  quote like Tesco's). A plain HTTP read gets Cloudflare's challenge, and
+  robots.txt forbids `/search.htm*` and `/api/` but allows category and product
+  pages, so the reader never searches: it walks the LEGO category
+  (`ALZA_LISTING_URL`, about 930 cards, 24 a page) through the scraper's
+  `fetchPageHtml`, following the pager's own `a.next` link one page at a time,
+  1.5 s apart, and finds a set by the card's `data-code` `LO<set number>`
+  (exact; for a card without such a code, the number standing alone in a LEGO
+  name). The index is kept 30 minutes (`INDEX_TTL_MS`), one per scraper
+  (`alzaFor` in `lib/server-api.ts`), so a batch and a card refresh share one
+  read; a page that is not a listing (`AlzaRefused`) fails the whole read, and
+  that failure is kept 15 minutes. Only a card whose stock line starts
+  "Raktáron" counts: a sold-out, pre-order or "Felbontott" (opened box, same
+  `LO` code, its own cheaper `-levne-` page) card gives no price, so an opened
+  box never passes as the new set. The price is the card's primary price with
+  VAT (the sale price when there is a strike-through one; `listPrice` is read
+  but not shown). `createBuiltInShops` adds alza only for a scraper that has
+  `fetchPageHtml`. Specs read the trimmed real cards in `lib/fixtures/alza/`
+  (`refused.html` is synthetic, as its header says), never the live shop. If
+  the shop's markup changes, `parseListingPage` finds no listing and refuses
+  rather than reading a wrong price.
 - **A Clubcard price sits beside the regular one, never instead of it.**
   `PriceQuote.clubcardPrice` / `clubcardPriceHuf` / `clubcardUntil`, read
   only when the offer is running and below the regular price; `liveClubcard`

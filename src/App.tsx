@@ -1790,7 +1790,7 @@ export default function App() {
                           Built-in lookup: prices come from the shop&apos;s own search, so this
                           source needs no teaching.
                           {isDesktopOnlySource(source) &&
-                            ' Only the desktop app can read this shop; the website shows the price it last found, with any Clubcard price beside the regular one.'}
+                            ` Only a local browser can read this shop (the local service behind the Chrome app, or the desktop app); the website shows the price it last found${builtInLookupOf(source) === 'tesco' ? ', with any Clubcard price beside the regular one' : ''}.`}
                         </p>
                       )}
                       {localReader && !isPermanent && !isBuiltInLookup && (
