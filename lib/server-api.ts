@@ -571,10 +571,10 @@ export const builtInQuotes = async (
 // One alza.hu reader per scraper, so its read listing (lib/alza.ts) is shared by
 // every batch and card refresh the same browser serves.
 const alzaReaders = new WeakMap<object, (setNumber: string) => Promise<AlzaPrice | null>>();
-function alzaFor(scraper: PriceScraper & Required<Pick<PriceScraper, 'fetchPageHtml'>>) {
+function alzaFor(scraper: PriceScraper, read: (url: string) => Promise<string | null>) {
   let lookup = alzaReaders.get(scraper);
   if (!lookup) {
-    lookup = createAlza({ read: (url) => scraper.fetchPageHtml(url) }).lookup;
+    lookup = createAlza({ read }).lookup;
     alzaReaders.set(scraper, lookup);
   }
   return lookup;
@@ -592,8 +592,11 @@ function alzaFor(scraper: PriceScraper & Required<Pick<PriceScraper, 'fetchPageH
 export function createBuiltInShops(scraper?: PriceScraper): BuiltInShops {
   const budgetMs = scraper ? null : KOCKA_WEB_BUDGET_MS;
   const freshHtml = scraper?.fetchFreshPageHtml?.bind(scraper);
+  const pageHtml = scraper?.fetchPageHtml?.bind(scraper);
   return {
-    ...(scraper?.fetchPageHtml ? { alza: { store: 'alza.hu', lookup: alzaFor(scraper), budgetMs: null } } : {}),
+    ...(scraper && pageHtml
+      ? { alza: { store: 'alza.hu', lookup: alzaFor(scraper, pageHtml), budgetMs: null } }
+      : {}),
     kocka: { store: 'kocka.hu', lookup: lookupKocka, budgetMs },
     kockaaruhaz: { store: 'kockaaruhaz.hu', lookup: lookupKockaAruhaz, budgetMs },
     ...(freshHtml

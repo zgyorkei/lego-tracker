@@ -96,7 +96,9 @@ const productUrl = (href: string | null, base: string): string | null => {
   if (!href) return null;
   try {
     const url = new URL(decodeEntities(href), base);
-    return url.origin === ALZA_ORIGIN && /\.htm$/i.test(url.pathname) ? url.origin + url.pathname : null;
+    return url.origin === ALZA_ORIGIN && /\.htm$/i.test(url.pathname)
+      ? url.origin + url.pathname
+      : null;
   } catch {
     return null;
   }
@@ -113,7 +115,10 @@ const IN_STOCK = /^Rakt[aá]ron\b/i;
  * The cards and the next page of an alza.hu listing page. Throws AlzaRefused when the page has
  * no listing at all (a page with the listing and no cards is an empty category, not a refusal).
  */
-export function parseListingPage(html: string, pageUrl: string = ALZA_LISTING_URL): AlzaListingPage {
+export function parseListingPage(
+  html: string,
+  pageUrl: string = ALZA_LISTING_URL
+): AlzaListingPage {
   const source = String(html ?? '');
   const parts = source.split(/<div\s+class\s*=\s*["']box browsingitem\b/i);
   const listed = /\bid\s*=\s*["']lblNumberItem["']/.test(source) || parts.length > 1;
@@ -121,7 +126,9 @@ export function parseListingPage(html: string, pageUrl: string = ALZA_LISTING_UR
   const cards: AlzaCard[] = [];
   for (const part of parts.slice(1)) {
     const code = /\bdata-code\s*=\s*["']([^"']*)["']/i.exec(part)?.[1]?.trim() ?? '';
-    const link = /<a\b[^>]*\bclass\s*=\s*["'][^"']*\bname\b[^"']*["'][^>]*>([\s\S]*?)<\/a>/i.exec(part);
+    const link = /<a\b[^>]*\bclass\s*=\s*["'][^"']*\bname\b[^"']*["'][^>]*>([\s\S]*?)<\/a>/i.exec(
+      part
+    );
     const href = link ? (/\bhref\s*=\s*["']([^"']*)["']/i.exec(link[0])?.[1] ?? null) : null;
     const url = productUrl(href, pageUrl);
     const name = link ? plainText(link[1]) : '';
@@ -138,7 +145,10 @@ export function parseListingPage(html: string, pageUrl: string = ALZA_LISTING_UR
       inStock: IN_STOCK.test(stock),
     });
   }
-  const nextTag = /<a\b[^>]*\bclass\s*=\s*["'][^"']*\bnext\b[^"']*["'][^>]*>/i.exec(source)?.[0];
+  // The pager's own link: a class token "next" exactly, not a slider's "swiper-button-next".
+  const nextTag = /<a\b[^>]*\bclass\s*=\s*["'](?:[^"']*\s)?next(?:\s[^"']*)?["'][^>]*>/i.exec(
+    source
+  )?.[0];
   const nextHref = nextTag ? (/\bhref\s*=\s*["']([^"']*)["']/i.exec(nextTag)?.[1] ?? null) : null;
   let next: string | null = null;
   if (nextHref) {
