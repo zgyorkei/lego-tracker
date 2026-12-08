@@ -22,8 +22,11 @@
 // Without it the teach route says so before any browser opens.
 
 import express from 'express';
+import path from 'node:path';
 import type http from 'node:http';
 import type { ServiceContext } from 'desktop-kit/service';
+import type { AlzaMemory } from '../lib/alza.js';
+import { ALZA_MEMORY_FILE, createFileAlzaMemory } from '../lib/alzaFileMemory.js';
 import { registerApiRoutes, type PriceScraper } from '../lib/server-api.js';
 import { createKitPriceScraper } from './kitScraper';
 
@@ -65,11 +68,16 @@ function sendJson(res: http.ServerResponse, status: number, body: unknown): void
 }
 
 /** The service's request handler over a scraper (exported for the tests). */
-export function lookupRoutes(scraper: PriceScraper, env: NodeJS.ProcessEnv = process.env) {
+export function lookupRoutes(
+  scraper: PriceScraper,
+  env: NodeJS.ProcessEnv = process.env,
+  options: { alzaMemory?: AlzaMemory } = {}
+) {
   const app = express();
   app.disable('x-powered-by');
   registerApiRoutes(app, {
     scraper,
+    ...(options.alzaMemory ? { alzaMemory: options.alzaMemory } : {}),
     rateLimit: false,
     webSession: false,
     geminiKeyHint:
@@ -104,8 +112,12 @@ export function startLookup(ctx: ServiceContext) {
     warn: (line) => ctx.log.warn(line),
   });
   if (!geminiKeySet()) ctx.log.info(GEMINI_KEY_NOTE);
+  // The alza.hu product pages found per set, in this service's own data folder (lt-prices keeps its own).
+  const alzaMemory = createFileAlzaMemory(path.join(ctx.dataDir, ALZA_MEMORY_FILE), (m) =>
+    ctx.log.warn(m)
+  );
   return {
     stop: () => scraper.close(),
-    http: lookupRoutes(scraper),
+    http: lookupRoutes(scraper, process.env, { alzaMemory }),
   };
 }
