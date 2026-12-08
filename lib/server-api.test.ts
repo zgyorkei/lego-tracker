@@ -1,6 +1,9 @@
 import { describe, it, expect, vi } from 'vitest';
 import express from 'express';
+import { readFileSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
+import { fileURLToPath } from 'node:url';
+import { createAlzaMemory } from './alza.js';
 import {
   isBlockedHost,
   isPrivateIp,
@@ -576,6 +579,42 @@ describe('built-in shop quotes', () => {
       // the same scraper keeps one reader, so a later batch reads no page again
       await builtInQuotes([{ id: 'alza' }], ['42143'], rates, createBuiltInShops(scraper));
       expect(urls).toHaveLength(1);
+    });
+
+    it('reads a remembered alza.hu product page alone, not the listing, and remembers what the listing finds', async () => {
+      const productUrl =
+        'https://www.alza.hu/jatekok/lego-technic-42143-ferrari-daytona-sp3-d7304039.htm';
+      const productHtml = readFileSync(
+        fileURLToPath(new URL('./fixtures/alza/product-sale-42143.html', import.meta.url)),
+        'utf8'
+      );
+      const urls: string[] = [];
+      const scraper = {
+        scrapePrice: async () => null,
+        fetchPageHtml: async (url: string) => {
+          urls.push(url);
+          return url === productUrl
+            ? productHtml
+            : alzaListing('LO10497', '19&nbsp;990&nbsp;Ft', 'Raktáron');
+        },
+      };
+      const alzaMemory = createAlzaMemory();
+      alzaMemory.remember('42143', productUrl);
+      const shops = createBuiltInShops(scraper, { alzaMemory });
+      const quotes = await builtInQuotes([{ id: 'alza' }], ['42143'], rates, shops);
+      expect(quotes['42143'].alza).toMatchObject({
+        price: 125850,
+        store: 'alza.hu',
+        url: productUrl,
+      });
+      // the one product page, never the 39-page listing
+      expect(urls).toEqual([productUrl]);
+
+      // a set the memory does not know is found in the listing, and then remembered
+      const other = await builtInQuotes([{ id: 'alza' }], ['10497'], rates, shops);
+      expect(other['10497'].alza).toMatchObject({ price: 19990, store: 'alza.hu' });
+      expect(urls).toEqual([productUrl, 'https://www.alza.hu/jatekok/lego/18851136.htm']);
+      expect(alzaMemory.get('10497')).toBe('https://www.alza.hu/jatekok/lego-technic-d1.htm');
     });
 
     it('gives no alza.hu quote for a set that is out of stock or a refused page, never throwing', async () => {

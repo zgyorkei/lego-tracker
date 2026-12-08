@@ -605,7 +605,13 @@ export function createBuiltInShops(
   const pageHtml = scraper?.fetchPageHtml?.bind(scraper);
   return {
     ...(scraper && pageHtml
-      ? { alza: { store: 'alza.hu', lookup: alzaFor(scraper, pageHtml, options.alzaMemory), budgetMs: null } }
+      ? {
+          alza: {
+            store: 'alza.hu',
+            lookup: alzaFor(scraper, pageHtml, options.alzaMemory),
+            budgetMs: null,
+          },
+        }
       : {}),
     kocka: { store: 'kocka.hu', lookup: lookupKocka, budgetMs },
     kockaaruhaz: { store: 'kockaaruhaz.hu', lookup: lookupKockaAruhaz, budgetMs },

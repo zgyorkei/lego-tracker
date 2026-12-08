@@ -146,8 +146,7 @@ const productUrl = (href: string | null, base: string): string | null => {
 };
 
 /** A product page address on the shop (absolute or not), as it is kept; null for anything else. */
-export const alzaProductUrl = (href: string | null): string | null =>
-  productUrl(href, ALZA_ORIGIN);
+export const alzaProductUrl = (href: string | null): string | null => productUrl(href, ALZA_ORIGIN);
 
 const spanText = (block: string, marker: string): string | null => {
   const m = new RegExp(`<span\\b[^>]*\\b${marker}\\b[^>]*>([\\s\\S]*?)</span>`, 'i').exec(block);
@@ -387,7 +386,9 @@ export function priceFromProductPage(
     url,
     price: page.price,
     currency: 'HUF',
-    ...(page.listPrice !== null && page.listPrice > page.price ? { listPrice: page.listPrice } : {}),
+    ...(page.listPrice !== null && page.listPrice > page.price
+      ? { listPrice: page.listPrice }
+      : {}),
   };
 }
 

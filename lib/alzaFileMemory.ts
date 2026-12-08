@@ -93,7 +93,9 @@ export function createFileAlzaMemory(
         /* nothing left to clean */
       }
       if (!warnedWrite)
-        warn(`alza.hu product memory ${file} could not be written (${firstLine(e)}); kept in memory`);
+        warn(
+          `alza.hu product memory ${file} could not be written (${firstLine(e)}); kept in memory`
+        );
       warnedWrite = true;
     }
   };

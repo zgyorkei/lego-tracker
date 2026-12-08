@@ -362,14 +362,32 @@ exclusive.
   name). The index is kept 30 minutes (`INDEX_TTL_MS`), one per scraper
   (`alzaFor` in `lib/server-api.ts`), so a batch and a card refresh share one
   read; a page that is not a listing (`AlzaRefused`) fails the whole read, and
-  that failure is kept 15 minutes. Only a card whose stock line starts
+  that failure is kept 15 minutes. **The product page found for a set is
+  remembered** (`AlzaMemory`, `createAlzaMemory` in `lib/alza.ts`; the services
+  keep it in a file, `createFileAlzaMemory` in `lib/alzaFileMemory.ts`, as
+  `alza-products.json` in the data folder of `lt-lookup` and of `lt-prices`:
+  set number to product URL, newest 1000, written atomically, a corrupt file
+  read as empty): once the index has lapsed, a remembered set is read from its
+  own page alone (`parseProductPage`, `priceFromProductPage`, through the same
+  serialized, 1.5 s paced fetch as the listing walk, so the 15 minute refusal
+  backoff covers both) instead of the 39-page walk. The page is accepted only
+  when its Product sku is exactly `LO<set>` (else a LEGO name with the number
+  standing alone), the offer is `NewCondition` and `InStock` or
+  `LimitedAvailability` in HUF, the sticky stock line says "Raktáron", and the
+  price box (the sale price when there is one) is within 1% of the JSON-LD
+  price; an opened box (`LO<set>_openbox`), a sold-out or pre-order page, another
+  product or a removed page drops that set's entry and the lookup falls back to
+  the listing, which remembers the id again. A refused or unreadable page keeps
+  the entry (nothing proved it wrong) and never gives a price. The memory is a
+  convenience: a failing one never fails a lookup. Only a card whose stock line starts
   "Raktáron" counts: a sold-out, pre-order or "Felbontott" (opened box, same
   `LO` code, its own cheaper `-levne-` page) card gives no price, so an opened
   box never passes as the new set. The price is the card's primary price with
   VAT (the sale price when there is a strike-through one; `listPrice` is read
   but not shown). `createBuiltInShops` adds alza only for a scraper that has
-  `fetchPageHtml`. Specs read the trimmed real cards in `lib/fixtures/alza/`
-  (`refused.html` is synthetic, as its header says), never the live shop. If
+  `fetchPageHtml`. Specs read the trimmed real listing cards and product pages
+  in `lib/fixtures/alza/` (`refused.html` and any other synthetic page say so
+  in their header), never the live shop. If
   the shop's markup changes, `parseListingPage` finds no listing and refuses
   rather than reading a wrong price.
 - **A Clubcard price sits beside the regular one, never instead of it.**
