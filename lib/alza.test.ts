@@ -447,7 +447,8 @@ describe('createAlza', () => {
 
   it('answers every set of a batch from one read, and again within the time the index is kept', async () => {
     let reads = 0;
-    const pages = pagesByUrl();
+    // the listing and the product pages, since a set found is remembered by its page
+    const pages = shopPages();
     let at = 1_000;
     const alza = createAlza({
       read: async (url) => {
@@ -465,10 +466,13 @@ describe('createAlza', () => {
     at += 59_000;
     expect(await alza.lookup('42143')).toMatchObject({ price: 125850 });
     expect(reads).toBe(3);
-    // after the time, it reads the listing again
+    // after the time, a set found before is read from its own page alone (see the memory specs)
     at += 2_000;
     expect(await alza.lookup('42143')).toMatchObject({ price: 125850 });
-    expect(reads).toBe(6);
+    expect(reads).toBe(4);
+    // and a set that was not found is looked for in the listing again
+    expect(await alza.lookup('10497')).toBeNull();
+    expect(reads).toBe(7);
   });
 
   it('reads the listing once for lookups made at the same time', async () => {
