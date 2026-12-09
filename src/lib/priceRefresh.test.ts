@@ -141,7 +141,8 @@ describe('which sets get their market price read', () => {
   });
 
   it('treats a set with no status as planned (an old record)', () => {
-    expect(needsPriceRefresh({ id: 'x', status: undefined })).toBe(true);
+    expect(needsPriceRefresh({ status: undefined })).toBe(true);
+    expect(needsPriceRefresh({})).toBe(true);
   });
 
   it('setsToPrice keeps the planned sets, in order', () => {

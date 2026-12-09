@@ -124,7 +124,14 @@ export interface RefreshDeps {
 
 type SetRow = Pick<
   LegoSet,
-  'id' | 'setNumber' | 'name' | 'status' | 'productImage' | 'legoUrl' | 'legoPriceHuf' | 'minifiguresStatus'
+  | 'id'
+  | 'setNumber'
+  | 'name'
+  | 'status'
+  | 'productImage'
+  | 'legoUrl'
+  | 'legoPriceHuf'
+  | 'minifiguresStatus'
 >;
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
@@ -480,7 +487,11 @@ export function createRefreshJob(deps: RefreshDeps) {
         // skipped. Details are not part of that rule and still cover every named set.
         const priceable = setsToPrice(sets);
         const pricing = what !== 'details';
-        running = { kind: shown, done: 0, total: what === 'prices' ? priceable.length : sets.length };
+        running = {
+          kind: shown,
+          done: 0,
+          total: what === 'prices' ? priceable.length : sets.length,
+        };
         if (kind === 'daily') {
           day = quotaDay(now());
           const claim = await claimDaily(

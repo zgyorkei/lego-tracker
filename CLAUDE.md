@@ -425,6 +425,18 @@ exclusive.
   in `App.tsx` is gated on `isDesktopApp` (`src/lib/platform.ts`, set by the
   Electron preload). The web app refreshes only when asked, so it does not
   spend Gemini quota per open tab.
+- **A purchased set (`status: 'ordered'`) is never priced.** One rule,
+  `needsPriceRefresh` (`src/lib/priceRefresh.ts`, with `setsToPrice`,
+  `dailyTargets` and `requestTargets`), behind every price read: the service's
+  daily, Refresh now and request runs (`service/refresh.ts`, whose counts and
+  `lastRun.sets` cover only the sets it priced), `handleBatchRefresh` /
+  `runDesktopRequest` in `App.tsx`, and the card (`SetCard` shows what was
+  paid, no price-refresh control). Only a `prices` request drops purchased
+  ids; `details` and `all` keep them for the details phase (LEGO info, image,
+  figures), and their price phase filters again. The page's 04:00 run covers
+  the account's planned sets whatever tab is open, not the view. The
+  price-drop alerts ignore purchased sets too (`priceDrops.ts`). Stored price
+  history of a purchased set is kept. A new price path must go through the rule.
 - **The Chrome app's daily backup is a desktop-kit local service**, `lt-backup`
   (`service/backup.mjs`, logic in `service/backupService.ts`): the desktop's
   7 daily backups for an account in Firestore. desktop-kit/service's

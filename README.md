@@ -7,7 +7,7 @@ Brick Tracker is a comprehensive web application designed for Lego enthusiasts t
 ## Features
 
 - **Dashboard View**: View your collection categorized by status (Planned, Purchased, or All).
-- **Price Tracking**: Fetch current market prices using custom URL templates for various global online stores. Price sources are saved to your account, so every device uses the same list. BrickLink always reports the cheapest New listing that is sealed or complete, never incomplete lots. Prices refresh when you ask; automatic daily refreshes are reserved for the upcoming desktop app.
+- **Price Tracking**: Fetch current market prices using custom URL templates for various global online stores. Price sources are saved to your account, so every device uses the same list. BrickLink always reports the cheapest New listing that is sealed or complete, never incomplete lots. Prices refresh when you ask, and the local price service (`lt-prices`) refreshes them every day at 04:00. Only planned sets are priced: a purchased set's market price is never fetched (its stored price history stays, and its LEGO details still refresh).
 - **Official LEGO Data**: Retrieves the official price and image of Lego sets by their set number. Contains logic to bypass images or cache errors.
 - **Purchase Tracking and Analytics**: Track how much you spent on Lego sets manually. If purchased in a different currency, the app fetches the historical exchange rate on the date of purchase.
 - **Sorting Options**: 
@@ -74,7 +74,8 @@ data, and both find it the same way (`service/firestoreTarget.ts`):
   day at 05:00.
 - `lt-prices` (`service/prices.mjs`) is the 04:00 price refresh and Refresh now,
   on the machine that holds the app's lease. It also answers the website's
-  refresh requests.
+  refresh requests. It reads the prices of planned sets only: a purchased set
+  (status `ordered`) is skipped by every run, and its run counts leave it out.
 
 With no shared lease entry for the app, they read Firestore with a service
 account key file you point them at through two environment variables on this PC
