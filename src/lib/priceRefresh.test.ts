@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { MarketPrices, PriceSource } from '../types';
-import { priceRefreshWrites } from './priceRefresh';
+import {
+  dailyTargets,
+  needsPriceRefresh,
+  priceRefreshWrites,
+  requestTargets,
+  setsToPrice,
+} from './priceRefresh';
 
 const source = (id: string): PriceSource => ({
   id,
@@ -120,5 +126,46 @@ describe('priceRefreshWrites', () => {
     expect(placeholder.name).toBeTruthy();
     expect(placeholder.name).not.toBe('633412');
     expect(placeholder.productImage).toBe('https://a/i.png');
+  });
+});
+
+describe('which sets get their market price read', () => {
+  const planned = { id: 'p1', status: 'planned' as const };
+  const purchased = { id: 'o1', status: 'ordered' as const };
+  const planned2 = { id: 'p2', status: 'planned' as const };
+  const sets = [planned, purchased, planned2];
+
+  it('needs a refresh for a planned set, never for a purchased one', () => {
+    expect(needsPriceRefresh(planned)).toBe(true);
+    expect(needsPriceRefresh(purchased)).toBe(false);
+  });
+
+  it('treats a set with no status as planned (an old record)', () => {
+    expect(needsPriceRefresh({ id: 'x', status: undefined })).toBe(true);
+  });
+
+  it('setsToPrice keeps the planned sets, in order', () => {
+    expect(setsToPrice(sets).map((s) => s.id)).toEqual(['p1', 'p2']);
+    expect(setsToPrice([purchased])).toEqual([]);
+    expect(setsToPrice([])).toEqual([]);
+  });
+
+  it('dailyTargets is the 04:00 run: the planned sets of the whole account', () => {
+    expect(dailyTargets(sets).map((s) => s.id)).toEqual(['p1', 'p2']);
+    expect(dailyTargets([purchased])).toEqual([]);
+  });
+
+  it('requestTargets for a prices request names only planned sets, even when it names a purchased id', () => {
+    expect(requestTargets('prices', sets, ['o1', 'p2']).map((s) => s.id)).toEqual(['p2']);
+    expect(requestTargets('prices', sets, ['o1'])).toEqual([]);
+  });
+
+  it('requestTargets for details and all keeps a named purchased set (its details still refresh)', () => {
+    expect(requestTargets('details', sets, ['o1', 'p2']).map((s) => s.id)).toEqual(['o1', 'p2']);
+    expect(requestTargets('all', sets, ['o1']).map((s) => s.id)).toEqual(['o1']);
+  });
+
+  it('requestTargets ignores ids the account does not hold', () => {
+    expect(requestTargets('prices', sets, ['gone', 'p1']).map((s) => s.id)).toEqual(['p1']);
   });
 });

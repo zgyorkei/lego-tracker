@@ -73,7 +73,7 @@ import { PlannedListDialog } from './components/PlannedListDialog';
 import { TeachSourcePanel } from './components/TeachSourcePanel';
 import { SourceIdInput } from './components/SourceIdInput';
 import { detailsRefreshWrites, wantsMinifigures } from './lib/detailsRefresh';
-import { priceRefreshWrites } from './lib/priceRefresh';
+import { dailyTargets, priceRefreshWrites, requestTargets, setsToPrice } from './lib/priceRefresh';
 import { fetchSetFigures, isMinifigureSeries } from './lib/minifigureSeries';
 import { withSetDates } from './lib/setDates';
 import { compareSets } from './lib/sortSets';
@@ -559,7 +559,8 @@ export default function App() {
       if (Date.now() > deadline) throw new Error('The desktop app was busy with another refresh');
       await new Promise((resolve) => setTimeout(resolve, 5000));
     }
-    const targets = setsRef.current.filter((s) => setIds.includes(s.id));
+    // A prices request loses its purchased sets (needsPriceRefresh); details keep them.
+    const targets = requestTargets(kind, setsRef.current, setIds);
     if (targets.length === 0) return;
     const down: { reason?: string } = {};
     const ran = await batchRefreshRef.current(kind === 'prices', {
@@ -607,7 +608,16 @@ export default function App() {
     } = {}
   ): Promise<boolean> => {
     const targets = opts.targets ?? filteredSets;
-    if (isBatchRefreshingRef.current || targets.length === 0) return false;
+    // A purchased set's market price is not read (needsPriceRefresh): the details
+    // phase covers every target, the price phase only the sets still on the wishlist.
+    const priceTargets = opts.skipPrices ? [] : setsToPrice(targets);
+    if (
+      isBatchRefreshingRef.current ||
+      targets.length === 0 ||
+      // prices only, and nothing in the list is priced: nothing to do
+      (skipLegoInfo && priceTargets.length === 0)
+    )
+      return false;
     isBatchRefreshingRef.current = true;
     setIsBatchRefreshing(true);
     let release: (() => void) | undefined;
@@ -619,13 +629,15 @@ export default function App() {
       // arrive through the live sets subscription. Gemini only if it can't.
       // With this PC's lookup service up, the page reads them itself through it.
       if (!opts.targets && !localReader && desktopReachable) {
+        // A prices-only hand-off names just the sets it prices.
+        const handedOver = skipLegoInfo ? priceTargets : targets;
         setActiveOperation({
           setId: 'Bulk',
-          message: `Refreshing ${targets.length} sets on your PC (its own browser, no AI). This can take a while...`,
+          message: `Refreshing ${handedOver.length} sets on your PC (its own browser, no AI). This can take a while...`,
         });
         const outcome = await delegateRefresh(
           skipLegoInfo ? 'prices' : 'all',
-          targets.map((s) => s.id)
+          handedOver.map((s) => s.id)
         );
         if (outcome === 'done') return true;
         if (outcome === 'failed')
@@ -736,7 +748,7 @@ export default function App() {
       }
 
       // Batch market prices
-      if (!opts.skipPrices && !scraperDown)
+      if (priceTargets.length > 0 && !scraperDown)
         try {
           setBatchProgress(null);
           setActiveOperation({
@@ -744,10 +756,10 @@ export default function App() {
             // The local browser (desktop app or service) reads every shop page
             // one at a time, so a full refresh takes minutes rather than seconds.
             message: localReader
-              ? `Reading market prices in the local browser for ${targets.length} sets. This takes a few minutes...`
+              ? `Reading market prices in the local browser for ${priceTargets.length} sets. This takes a few minutes...`
               : 'Fetching Market Prices via Gemini...',
           });
-          const setNumbers = targets.map((s) => s.setNumber);
+          const setNumbers = priceTargets.map((s) => s.setNumber);
           const marketRes = await lookupFetch(`/api/prices-batch`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -770,7 +782,7 @@ export default function App() {
             const setUpdates: Promise<void>[] = [];
             const historyEntries: { setId: string; entry: PriceHistory }[] = [];
 
-            for (const set of targets) {
+            for (const set of priceTargets) {
               const marketPrices = batchPrices[set.setNumber];
               if (marketPrices) {
                 const { setUpdate, historyEntry } = priceRefreshWrites(
@@ -914,10 +926,14 @@ export default function App() {
   // The run itself is a shared request with a fixed id per day
   // (scheduleDailyRun), so with the desktop app signed in on several machines
   // exactly one of them does it; useDesktopWorker's claim decides which.
-  const filteredSetsRef = useRef(filteredSets);
+  // The planned sets of the whole account, whichever tab is open: a purchased set's
+  // price is not read (needsPriceRefresh), and the run no longer follows the view.
+  const dailySets = dailyTargets(activeSets);
+  const dailySetsRef = useRef(dailySets);
   useEffect(() => {
-    filteredSetsRef.current = filteredSets;
+    dailySetsRef.current = dailySets;
   });
+  const dailyCount = dailySets.length;
   useEffect(() => {
     if (!isDesktopApp || !uid || isDemoMode) return;
     let running = false;
@@ -936,7 +952,7 @@ export default function App() {
         if (!firebaseAvailable) {
           // On this PC only there is no shared request to make (and no other
           // desktop to share it with): run it here, once for the day.
-          const ran = await batchRefreshRef.current(true, { targets: filteredSetsRef.current });
+          const ran = await batchRefreshRef.current(true, { targets: dailySetsRef.current });
           if (ran) writeStored('brickTrackerLastDailyRefresh', day);
           return;
         }
@@ -947,7 +963,7 @@ export default function App() {
         const action = await scheduleDailyRun(
           uid,
           day,
-          filteredSetsRef.current.map((s) => s.id)
+          dailySetsRef.current.map((s) => s.id)
         );
         failures = 0;
         if (action === 'done') writeStored('brickTrackerLastDailyRefresh', day);
@@ -966,7 +982,7 @@ export default function App() {
           })
         ) {
           // Prices only, like a 'prices' request (runDesktopRequest).
-          const ran = await batchRefreshRef.current(true, { targets: filteredSetsRef.current });
+          const ran = await batchRefreshRef.current(true, { targets: dailySetsRef.current });
           if (ran) writeStored('brickTrackerLastDailyRefresh', day);
         }
       } finally {
@@ -980,7 +996,7 @@ export default function App() {
     // Deliberately depends only on whether there is anything to refresh and
     // who is signed in. isBatchRefreshing was previously a dependency, which
     // tore down and re-ran the scheduler every time a batch started and finished.
-  }, [filteredSets.length, uid, isDemoMode]);
+  }, [dailyCount, uid, isDemoMode]);
 
   const formatPrice = (priceHuf: number) =>
     formatPriceUtil(priceHuf, displayCurrency, exchangeRates);

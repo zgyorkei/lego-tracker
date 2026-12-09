@@ -1,8 +1,9 @@
 // Brick Tracker's price refresh in the local service (CHROME.LT.REFRESH): what
-// the desktop app's 04:00 run does in its window (App.tsx: read every set's
-// market prices with the local browser, write them and a price-history row
-// per set), run by the service with no window open, on the machine that holds
-// the app's lease.
+// the desktop app's 04:00 run does in its window (App.tsx: read the market
+// prices of the planned sets with the local browser, write them and a
+// price-history row per set), run by the service with no window open, on the
+// machine that holds the app's lease. A purchased set (status 'ordered') is not
+// priced anywhere: needsPriceRefresh in src/lib/priceRefresh.ts.
 //
 // It reads and writes Firestore as the app's clients do (the same fields, the
 // same history rows, src/lib/priceRefresh.ts). The day's run is the desktop
@@ -44,7 +45,7 @@ import {
   type RefreshKind,
   type RefreshRequest,
 } from '../src/lib/desktopWorker';
-import { priceRefreshWrites } from '../src/lib/priceRefresh';
+import { priceRefreshWrites, setsToPrice } from '../src/lib/priceRefresh';
 import type {
   LegoSet,
   MarketPrices,
@@ -82,6 +83,7 @@ export interface LastRun {
   outcome: 'done' | 'failed' | 'skipped';
   /** The machine that ran it (the service's machine name). */
   machine: string;
+  /** The sets the run was about: those it priced (planned ones only), or those named for a details-only request. */
   sets: number;
   /** Sets whose prices were written (their details, for a request for details only). */
   priced: number;
@@ -122,7 +124,7 @@ export interface RefreshDeps {
 
 type SetRow = Pick<
   LegoSet,
-  'id' | 'setNumber' | 'name' | 'productImage' | 'legoUrl' | 'legoPriceHuf' | 'minifiguresStatus'
+  'id' | 'setNumber' | 'name' | 'status' | 'productImage' | 'legoUrl' | 'legoPriceHuf' | 'minifiguresStatus'
 >;
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
@@ -208,6 +210,8 @@ export function createRefreshJob(deps: RefreshDeps) {
           id: d.id,
           setNumber: d.data.setNumber as string,
           name: typeof d.data.name === 'string' ? d.data.name : '',
+          // Anything but 'ordered' (purchased) is planned, as an old record with no status is.
+          status: d.data.status === 'ordered' ? 'ordered' : 'planned',
           productImage: typeof d.data.productImage === 'string' ? d.data.productImage : null,
           legoUrl: typeof d.data.legoUrl === 'string' ? d.data.legoUrl : null,
           legoPriceHuf: typeof d.data.legoPriceHuf === 'number' ? d.data.legoPriceHuf : 0,
@@ -471,13 +475,18 @@ export function createRefreshJob(deps: RefreshDeps) {
         }
         const account = await loadAccountData(uid);
         const sets = only ? account.sets.filter((s) => only.has(s.id)) : account.sets;
-        running = { kind: shown, done: 0, total: sets.length };
+        // A purchased set's market price is not read (needsPriceRefresh): a run that
+        // prices counts only the sets it prices, so they show as neither failed nor
+        // skipped. Details are not part of that rule and still cover every named set.
+        const priceable = setsToPrice(sets);
+        const pricing = what !== 'details';
+        running = { kind: shown, done: 0, total: what === 'prices' ? priceable.length : sets.length };
         if (kind === 'daily') {
           day = quotaDay(now());
           const claim = await claimDaily(
             uid,
             day,
-            sets.map((s) => s.id)
+            priceable.map((s) => s.id)
           );
           if (claim !== 'claimed') {
             const note =
@@ -498,18 +507,23 @@ export function createRefreshJob(deps: RefreshDeps) {
           claimed = dailyRequestId(uid, day);
         }
         let written = 0;
+        const counted = pricing ? priceable.length : sets.length;
         if (what !== 'prices') written = await detailSets(sets, signal);
-        if (what !== 'details') written = await priceSets(sets, account.sources, signal);
+        if (pricing) {
+          // After the details of an 'all' request the count starts again for the sets priced.
+          if (what === 'all') running = { kind: shown, done: 0, total: priceable.length };
+          written = await priceSets(priceable, account.sources, signal);
+        }
         if (claimed) await finishRequest(claimed);
         const done: LastRun = {
           ...base(),
           ...(day ? { day } : {}),
           finishedAt: now().toISOString(),
           outcome: 'done',
-          sets: sets.length,
+          sets: counted,
           priced: written,
         };
-        deps.log.info(`prices: ${shown} refresh done, ${written} of ${sets.length} sets written`);
+        deps.log.info(`prices: ${shown} refresh done, ${written} of ${counted} sets written`);
         record(done);
         return done;
       } catch (e) {
