@@ -1267,12 +1267,12 @@ export interface ApiOptions {
   sessionFetch?: typeof fetch;
   /** Tests: how GET /api/last-chance reaches lego.com (a stored copy of the page, never the live site). */
   lastChanceFetcher?: LastChanceFetcher;
-  /** Where a failed teach run says the Gemini key comes from (default: the desktop app's key). */
+  /** Where a failed teach run says the Gemini key comes from (default: GEMINI_API_KEY in the server environment). */
   geminiKeyHint?: string;
 }
 
 const DESKTOP_GEMINI_KEY_HINT =
-  'Check that a Gemini key is set (enter it in BrickBudget, or run npx shop-teacher key set).';
+  'Check that GEMINI_API_KEY is set to a working Gemini key in the server environment.';
 
 const noLimit = (_req: Request, _res: Response, next: NextFunction) => next();
 
