@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>LT.MAGAZINES.DESIGN D - a shelf by series</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:24px 0 60px;background:#f3f4f6;background-image:radial-gradient(#d1d5db 1px,transparent 1px);background-size:20px 20px;font-family:system-ui,'Trebuchet MS','Segoe UI',sans-serif;color:#212121;font-size:14px}
+.note{width:1040px;margin:0 auto 14px;font:800 12px/1.4 system-ui;letter-spacing:.08em;text-transform:uppercase;color:#7c2d12}
+.note b{background:#000;color:#ffd500;padding:3px 10px;border-radius:999px;margin-right:8px}
+.frame{width:1040px;margin:0 auto 28px;background:#f3f4f6;border:4px solid #000;box-shadow:8px 8px 0 #000}
+.phones{display:flex;gap:40px;justify-content:center;align-items:flex-start;margin-top:8px}
+.cap{font:800 11px system-ui;letter-spacing:.08em;text-transform:uppercase;color:#374151;margin-bottom:6px}
+h1,h2,h3{font-weight:900;text-transform:uppercase;letter-spacing:.04em;margin:0}
+.top{background:#ffd500;border-bottom:4px solid #000;padding:12px 18px;display:flex;align-items:center;gap:16px}
+.logo{width:40px;height:40px;background:#fff;border:3px solid #000;box-shadow:3px 3px 0 #000;display:flex;align-items:center;justify-content:center;font-size:22px}
+.top h1{font-size:20px}
+.nav{margin-left:auto;display:flex;gap:6px}
+.nav span{font-weight:900;text-transform:uppercase;font-size:11px;letter-spacing:.08em;padding:8px 10px;border:3px solid #000;background:#fff;box-shadow:3px 3px 0 #000}
+.nav span.on{background:#e3000b;color:#fff}
+.body{padding:18px}
+.legend{display:flex;gap:14px;align-items:center;font-size:11px;font-weight:800;text-transform:uppercase;margin-bottom:12px;flex-wrap:wrap}
+.key{display:inline-flex;align-items:center;gap:6px}
+.sw{width:22px;height:14px;border:2px solid #000;display:inline-block}
+.shelf{border:4px solid #000;background:#8b5a2b;padding:10px 12px 0;margin-bottom:14px;box-shadow:6px 6px 0 #000}
+.shelf-h{display:flex;align-items:center;gap:10px;margin:-2px 0 8px;color:#fff}
+.shelf-h h2{font-size:14px;color:#fff;text-shadow:2px 2px 0 #000}
+.shelf-h span{margin-left:auto;font-size:11px;font-weight:900;background:#fff;color:#000;border:2px solid #000;padding:1px 7px}
+.row{display:flex;gap:6px;align-items:flex-end;height:150px;border-bottom:10px solid #5b3a1c;padding:0 4px}
+.spine{width:44px;height:138px;border:3px solid #000;color:#000;font-weight:900;font-size:11px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:6px 0;position:relative;background:#e5e7eb}
+.spine .no{font-size:14px;background:#fff;border:2px solid #000;padding:0 4px}
+.spine .ttl{writing-mode:vertical-rl;transform:rotate(180deg);font-size:10px;letter-spacing:.06em;text-transform:uppercase}
+.spine.bought{color:#fff}
+.spine.bought .no{color:#000}
+.spine.want{background:repeating-linear-gradient(45deg,#fde68a 0 8px,#fff 8px 16px);border-style:dashed}
+.spine.none{opacity:.45;background:#d1d5db}
+.spine.sold:after{content:'SOLD OUT';position:absolute;bottom:-18px;left:-6px;width:56px;font-size:8px;text-align:center;background:#000;color:#fff;padding:1px 0}
+.spine.new:before{content:'NEW';position:absolute;top:-10px;right:-8px;background:#2563eb;color:#fff;font-size:9px;padding:1px 4px;border:2px solid #000}
+.gap{width:18px;flex:none}
+.pick{display:flex;gap:12px;margin-top:4px;align-items:center;background:#fff;border:3px solid #000;padding:8px 10px;box-shadow:4px 4px 0 #000}
+.pick .sp{width:44px;height:60px;border:2px solid #000;flex:none;color:#fff;font-weight:900;font-size:11px;padding:4px;display:flex;align-items:flex-end}
+.pick .t{font-weight:900;text-transform:uppercase;font-size:13px}
+.pick .s{font-size:11px;color:#4b5563}
+.pick .b{margin-left:auto;border:3px solid #000;font-weight:900;font-size:10px;text-transform:uppercase;padding:5px 8px;background:#ffd500;white-space:nowrap}
+/* phone */
+.phone{width:360px;height:700px;border:6px solid #212121;border-radius:36px;overflow:hidden;background:#f3f4f6;position:relative}
+.phone .top{padding:10px 12px}
+.phone .top h1{font-size:15px}
+.phone .logo{width:32px;height:32px;font-size:18px}
+.phone .nav{display:none}
+.phone .body{padding:10px}
+.phone .shelf{box-shadow:4px 4px 0 #000;padding:8px 8px 0}
+.phone .row{height:120px;gap:4px;overflow:hidden}
+.phone .spine{width:34px;height:108px;font-size:9px}
+.phone .spine .no{font-size:11px}
+.phone .legend{font-size:9px;gap:8px}
+.phone .shelf-h h2{font-size:12px}
+</style>
+</head>
+<body>
+<div class="note"><b>D</b>A shelf by series: one bookshelf per series, one spine per issue; the spine's colour is the state. Sample data</div>
+
+<div class="frame">
+  <div class="top">
+    <div class="logo">&#128123;</div>
+    <h1>LEGO Tracker</h1>
+    <div class="nav"><span>Collection</span><span>Planned</span><span class="on">Magazines</span><span>Registry</span></div>
+  </div>
+  <div class="body">
+    <div class="legend">
+      <span class="key"><i class="sw" style="background:#1e293b"></i>Bought (coloured)</span>
+      <span class="key"><i class="sw spine want" style="background:repeating-linear-gradient(45deg,#fde68a 0 4px,#fff 4px 8px)"></i>Wanted (striped)</span>
+      <span class="key"><i class="sw" style="background:#d1d5db;opacity:.5"></i>Not yet (faded)</span>
+      <span class="key"><i class="sw" style="background:#2563eb"></i>New since your last visit</span>
+    </div>
+
+    <div class="shelf">
+      <div class="shelf-h"><h2>LEGO Batman</h2><span>3 of 19</span></div>
+      <div class="row">
+        <div class="spine new bought" style="background:#1e293b"><span class="no">48</span><span class="ttl">Batman 2026</span><span class="no">2026</span></div>
+        <div class="spine bought" style="background:#facc15"><span class="no">47</span><span class="ttl">Batman 2026</span><span class="no">2026</span></div>
+        <div class="spine want"><span class="no">46</span><span class="ttl">Batman 2026</span><span class="no">2026</span></div>
+        <div class="spine none"><span class="no">45</span><span class="ttl">Batman 2025</span><span class="no">2025</span></div>
+        <div class="spine none"><span class="no">44</span><span class="ttl">Batman 2025</span><span class="no">2025</span></div>
+        <div class="spine none"><span class="no">43</span><span class="ttl">Batman 2025</span><span class="no">2025</span></div>
+        <div class="spine none"><span class="no">42</span><span class="ttl">Batman 2025</span><span class="no">2025</span></div>
+      </div>
+    </div>
+
+    <div class="shelf">
+      <div class="shelf-h"><h2>Star Wars Comic</h2><span>1 of 9</span></div>
+      <div class="row">
+        <div class="spine bought" style="background:#e3000b;color:#fff"><span class="no">34</span><span class="ttl">Comic 2026</span><span class="no">2026</span></div>
+        <div class="spine want"><span class="no">33</span><span class="ttl">Comic 2026</span><span class="no">2026</span></div>
+        <div class="spine none"><span class="no">32</span><span class="ttl">Comic 2026</span><span class="no">2026</span></div>
+        <div class="spine none sold"><span class="no">31</span><span class="ttl">Comic 2026</span><span class="no">2026</span></div>
+      </div>
+    </div>
+
+    <div class="pick">
+      <div class="sp" style="background:linear-gradient(160deg,#1e293b,#facc15)">Batman 46</div>
+      <div><div class="t">LEGO Batman 46/2026</div><div class="s">Wanted - 6.99 EUR - in stock. Tap a spine to open it.</div></div>
+      <span class="b">Got it</span>
+    </div>
+  </div>
+</div>
+
+<div class="phones">
+  <div>
+    <div class="cap">Phone (the same shelves, scrolled sideways)</div>
+    <div class="phone">
+      <div class="top"><div class="logo">&#128123;</div><h1>LEGO Tracker</h1></div>
+      <div class="body">
+        <div class="legend"><span class="key"><i class="sw" style="background:#1e293b"></i>Bought</span><span class="key"><i class="sw" style="background:repeating-linear-gradient(45deg,#fde68a 0 4px,#fff 4px 8px)"></i>Wanted</span><span class="key"><i class="sw" style="background:#d1d5db"></i>Not yet</span></div>
+        <div class="shelf">
+          <div class="shelf-h"><h2>LEGO Batman</h2><span>3 of 19</span></div>
+          <div class="row">
+            <div class="spine new bought" style="background:#1e293b"><span class="no">48</span><span class="ttl">Batman</span><span class="no">26</span></div>
+            <div class="spine bought" style="background:#facc15"><span class="no">47</span><span class="ttl">Batman</span><span class="no">26</span></div>
+            <div class="spine want"><span class="no">46</span><span class="ttl">Batman</span><span class="no">26</span></div>
+            <div class="spine none"><span class="no">45</span><span class="ttl">Batman</span><span class="no">25</span></div>
+          </div>
+        </div>
+        <div class="shelf">
+          <div class="shelf-h"><h2>Star Wars Comic</h2><span>1 of 9</span></div>
+          <div class="row">
+            <div class="spine bought" style="background:#e3000b;color:#fff"><span class="no">34</span><span class="ttl">Comic</span><span class="no">26</span></div>
+            <div class="spine want"><span class="no">33</span><span class="ttl">Comic</span><span class="no">26</span></div>
+            <div class="spine none"><span class="no">32</span><span class="ttl">Comic</span><span class="no">26</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>LT.MAGAZINES.DESIGN A - its own Magazines tab</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:24px 0 60px;background:#f3f4f6;background-image:radial-gradient(#d1d5db 1px,transparent 1px);background-size:20px 20px;font-family:system-ui,'Trebuchet MS','Segoe UI',sans-serif;color:#212121;font-size:14px}
+.note{width:1040px;margin:0 auto 14px;font:800 12px/1.4 system-ui;letter-spacing:.08em;text-transform:uppercase;color:#7c2d12}
+.note b{background:#000;color:#ffd500;padding:3px 10px;border-radius:999px;margin-right:8px}
+.frame{width:1040px;margin:0 auto 28px;background:#f3f4f6;border:4px solid #000;box-shadow:8px 8px 0 #000}
+.phones{display:flex;gap:40px;justify-content:center;align-items:flex-start;margin-top:8px}
+.cap{font:800 11px system-ui;letter-spacing:.08em;text-transform:uppercase;color:#374151;margin-bottom:6px}
+.lego-h,h1,h2,h3{font-weight:900;text-transform:uppercase;letter-spacing:.04em;margin:0}
+/* app header: same parts as the app (logo tile, title, nav tabs) */
+.top{background:#ffd500;border-bottom:4px solid #000;padding:12px 18px;display:flex;align-items:center;gap:16px}
+.logo{width:40px;height:40px;background:#fff;border:3px solid #000;box-shadow:3px 3px 0 #000;display:flex;align-items:center;justify-content:center;font-size:22px}
+.top h1{font-size:20px}
+.nav{margin-left:auto;display:flex;gap:6px}
+.nav span{font-weight:900;text-transform:uppercase;font-size:11px;letter-spacing:.08em;padding:8px 10px;border:3px solid #000;background:#fff;box-shadow:3px 3px 0 #000}
+.nav span.on{background:#e3000b;color:#fff}
+.body{padding:18px}
+.bar{display:flex;align-items:center;gap:10px;margin-bottom:14px;flex-wrap:wrap}
+.chip{border:3px solid #000;background:#fff;font-weight:800;font-size:11px;text-transform:uppercase;padding:5px 9px}
+.chip.on{background:#006cb7;color:#fff}
+.bar .sum{margin-left:auto;font-weight:800;font-size:12px;color:#374151}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+.mag{background:#fff;border:4px solid #000;box-shadow:6px 6px 0 #000;padding:8px;position:relative}
+.cover{height:170px;border:3px solid #000;position:relative;overflow:hidden;display:flex;align-items:flex-end;padding:8px;color:#fff;font-weight:900;text-transform:uppercase;font-size:13px;line-height:1.1}
+.cover .tag{position:absolute;top:6px;left:6px;background:#2563eb;color:#fff;font-size:9px;font-weight:900;padding:2px 6px;letter-spacing:.06em}
+.cover .sold{position:absolute;top:6px;right:6px;background:#fff;color:#000;font-size:9px;font-weight:900;padding:2px 6px}
+.mag h3{font-size:14px;margin-top:8px;text-transform:none;letter-spacing:0}
+.meta{font-size:11px;color:#4b5563;margin-top:2px;display:flex;justify-content:space-between}
+.acts{display:flex;gap:6px;margin-top:8px}
+.tog{flex:1;border:3px solid #000;font-weight:900;font-size:10px;text-transform:uppercase;padding:5px 0;text-align:center;background:#fff}
+.tog.want{background:#ffd500}
+.tog.got{background:#16a34a;color:#fff}
+.qty{border:3px solid #000;font-weight:900;padding:5px 7px;font-size:11px;background:#fff}
+/* phone */
+.phone{width:360px;height:700px;border:6px solid #212121;border-radius:36px;overflow:hidden;background:#f3f4f6;position:relative}
+.phone .top{padding:10px 12px;gap:10px}
+.phone .top h1{font-size:15px}
+.phone .logo{width:32px;height:32px;font-size:18px}
+.phone .nav{display:none}
+.tabsm{display:flex;gap:4px;padding:8px 10px;background:#fff;border-bottom:3px solid #000}
+.tabsm span{flex:1;text-align:center;font-weight:900;font-size:10px;text-transform:uppercase;border:2px solid #000;padding:5px 0}
+.tabsm span.on{background:#e3000b;color:#fff}
+.phone .body{padding:12px}
+.phone .grid{grid-template-columns:1fr 1fr;gap:10px}
+.phone .cover{height:120px;font-size:11px}
+.phone .mag{box-shadow:4px 4px 0 #000;padding:6px}
+.phone .chips{display:flex;gap:6px;overflow:hidden;margin-bottom:10px}
+.phone .chip{white-space:nowrap}
+.phone .sum{font-size:11px;margin-bottom:8px;color:#374151;font-weight:800}
+</style>
+</head>
+<body>
+<div class="note"><b>A</b>Its own tab: a Magazines tab in LEGO Tracker's header, a card grid with series chips</div>
+
+<div class="frame">
+  <div class="top">
+    <div class="logo">&#128123;</div>
+    <h1>LEGO Tracker</h1>
+    <div class="nav">
+      <span>Collection</span><span>Planned</span><span class="on">Magazines</span><span>Registry</span>
+    </div>
+  </div>
+  <div class="body">
+    <div class="bar">
+      <span class="chip on">All 58</span>
+      <span class="chip">Batman</span>
+      <span class="chip">Star Wars</span>
+      <span class="chip">Spider-Man</span>
+      <span class="chip">Marvel</span>
+      <span class="chip">DREAMZzz</span>
+      <span class="chip">Jurassic</span>
+      <span class="chip">Wanted</span>
+      <span class="sum">3 wanted - 2 bought - 1 new since your last visit</span>
+    </div>
+    <div class="grid">
+      <div class="mag">
+        <div class="cover" style="background:linear-gradient(160deg,#1e293b,#facc15)"><span class="tag">New</span>LEGO Batman<br>47/2026</div>
+        <h3>LEGO BATMAN 47/2026</h3>
+        <div class="meta"><span>Batman</span><span>6.99 EUR</span></div>
+        <div class="acts"><span class="tog want">Want</span><span class="tog got">Got it</span></div>
+      </div>
+      <div class="mag">
+        <div class="cover" style="background:linear-gradient(160deg,#e3000b,#1f2937)">LEGO Star Wars<br>Comic 33/2026</div>
+        <h3>LEGO Star Wars Comic 33/2026</h3>
+        <div class="meta"><span>Star Wars</span><span>5.99 EUR</span></div>
+        <div class="acts"><span class="tog want">Want</span><span class="tog">Got it</span></div>
+      </div>
+      <div class="mag">
+        <div class="cover" style="background:linear-gradient(160deg,#006cb7,#f97316)"><span class="sold">Sold out</span>LEGO Spider-Man<br>22/2026</div>
+        <h3>LEGO SPIDER-MAN 22/2026</h3>
+        <div class="meta"><span>Spider-Man</span><span>6.49 EUR</span></div>
+        <div class="acts"><span class="tog">Want</span><span class="tog got">Got it x2</span></div>
+      </div>
+      <div class="mag">
+        <div class="cover" style="background:linear-gradient(160deg,#16a34a,#a3e635);color:#111">Jurassic World<br>52/2026</div>
+        <h3>LEGO Jurassic World 52/2026</h3>
+        <div class="meta"><span>Jurassic</span><span>7.99 EUR</span></div>
+        <div class="acts"><span class="tog want">Want</span><span class="tog">Got it</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="phones">
+  <div>
+    <div class="cap">Phone (no local service: read from the synced copy)</div>
+    <div class="phone">
+      <div class="top"><div class="logo">&#128123;</div><h1>LEGO Tracker</h1></div>
+      <div class="tabsm"><span>Collection</span><span>Planned</span><span class="on">Magazines</span><span>Reg.</span></div>
+      <div class="body">
+        <div class="chips"><span class="chip on">All</span><span class="chip">Batman</span><span class="chip">Star W.</span><span class="chip">Spider</span></div>
+        <div class="sum">3 wanted - 2 bought</div>
+        <div class="grid">
+          <div class="mag"><div class="cover" style="background:linear-gradient(160deg,#1e293b,#facc15)"><span class="tag">New</span>Batman<br>47/2026</div><h3>LEGO BATMAN 47/2026</h3><div class="meta"><span>6.99 EUR</span></div></div>
+          <div class="mag"><div class="cover" style="background:linear-gradient(160deg,#e3000b,#1f2937)">Star Wars<br>Comic 33</div><h3>Comic 33/2026</h3><div class="meta"><span>5.99 EUR</span></div></div>
+          <div class="mag"><div class="cover" style="background:linear-gradient(160deg,#006cb7,#f97316)"><span class="sold">Sold out</span>Spider-Man<br>22/2026</div><h3>SPIDER-MAN 22/2026</h3><div class="meta"><span>6.49 EUR</span></div></div>
+          <div class="mag"><div class="cover" style="background:linear-gradient(160deg,#16a34a,#a3e635);color:#111">Jurassic<br>52/2026</div><h3>JURASSIC 52/2026</h3><div class="meta"><span>7.99 EUR</span></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+</body>
+</html>
