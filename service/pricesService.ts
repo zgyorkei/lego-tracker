@@ -18,8 +18,10 @@
 //   POST /refresh  start a refresh now (202), or 409 while one runs
 //   POST /account  { uid, replace? }: the account the Chrome app is signed in to
 
+import path from 'node:path';
 import type http from 'node:http';
 import type { ServiceContext } from 'desktop-kit/service';
+import { ALZA_MEMORY_FILE, createFileAlzaMemory } from '../lib/alzaFileMemory.js';
 import {
   batchMarketPrices,
   minifiguresViaBrowser,
@@ -190,10 +192,18 @@ export function startPrices(ctx: ServiceContext, env: Env = process.env, fetchIm
     warn: (line) => ctx.log.warn(line),
   });
   const browserHtml: HtmlFetcher = (url) => scraper.fetchPageHtml(url);
+  // The alza.hu product pages found per set, kept in this service's own data folder so a restart
+  // (and the 04:00 run after it) goes straight to each set's page instead of walking the listing.
+  const alzaMemory = createFileAlzaMemory(path.join(ctx.dataDir, ALZA_MEMORY_FILE), (m) =>
+    ctx.log.warn(m)
+  );
   const job = createRefreshJob({
     store: storeOf,
     prices: async (setNumbers, sources) =>
-      (await batchMarketPrices(setNumbers, sources, { scraper })) as Record<string, MarketPrices>,
+      (await batchMarketPrices(setNumbers, sources, { scraper, alzaMemory })) as Record<
+        string,
+        MarketPrices
+      >,
     details: {
       set: (setNumber) => setDetailsViaBrowser(setNumber, false, browserHtml),
       minifigures: (setNumber) => minifiguresViaBrowser(setNumber, browserHtml),

@@ -7,7 +7,7 @@ Brick Tracker is a comprehensive web application designed for Lego enthusiasts t
 ## Features
 
 - **Dashboard View**: View your collection categorized by status (Planned, Purchased, or All).
-- **Price Tracking**: Fetch current market prices using custom URL templates for various global online stores. Price sources are saved to your account, so every device uses the same list. BrickLink always reports the cheapest New listing that is sealed or complete, never incomplete lots. Prices refresh when you ask; automatic daily refreshes are reserved for the upcoming desktop app.
+- **Price Tracking**: Fetch current market prices using custom URL templates for various global online stores. Price sources are saved to your account, so every device uses the same list. BrickLink always reports the cheapest New listing that is sealed or complete, never incomplete lots. Prices refresh when you ask, and the local price service (`lt-prices`) refreshes them every day at 04:00. Only planned sets are priced: a purchased set's market price is never fetched (its stored price history stays, and its LEGO details still refresh).
 - **Official LEGO Data**: Retrieves the official price and image of Lego sets by their set number. Contains logic to bypass images or cache errors.
 - **Purchase Tracking and Analytics**: Track how much you spent on Lego sets manually. If purchased in a different currency, the app fetches the historical exchange rate on the date of purchase.
 - **Sorting Options**: 
@@ -65,6 +65,45 @@ Install as a Chrome app: open the site in Chrome, menu, Cast, save and share,
 Install page as app. Sign-in (Firebase browser flow) and offline reading are
 the site's own and do not change.
 
+### Built-in price sources
+
+BrickLink, kocka.hu, kockaaruhaz.hu, Tesco and alza.hu are read by the app's own
+code, not from a URL template and not by Gemini (the editor locks their fields).
+Each finds a set by its number and shows the shop's own price in forints, with
+the product page as the link:
+
+- **kocka.hu** and **kockaaruhaz.hu**: the shop's search, read with plain HTTP
+  (`lib/kocka.ts`, `lib/kockaaruhaz.ts`).
+- **Tesco**: the shop's search page (`lib/tesco.ts`), read in a local browser only.
+- **alza.hu** (`lib/alza.ts`): read in a local browser only (the local service
+  behind the Chrome app). Cloudflare refuses a plain HTTP read and alza.hu's
+  robots.txt forbids its search and `/api/`, so the source never searches: it
+  reads the shop's LEGO category listing
+  (`https://www.alza.hu/jatekok/lego/18851136.htm`, about 930 products in about
+  40 pages) once, a page at a time, 1.5 s apart, and finds each set there by the
+  product code `LO<set number>`. The listing is kept for 30 minutes, so the
+  sets of a run, and a card refreshed soon after, share one read. Each set found
+  there has its product page remembered (`lib/alzaFileMemory.ts`, the file
+  `alza-products.json` in the data folder of `lt-lookup` and of `lt-prices`, so
+  it survives a restart), and a later lookup, such as a single tile refresh or
+  the 04:00 run, reads just that page (1.5 s after the last read) instead of
+  walking the listing again, which takes a couple of minutes. The page counts
+  only when it still shows exactly that set (code `LO<set number>`), new, in
+  stock ("Raktáron") and priced in forints, with the price box agreeing with
+  the page's data; otherwise the remembered page is dropped and the listing is
+  read as before. The price is the current price
+  with VAT, a sale price when the page or card shows one. A set that is not listed, is
+  not in stock (sold out, pre-order, or only an opened box) or whose code is a
+  different set gets no price, never a near match. A page that is not the
+  listing (a bot check, an error page) stops the whole read, and it is not
+  tried again for 15 minutes.
+
+The website cannot read Tesco or alza.hu: it keeps the quote a local browser
+last found. The two services that read shops in a browser, `lt-lookup` and
+`lt-prices`, load `lib/alza.ts` when they start, so after this change switch
+each off and on again (`services off`, then `services on`, as in the next
+section; a `reload` does not restart a running service).
+
 ### Local services (the Chrome app's backup and price refresh)
 
 Two services of desktop-kit's local service host read the account's Firestore
@@ -74,7 +113,8 @@ data, and both find it the same way (`service/firestoreTarget.ts`):
   day at 05:00.
 - `lt-prices` (`service/prices.mjs`) is the 04:00 price refresh and Refresh now,
   on the machine that holds the app's lease. It also answers the website's
-  refresh requests.
+  refresh requests. It reads the prices of planned sets only: a purchased set
+  (status `ordered`) is skipped by every run, and its run counts leave it out.
 
 With no shared lease entry for the app, they read Firestore with a service
 account key file you point them at through two environment variables on this PC

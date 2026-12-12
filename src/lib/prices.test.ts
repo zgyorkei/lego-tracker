@@ -234,6 +234,26 @@ describe('keepDesktopOnlyQuotes', () => {
     });
   });
 
+  it("keeps the local browser's last alza.hu quote when the website's refresh has none", () => {
+    const alza: PriceSource = {
+      id: 'alza',
+      name: 'alza.hu',
+      urlTemplate: 'https://www.alza.hu/jatekok/lego/18851136.htm',
+      currency: 'HUF',
+      color: '#0a0',
+    };
+    const alzaQuote = {
+      price: 125850,
+      priceHuf: 125850,
+      url: 'https://www.alza.hu/lego-technic-42143-ferrari-daytona-sp3-d12345.htm',
+    };
+    const next = { exchangeRate: 400 };
+    expect(keepDesktopOnlyQuotes({ alza: alzaQuote }, next, [alza])).toEqual({
+      ...next,
+      alza: alzaQuote,
+    });
+  });
+
   it('takes a fresh quote, and keeps nothing for a shop the website can read', () => {
     const fresh = { ...tescoQuote, price: 18990, priceHuf: 18990 };
     expect(keepDesktopOnlyQuotes({ tesco: tescoQuote }, { tesco: fresh }, [tesco])).toEqual({

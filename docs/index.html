@@ -423,6 +423,7 @@
           <li>30% or more below the official price turns the tile green: a great deal.</li>
           <li>Each tile links to the listing; click the price to mark the set as bought at it.</li>
           <li>Refresh one set, or all of them with <em>Update all</em>. With the desktop app running, both are done there.</li>
+          <li>Only planned sets are priced. A purchased set's market price is never fetched (it would only waste browser time or AI quota), so it shows what you paid instead and has no price refresh; its price history stays as it was.</li>
           <li>The right product, or none: listings that only mention the set number (light kits, display cases, minifigure packs) are skipped, and a set the shop does not sell itself shows no price rather than a reseller's used offer.</li>
         </ul>
       </div>
@@ -589,7 +590,7 @@
 
   <section id="d-daily" class="prose">
     <div class="section-head"><h2>The 4AM refresh</h2></div>
-    <p>Every day at 4AM local time the desktop app refreshes the market prices of your sets and adds the day's reading to their history. If the PC was asleep or off, it runs at the next start. With the app signed in on several machines it still runs once: the day's run is a shared request that the first machine to claim it carries out.</p>
+    <p>Every day at 4AM local time the desktop app refreshes the market prices of your planned sets (purchased sets are not priced) and adds the day's reading to their history. If the PC was asleep or off, it runs at the next start. With the app signed in on several machines it still runs once: the day's run is a shared request that the first machine to claim it carries out.</p>
   </section>
 
   <section id="d-details" class="prose">
