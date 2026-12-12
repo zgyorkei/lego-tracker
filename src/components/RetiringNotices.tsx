@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { Bell, Package } from 'lucide-react';
+import { Bell, BookOpen, Package } from 'lucide-react';
 import { noticeLabel, shortDate, unreadCount, type RetiringNotice } from '../lib/retiringInbox';
+import { magazineNames } from '../lib/magazines';
 
 /** Brings a retiring set's card into view (SetCard carries data-set-number). */
 export function showSetCard(setNumber: string): void {
@@ -10,17 +11,29 @@ export function showSetCard(setNumber: string): void {
   el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 
+/** LT.MAGAZINES.MAKE: this PC's new LEGO magazines on the bell (the user's pick: the bell only, no toast). */
+export interface MagazineBellEntry {
+  /** The new issues' short names ("LEGO Batman 47/2026"). */
+  names: string[];
+  /** Opens the Magazines view on the new issues (which marks them seen). */
+  onOpen: () => void;
+  /** Marks them seen without opening the view. */
+  onRead: () => void;
+}
+
 interface BellProps {
   inbox: RetiringNotice[];
   onReadAll: () => void;
   onReadOne: (setNumber: string) => void;
+  magazines?: MagazineBellEntry;
 }
 
 /** The header bell: a red count while something is unread, a dropdown with the list. */
-export function RetiringBell({ inbox, onReadAll, onReadOne }: BellProps) {
+export function RetiringBell({ inbox, onReadAll, onReadOne, magazines }: BellProps) {
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
-  const unread = unreadCount(inbox);
+  const newMagazines = magazines?.names.length ?? 0;
+  const unread = unreadCount(inbox) + newMagazines;
   const bellLabel = unread ? `Notifications, ${unread} unread` : 'Notifications';
 
   useEffect(() => {
@@ -67,14 +80,37 @@ export function RetiringBell({ inbox, onReadAll, onReadOne }: BellProps) {
             <span>Notifications</span>
             <button
               type="button"
-              onClick={onReadAll}
+              onClick={() => {
+                onReadAll();
+                if (newMagazines) magazines?.onRead();
+              }}
               disabled={!unread}
               className="text-blue-600 disabled:text-gray-400 uppercase font-black"
             >
               Mark all read
             </button>
           </div>
-          {inbox.length === 0 ? (
+          {magazines && newMagazines > 0 && (
+            <button
+              type="button"
+              onClick={() => {
+                magazines.onOpen();
+                setOpen(false);
+              }}
+              className="w-full text-left px-3.5 py-3 flex gap-2.5 bg-red-50 hover:bg-red-100 border-b border-gray-100"
+            >
+              <BookOpen size={16} aria-hidden="true" className="mt-0.5 shrink-0 text-red-600" />
+              <span className="block text-xs font-semibold text-gray-600 leading-snug">
+                <b className="text-gray-900">
+                  {newMagazines === 1
+                    ? 'A new LEGO magazine'
+                    : `${newMagazines} new LEGO magazines`}
+                </b>
+                : {magazineNames(magazines.names)}.
+              </span>
+            </button>
+          )}
+          {inbox.length === 0 && newMagazines === 0 ? (
             <p className="px-3.5 py-4 text-xs font-semibold text-gray-500">
               Nothing yet. A planned set that lands on LEGO&apos;s last-chance page shows up here.
             </p>

@@ -1,3 +1,4 @@
+import type { MagazineCatalog, MagazineIssue } from './lib/magazines';
 import {
   LegoSet,
   MarketPrices,
@@ -244,4 +245,48 @@ export const DEMO_REGISTRY: Registry = {
 /** One gift already taken, so the demo shows what a reserved set looks like. */
 export const DEMO_RESERVATIONS: Record<string, RegistryReservation> = {
   'demo-31393': { id: 'demo-31393', setId: 'demo-31393', reservedBy: 'Grandma', createdAt: iso(3) },
+};
+
+/**
+ * LT.MAGAZINES.MAKE: Demo Mode's magazines, invented issues (no shop page read, no cover: the cards draw their own
+ * block), one wanted and one bought, as BrickBudget would report them. Ids are made-up product numbers.
+ */
+const demoIssue = (
+  id: string,
+  sectionKey: string,
+  series: string,
+  issueNumber: number,
+  daysAgo: number,
+  priceEur: number,
+  extra: Partial<MagazineIssue> = {}
+): MagazineIssue => ({
+  id,
+  sectionKey,
+  series,
+  title: `${series} ${issueNumber}/2026`,
+  issueNumber,
+  issueYear: 2026,
+  releaseDate: isoDay(daysAgo),
+  priceEur,
+  status: 'available',
+  firstSeenAt: iso(Math.max(daysAgo, 1)),
+  wanted: false,
+  copies: 0,
+  ...extra,
+});
+
+export const DEMO_MAGAZINES: MagazineCatalog = {
+  lastSuccessAt: iso(0),
+  unseen: ['9100047', '9100009'],
+  issues: [
+    demoIssue('9100047', 'batman', 'LEGO Batman', 47, 2, 6.99),
+    demoIssue('9100033', 'starwars', 'LEGO Star Wars Comic', 33, 9, 5.99, { wanted: true }),
+    demoIssue('9100022', 'spiderman', 'LEGO Spider-Man', 22, 16, 6.49, {
+      status: 'unavailable',
+      copies: 2,
+    }),
+    demoIssue('9100052', 'jurassic', 'LEGO Jurassic World', 52, 20, 7.99),
+    demoIssue('9100018', 'marvel', 'LEGO Marvel Avengers', 18, 27, 6.99),
+    demoIssue('9100009', 'dreamzzz', 'LEGO DREAMZzz', 9, -12, 5.99, { status: 'upcoming' }),
+  ],
 };

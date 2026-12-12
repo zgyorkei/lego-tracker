@@ -29,7 +29,11 @@ import { useTrayService } from './hooks/useTrayService';
 import { useAppBadge } from './hooks/useAppBadge';
 import { usePriceDrops } from './hooks/usePriceDrops';
 import { useOnline } from './hooks/useOnline';
-import { RetiringBell, RetiringToast } from './components/RetiringNotices';
+import { RetiringBell, RetiringToast, type MagazineBellEntry } from './components/RetiringNotices';
+import { MagazinesView } from './components/MagazinesView';
+import { useMagazines } from './hooks/useMagazines';
+import { issueName, type MagazineFilter } from './lib/magazines';
+import type { RetiringNotice } from './lib/retiringInbox';
 import { firebaseSession } from './data/firebaseSession';
 import { desktopSession } from './data/desktopSession';
 import { createFirestoreBackend, probeFirestore } from './data/firestoreBackend';
@@ -148,6 +152,10 @@ function watchFirestore(backend: DataBackend, onFailure: (err: unknown) => void)
       }),
   };
 }
+
+/** Demo Mode's bell holds no retiring notices (the inbox on this device may be the signed-in user's). */
+const NO_NOTICES: RetiringNotice[] = [];
+const noop = () => {};
 
 // Same rule as isValidSetNumber on the server; /api/teach-source rejects the
 // whole request if any sample fails it.
@@ -330,7 +338,18 @@ export default function App() {
       writeStored('cachedSets', sets);
     }
   }, [sets]);
-  const [filter, setFilter] = useState<Status | 'all'>('all');
+  // LT.MAGAZINES.MAKE: 'magazines' is the fourth segment (design A); it shows MagazinesView in place of the sets.
+  const [filter, setFilter] = useState<Status | 'all' | 'magazines'>('all');
+  const showMagazines = filter === 'magazines';
+  // Opening the view again (the segment or the bell) starts it afresh, on the bell's new issues or on all.
+  const [magazineOpen, setMagazineOpen] = useState<{ n: number; start: MagazineFilter }>({
+    n: 0,
+    start: 'all',
+  });
+  const openMagazines = useCallback((start: MagazineFilter) => {
+    setMagazineOpen((o) => ({ n: o.n + 1, start }));
+    setFilter('magazines');
+  }, []);
   const [sortBy, setSortBy] = useState<string>('date-desc');
   const [isAdding, setIsAdding] = useState(false);
   const [newSetNumber, setNewSetNumber] = useState('');
@@ -433,6 +452,13 @@ export default function App() {
   // Planned sets that LEGO lists as last chance carry retiringSince (and sort first).
   const retiring = useRetiringWatch(sets, !isDemoMode && !loading && !setsError);
   const activeSets = isDemoMode ? mockSets : retiring.sets;
+  const magazines = useMagazines(isDemoMode, isDemoMode || user != null);
+  const magazineBell = useMemo<MagazineBellEntry | undefined>(() => {
+    if (magazines.unseen.length === 0) return undefined;
+    const names = magazines.issues.filter((i) => magazines.unseen.includes(i.id)).map(issueName);
+    if (names.length === 0) return undefined;
+    return { names, onOpen: () => openMagazines('new'), onRead: () => magazines.markSeen() };
+  }, [magazines, openMagazines]);
 
   // The count on the tray icon and the installed Chrome app's icon: the planned sets whose price dropped at the last
   // refresh (CHROME.LT.COUNT). It is null (icon left as it was) while loading, after a load error and in demo mode.
@@ -484,6 +510,7 @@ export default function App() {
   );
 
   const filteredSets = useMemo(() => {
+    if (filter === 'magazines') return [];
     const result = filter === 'all' ? activeSets : activeSets.filter((s) => s.status === filter);
     return [...result].sort(compareSets(sortBy));
   }, [activeSets, filter, sortBy]);
@@ -1238,11 +1265,12 @@ export default function App() {
               <ShoppingBag size={14} /> <span className="hidden sm:inline">Sources</span>
             </button>
             <StorageStatus backup={desktopSync} />
-            {!isDemoMode && (
+            {(!isDemoMode || magazineBell) && (
               <RetiringBell
-                inbox={retiring.inbox}
-                onReadAll={retiring.readAll}
-                onReadOne={retiring.readOne}
+                inbox={isDemoMode ? NO_NOTICES : retiring.inbox}
+                onReadAll={isDemoMode ? noop : retiring.readAll}
+                onReadOne={isDemoMode ? noop : retiring.readOne}
+                magazines={magazineBell}
               />
             )}
             {isDemoMode ? (
@@ -1301,45 +1329,56 @@ export default function App() {
         )}
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-4">
           <div className="flex flex-wrap items-center gap-4">
-            <div className="flex items-center gap-2 p-1 bg-white border-2 border-black rounded-lg shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
+            <div className="flex items-center gap-1 sm:gap-2 p-1 bg-white border-2 border-black rounded-lg shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
               <button
                 onClick={() => setFilter('all')}
-                className={`px-4 py-1.5 text-xs font-black uppercase rounded ${filter === 'all' ? 'bg-lego-blue text-white' : 'text-gray-500 hover:bg-gray-100'}`}
+                className={`px-2.5 sm:px-4 py-1.5 text-xs font-black uppercase rounded ${filter === 'all' ? 'bg-lego-blue text-white' : 'text-gray-500 hover:bg-gray-100'}`}
               >
                 All
               </button>
               <button
                 onClick={() => setFilter('planned')}
-                className={`px-4 py-1.5 text-xs font-black uppercase rounded ${filter === 'planned' ? 'bg-lego-yellow text-black' : 'text-gray-500 hover:bg-gray-100'}`}
+                className={`px-2.5 sm:px-4 py-1.5 text-xs font-black uppercase rounded ${filter === 'planned' ? 'bg-lego-yellow text-black' : 'text-gray-500 hover:bg-gray-100'}`}
               >
                 Planned
               </button>
               <button
                 onClick={() => setFilter('ordered')}
-                className={`px-4 py-1.5 text-xs font-black uppercase rounded ${filter === 'ordered' ? 'bg-green-500 text-white' : 'text-gray-500 hover:bg-gray-100'}`}
+                className={`px-2.5 sm:px-4 py-1.5 text-xs font-black uppercase rounded ${filter === 'ordered' ? 'bg-green-500 text-white' : 'text-gray-500 hover:bg-gray-100'}`}
               >
                 Purchased
               </button>
+              <button
+                onClick={() => openMagazines('all')}
+                aria-pressed={showMagazines}
+                className={`px-2.5 sm:px-4 py-1.5 text-xs font-black uppercase rounded ${showMagazines ? 'bg-lego-red text-white' : 'text-gray-500 hover:bg-gray-100'}`}
+              >
+                Magazines
+              </button>
             </div>
 
-            <select
-              aria-label="Sort sets by"
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value)}
-              className="px-3 py-2 text-xs font-black uppercase rounded-lg border-2 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] bg-white cursor-pointer hover:bg-gray-50 focus:outline-none"
-            >
-              <option value="date-desc">Date (Newest)</option>
-              <option value="date-asc">Date (Oldest)</option>
-              <option value="priority-desc">Priority (High to Low)</option>
-              <option value="priority-asc">Priority (Low to High)</option>
-              <option value="name-asc">Name (A-Z)</option>
-              <option value="name-desc">Name (Z-A)</option>
-              <option value="set-asc">Set No (Low to High)</option>
-              <option value="set-desc">Set No (High to Low)</option>
-            </select>
+            {!showMagazines && (
+              <select
+                aria-label="Sort sets by"
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value)}
+                className="px-3 py-2 text-xs font-black uppercase rounded-lg border-2 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] bg-white cursor-pointer hover:bg-gray-50 focus:outline-none"
+              >
+                <option value="date-desc">Date (Newest)</option>
+                <option value="date-asc">Date (Oldest)</option>
+                <option value="priority-desc">Priority (High to Low)</option>
+                <option value="priority-asc">Priority (Low to High)</option>
+                <option value="name-asc">Name (A-Z)</option>
+                <option value="name-desc">Name (Z-A)</option>
+                <option value="set-asc">Set No (Low to High)</option>
+                <option value="set-desc">Set No (High to Low)</option>
+              </select>
+            )}
           </div>
 
-          <div className="flex flex-wrap items-center justify-end gap-4 shrink-0 sm:ml-auto mt-4 sm:mt-0 w-full sm:w-auto">
+          <div
+            className={`${showMagazines ? 'hidden' : 'flex'} flex-wrap items-center justify-end gap-4 shrink-0 sm:ml-auto mt-4 sm:mt-0 w-full sm:w-auto`}
+          >
             {filter === 'planned' && (
               <button
                 onClick={() =>
@@ -1424,32 +1463,44 @@ export default function App() {
             )}
           </div>
         </div>
-        {refreshServiceOn && (
+        {refreshServiceOn && !showMagazines && (
           <ServiceRefreshPanel service={refreshService} uid={firebaseUser?.uid ?? null} />
         )}
 
-        {/* Stats */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
-          <div className="bg-white border-4 border-lego-yellow p-4 rounded-lg shadow-xl">
-            <p className="text-xs font-black uppercase opacity-50 mb-1">Planned</p>
-            <p className="text-xl font-black truncate">
-              {formatPrice(stats.orderedLegoRetail)} / {formatPrice(stats.plannedTotal)}
-            </p>
-          </div>
-          <div className="bg-white border-4 border-green-500 p-4 rounded-lg shadow-xl">
-            <p className="text-xs font-black uppercase opacity-50 mb-1">Purchased</p>
-            <p className="text-xl font-black truncate flex items-center gap-1">
-              {formatPrice(stats.orderedTotal)}{' '}
-              <span
-                className={`font-bold ml-1 text-sm ${stats.savings < 0 ? 'text-red-500' : 'text-green-600'}`}
-              >
-                ({formatPrice(stats.savings)})
-              </span>
-            </p>
-          </div>
-        </div>
+        {showMagazines && (
+          <MagazinesView
+            key={magazineOpen.n}
+            magazines={magazines}
+            displayCurrency={displayCurrency}
+            exchangeRates={exchangeRates}
+            startFilter={magazineOpen.start}
+          />
+        )}
 
-        {loading ? (
+        {/* Stats */}
+        {!showMagazines && (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+            <div className="bg-white border-4 border-lego-yellow p-4 rounded-lg shadow-xl">
+              <p className="text-xs font-black uppercase opacity-50 mb-1">Planned</p>
+              <p className="text-xl font-black truncate">
+                {formatPrice(stats.orderedLegoRetail)} / {formatPrice(stats.plannedTotal)}
+              </p>
+            </div>
+            <div className="bg-white border-4 border-green-500 p-4 rounded-lg shadow-xl">
+              <p className="text-xs font-black uppercase opacity-50 mb-1">Purchased</p>
+              <p className="text-xl font-black truncate flex items-center gap-1">
+                {formatPrice(stats.orderedTotal)}{' '}
+                <span
+                  className={`font-bold ml-1 text-sm ${stats.savings < 0 ? 'text-red-500' : 'text-green-600'}`}
+                >
+                  ({formatPrice(stats.savings)})
+                </span>
+              </p>
+            </div>
+          </div>
+        )}
+
+        {showMagazines ? null : loading ? (
           <div className="flex flex-col items-center justify-center py-20 gap-4">
             <motion.div
               animate={{ rotate: 360 }}
@@ -1491,7 +1542,7 @@ export default function App() {
         {/* A load failure used to fall through to the empty state below, so a
             permissions or connectivity problem was indistinguishable from
             genuinely having no sets. */}
-        {!loading && setsError && filteredSets.length === 0 && (
+        {!showMagazines && !loading && setsError && filteredSets.length === 0 && (
           <div
             role="alert"
             className="flex flex-col items-center justify-center py-20 bg-red-50 border-4 border-dashed border-red-200 rounded-2xl"
@@ -1504,7 +1555,7 @@ export default function App() {
           </div>
         )}
 
-        {!loading && !setsError && filteredSets.length === 0 && (
+        {!showMagazines && !loading && !setsError && filteredSets.length === 0 && (
           <div className="flex flex-col items-center justify-center py-20 bg-gray-50 border-4 border-dashed border-gray-200 rounded-2xl">
             <ShoppingBag size={48} className="text-gray-300 mb-4" />
             <p className="text-gray-400 font-black uppercase tracking-widest">

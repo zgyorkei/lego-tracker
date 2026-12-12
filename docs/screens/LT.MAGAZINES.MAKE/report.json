@@ -1,0 +1,174 @@
+{
+  "base": "http://localhost:3141",
+  "at": "2026-12-12T11:13:53.430Z",
+  "checks": [
+    {
+      "name": "the Magazines segment sits beside All / Planned / Purchased",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "the four segments share one control",
+      "ok": true,
+      "detail": "{\"n\":4,\"sameParent\":true}"
+    },
+    {
+      "name": "the bell counts the 2 new magazines",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "the bell lists them",
+      "ok": true,
+      "detail": "2 new LEGO magazines: LEGO Batman 47/2026 and LEGO DREAMZzz 9/2026."
+    },
+    {
+      "name": "the bell opens the Magazines view",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "on the new issues",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "2 cards, marked New",
+      "ok": true,
+      "detail": "2"
+    },
+    {
+      "name": "the bell is gone once they are seen",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "the set sort is hidden in the view",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "all 6 demo issues",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "no control on any card",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "a wanted issue shows Wanted",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "a bought issue shows its copies",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "the Wanted total",
+      "ok": true,
+      "detail": "WANTED 1on BrickBudget's wishlist"
+    },
+    {
+      "name": "the Bought total counts issues and copies",
+      "ok": true,
+      "detail": "BOUGHT 1 issue2 copies, booked in BrickBudget"
+    },
+    {
+      "name": "Open in BrickBudget links the issue",
+      "ok": true,
+      "detail": "https://brickbudget.example.test/?magazine=9100033"
+    },
+    {
+      "name": "it opens in a new tab",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "a series chip shows its issues",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "the Bought chip",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "All brings the sets back",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "no page errors on the PC",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "the phone shows the view",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "nothing wider than the phone",
+      "ok": true,
+      "detail": "{\"scroll\":390,\"width\":390}"
+    },
+    {
+      "name": "two cards a row on the phone",
+      "ok": true,
+      "detail": "2"
+    },
+    {
+      "name": "the segment fits the phone",
+      "ok": true,
+      "detail": "{\"x\":248.28125,\"y\":254,\"width\":93.671875,\"height\":28}"
+    },
+    {
+      "name": "the chips are one sideways row on the phone",
+      "ok": true,
+      "detail": "{\"h\":34.5,\"scroll\":true}"
+    },
+    {
+      "name": "the two totals side by side on the phone",
+      "ok": true,
+      "detail": "[444,444]"
+    },
+    {
+      "name": "no card control sticks out of its card on the phone",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "no page errors on the phone",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "nothing read from the magazine shop",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "Demo Mode never asks bt-magazines",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "offsite": [
+    "https://accounts.google.com/gsi/client",
+    "http://127.0.0.1:47380/health",
+    "https://images.brickset.com/sets/images/76340-1.jpg",
+    "https://images.brickset.com/sets/images/11390-1.jpg",
+    "https://images.brickset.com/sets/images/31393-1.jpg",
+    "https://images.brickset.com/sets/images/71047-2.jpg",
+    "https://images.brickset.com/sets/images/10333-1.jpg",
+    "https://images.brickset.com/sets/images/21348-1.jpg",
+    "https://images.brickset.com/sets/images/10305-1.jpg",
+    "https://images.brickset.com/sets/images/71047-4.jpg",
+    "https://images.brickset.com/sets/images/71047-6.jpg"
+  ]
+}

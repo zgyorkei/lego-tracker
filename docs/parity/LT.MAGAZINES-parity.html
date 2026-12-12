@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>LT.MAGAZINES - Chrome app parity</title>
+<style>
+body{margin:0;padding:28px 24px 60px;background:#f3f4f6;font-family:ui-sans-serif,system-ui,'Segoe UI',Roboto,sans-serif;color:#111827;font-size:14px;line-height:1.5}
+main{max-width:980px;margin:0 auto}
+h1{font-size:22px;margin:0 0 8px}
+table{border-collapse:collapse;width:100%;background:#fff;margin:12px 0}
+td,th{border:1px solid #d1d5db;padding:7px 10px;text-align:left;vertical-align:top;font-size:13px}
+th{background:#111827;color:#fff}
+.yes{color:#15803d;font-weight:800}
+.gap{color:#b45309;font-weight:800}
+code{background:#eef2ff;padding:1px 5px;border-radius:4px}
+.box{background:#fff;border:2px solid #000;border-radius:8px;padding:12px 16px;margin:14px 0}
+</style>
+</head>
+<body>
+<main>
+<h1>LT.MAGAZINES: Chrome app parity</h1>
+<p>LEGO Tracker's Chrome app is the website installed from Chrome. Its desktop app (Electron) is retired, and the user said on 12 Dec 11:4x: "for budget and lego trackers, don't care about the retired electron builds and their gaps, concentrate only on the chrome apps". So this page compares the Chrome app's PC layout with its phone layout. What a browser cannot do (read the magazine shop) runs in BrickBudget's <code>bt-magazines</code>, a desktop-kit local service on the PC.</p>
+
+<table>
+<tr><th>Feature</th><th>Chrome app on a PC (desktop layout)</th><th>Phone layout</th></tr>
+<tr><td>Magazines segment beside All / Planned / Purchased</td><td class="yes">yes</td><td class="yes">yes (tighter padding so it fits 390 px)</td></tr>
+<tr><td>The list of issues</td><td class="yes">yes, from bt-magazines on this PC</td><td class="gap">gap 1: no local service, so the no-copy state with Open the magazines in BrickBudget</td></tr>
+<tr><td>Covers</td><td class="yes">yes, from the service's image cache (fetched with CORS, shown from a blob)</td><td class="gap">with gap 1</td></tr>
+<tr><td>BrickBudget's Wanted, Bought, copies (read-only)</td><td class="yes">yes</td><td class="gap">with gap 1</td></tr>
+<tr><td>Open in BrickBudget</td><td class="yes">yes, once <code>VITE_BRICKBUDGET_URL</code> is set (gap 2)</td><td class="yes">yes, the all-magazines link (also needs the setting)</td></tr>
+<tr><td>New issues on the bell, opening the view</td><td class="yes">yes</td><td class="gap">with gap 1 (the new marks are the service's)</td></tr>
+<tr><td>Series, New, Wanted and Bought chips</td><td class="yes">yes, wrapping</td><td class="yes">yes, one sideways row</td></tr>
+</table>
+
+<div class="box">
+<b>Gaps</b>
+<ol>
+<li><b>The phone's list.</b> The user's answer asks for "the list of available magazines, read-only from the synced copy". Route 1 alone has no copy, and M has put the question back to the user. Once answered, it becomes the step's next part: a copy kept by LEGO Tracker, or BrickBudget's own synced list.</li>
+<li><b>BrickBudget's address.</b> <code>VITE_BRICKBUDGET_URL</code> is a new, non-secret setting, because the code never names a domain. The user sets it on Vercel. Without it, no Open in BrickBudget link shows.</li>
+</ol>
+</div>
+<p>The tray: nothing new. The magazines have no tray entry, because the bell is the user's pick.</p>
+</main>
+</body>
+</html>
