@@ -34,6 +34,7 @@ import { format } from 'date-fns';
 import { formatPrice as formatPriceUtil, convertFromHuf } from '../lib/currency';
 import { Modal } from './Modal';
 import { hasLocalBrowser, isDesktopApp, lookupFetch } from '../lib/platform';
+import { needsPriceRefresh } from '../lib/priceRefresh';
 import { identityFromQuotes, mergeLookupName } from '../lib/setIdentity';
 import {
   keepDesktopOnlyQuotes,
@@ -446,6 +447,9 @@ const SetCardComponent: React.FC<SetCardProps> = ({
   };
 
   const refreshMarketPrices = async () => {
+    // A purchased set is not priced (needsPriceRefresh). Its card shows what was
+    // paid and has no price-refresh control, so this is only a guard.
+    if (!needsPriceRefresh(set)) return;
     setLoadingMarketPrices(true);
 
     if (onStatusUpdate) {
