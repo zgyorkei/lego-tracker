@@ -5,9 +5,17 @@
   "name": "Brick Tracker",
   "repo": "https://github.com/zgyorkei/lego-tracker.git",
   "ask": [
-    { "id": "database", "label": "The Firestore database that holds Brick Tracker's data (its id)", "kind": "database", "from": "BRICK_TRACKER_FIRESTORE_DATABASE" }
+    {
+      "id": "database",
+      "label": "The Firestore database that holds Brick Tracker's data (its id)",
+      "kind": "database",
+      "from": "BRICK_TRACKER_FIRESTORE_DATABASE"
+    }
   ],
-  "install": [["npm", "ci"], ["npm", "--prefix", "service", "ci"]],
+  "install": [
+    ["npm", "ci"],
+    ["npm", "--prefix", "service", "ci"]
+  ],
   "services": [
     { "module": "service/backup.mjs" },
     { "module": "service/lookup.mjs" },
@@ -15,11 +23,24 @@
   ],
   "origins": ["https://lego.gykovacszoltan.hu"],
   "variables": [
-    { "name": "BRICK_TRACKER_FIRESTORE_KEY_FILE", "kind": "keyfile", "note": "the daily backup's key file: the lease key's copy in the profile" },
+    {
+      "name": "BRICK_TRACKER_FIRESTORE_KEY_FILE",
+      "kind": "keyfile",
+      "note": "the daily backup's key file: the lease key's copy in the profile"
+    },
     { "name": "BRICK_TRACKER_FIRESTORE_DATABASE", "kind": "plain", "value": "{database}" },
-    { "name": "BRICK_TRACKER_UID", "kind": "plain", "note": "your Firebase user id (Authentication, Users, User UID): the account the backup saves" },
+    {
+      "name": "BRICK_TRACKER_UID",
+      "kind": "plain",
+      "note": "your Firebase user id (Authentication, Users, User UID): the account the backup saves"
+    },
     { "name": "BRICK_TRACKER_BACKUP_DIR", "kind": "plain", "optional": true },
-    { "name": "GEMINI_API_KEY", "kind": "secret", "optional": true, "note": "for the Teach button; without it the app shows a short note" }
+    {
+      "name": "GEMINI_API_KEY",
+      "kind": "secret",
+      "optional": true,
+      "note": "for the Teach button; without it the app shows a short note"
+    }
   ],
   "lease": { "app": "lego-tracker", "project": "gen-lang-client-0093247413" }
 }
