@@ -65,6 +65,45 @@ Install as a Chrome app: open the site in Chrome, menu, Cast, save and share,
 Install page as app. Sign-in (Firebase browser flow) and offline reading are
 the site's own and do not change.
 
+### Built-in price sources
+
+BrickLink, kocka.hu, kockaaruhaz.hu, Tesco and alza.hu are read by the app's own
+code, not from a URL template and not by Gemini (the editor locks their fields).
+Each finds a set by its number and shows the shop's own price in forints, with
+the product page as the link:
+
+- **kocka.hu** and **kockaaruhaz.hu**: the shop's search, read with plain HTTP
+  (`lib/kocka.ts`, `lib/kockaaruhaz.ts`).
+- **Tesco**: the shop's search page (`lib/tesco.ts`), read in a local browser only.
+- **alza.hu** (`lib/alza.ts`): read in a local browser only (the local service
+  behind the Chrome app). Cloudflare refuses a plain HTTP read and alza.hu's
+  robots.txt forbids its search and `/api/`, so the source never searches: it
+  reads the shop's LEGO category listing
+  (`https://www.alza.hu/jatekok/lego/18851136.htm`, about 930 products in about
+  40 pages) once, a page at a time, 1.5 s apart, and finds each set there by the
+  product code `LO<set number>`. The listing is kept for 30 minutes, so the
+  sets of a run, and a card refreshed soon after, share one read. Each set found
+  there has its product page remembered (`lib/alzaFileMemory.ts`, the file
+  `alza-products.json` in the data folder of `lt-lookup` and of `lt-prices`, so
+  it survives a restart), and a later lookup, such as a single tile refresh or
+  the 04:00 run, reads just that page (1.5 s after the last read) instead of
+  walking the listing again, which takes a couple of minutes. The page counts
+  only when it still shows exactly that set (code `LO<set number>`), new, in
+  stock ("Raktáron") and priced in forints, with the price box agreeing with
+  the page's data; otherwise the remembered page is dropped and the listing is
+  read as before. The price is the current price
+  with VAT, a sale price when the page or card shows one. A set that is not listed, is
+  not in stock (sold out, pre-order, or only an opened box) or whose code is a
+  different set gets no price, never a near match. A page that is not the
+  listing (a bot check, an error page) stops the whole read, and it is not
+  tried again for 15 minutes.
+
+The website cannot read Tesco or alza.hu: it keeps the quote a local browser
+last found. The two services that read shops in a browser, `lt-lookup` and
+`lt-prices`, load `lib/alza.ts` when they start, so after this change switch
+each off and on again (`services off`, then `services on`, as in the next
+section; a `reload` does not restart a running service).
+
 ### Local services (the Chrome app's backup and price refresh)
 
 Two services of desktop-kit's local service host read the account's Firestore

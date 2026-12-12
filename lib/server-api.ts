@@ -11,6 +11,7 @@ import type { PriceQuote } from './priceQuote.js';
 import { lookupKocka } from './kocka.js';
 import { lookupKockaAruhaz } from './kockaaruhaz.js';
 import { createTesco } from './tesco.js';
+import { createAlza, type AlzaMemory, type AlzaPrice } from './alza.js';
 import { builtInLookupOf, type BuiltInLookup } from './priceSources.js';
 import { SET_NUMBER_RE } from './setNumber.js';
 import {
@@ -453,8 +454,8 @@ const BRICKLINK_SOURCE_IDS = ['bricklink'];
 // read by their own code on the server, never by Gemini or the desktop
 // browser's recipes: kocka.hu (lib/kocka.ts, a POST form with a CSRF token)
 // and kockaaruhaz.hu (lib/kockaaruhaz.ts, its search cards' microdata), on the
-// web and in the desktop app alike, and Tesco (lib/tesco.ts) in the desktop
-// app only.
+// web and in the desktop app alike, and Tesco (lib/tesco.ts) and alza.hu
+// (lib/alza.ts, its LEGO category listing) with a local browser only.
 // Each shop is read one request at a time, 1.5 s apart, so a large batch takes
 // a while. A web function has 60 s (api/index.ts), so it stops starting a
 // shop's lookups after this long; the sets it did not reach get no price from
@@ -567,18 +568,51 @@ export const builtInQuotes = async (
   return out;
 };
 
+// One alza.hu reader per scraper, so its read listing (lib/alza.ts) is shared by
+// every batch and card refresh the same browser serves. The first memory given
+// for a scraper (the product pages found per set) is the one it keeps.
+const alzaReaders = new WeakMap<object, (setNumber: string) => Promise<AlzaPrice | null>>();
+function alzaFor(
+  scraper: PriceScraper,
+  read: (url: string) => Promise<string | null>,
+  memory?: AlzaMemory
+) {
+  let lookup = alzaReaders.get(scraper);
+  if (!lookup) {
+    lookup = createAlza({ read, ...(memory ? { memory } : {}) }).lookup;
+    alzaReaders.set(scraper, lookup);
+  }
+  return lookup;
+}
+
 /**
  * The built-in shops a server can read: kocka.hu and kockaaruhaz.hu by plain
  * HTTP, with the web's time budget when there is no scraper (a web function),
  * none with one; Tesco only when the scraper has a fresh browser session
- * (fetchFreshPageHtml), so a server without one (the website) never asks the
- * shop. registerApiRoutes uses it, and so does any other host of the price
- * code (the Chrome app's local service) that calls builtInQuotes.
+ * (fetchFreshPageHtml), and alza.hu only when it has a browser at all
+ * (fetchPageHtml), so a server without one (the website) never asks those
+ * shops. registerApiRoutes uses it, and so does any other host of the price
+ * code (the Chrome app's local service) that calls builtInQuotes. alzaMemory
+ * keeps the product page found per set (a file in the service's data folder),
+ * so alza.hu's later lookups read one page, not the whole listing.
  */
-export function createBuiltInShops(scraper?: PriceScraper): BuiltInShops {
+export function createBuiltInShops(
+  scraper?: PriceScraper,
+  options: { alzaMemory?: AlzaMemory } = {}
+): BuiltInShops {
   const budgetMs = scraper ? null : KOCKA_WEB_BUDGET_MS;
   const freshHtml = scraper?.fetchFreshPageHtml?.bind(scraper);
+  const pageHtml = scraper?.fetchPageHtml?.bind(scraper);
   return {
+    ...(scraper && pageHtml
+      ? {
+          alza: {
+            store: 'alza.hu',
+            lookup: alzaFor(scraper, pageHtml, options.alzaMemory),
+            budgetMs: null,
+          },
+        }
+      : {}),
     kocka: { store: 'kocka.hu', lookup: lookupKocka, budgetMs },
     kockaaruhaz: { store: 'kockaaruhaz.hu', lookup: lookupKockaAruhaz, budgetMs },
     ...(freshHtml
@@ -1269,6 +1303,8 @@ export interface ApiOptions {
   lastChanceFetcher?: LastChanceFetcher;
   /** Where a failed teach run says the Gemini key comes from (default: GEMINI_API_KEY in the server environment). */
   geminiKeyHint?: string;
+  /** Where the alza.hu reader keeps the product page it found per set (the service's own file). */
+  alzaMemory?: AlzaMemory;
 }
 
 const DESKTOP_GEMINI_KEY_HINT =
@@ -1532,7 +1568,7 @@ export async function batchMarketPrices(
     name?: string;
     scraper?: unknown;
   }[],
-  options: { scraper?: PriceScraper; shops?: BuiltInShops } = {}
+  options: { scraper?: PriceScraper; shops?: BuiltInShops; alzaMemory?: AlzaMemory } = {}
 ): Promise<Record<string, Record<string, unknown>>> {
   const rates = await getRates();
   const hufRate = rates.HUF;
@@ -1546,7 +1582,7 @@ export async function batchMarketPrices(
     sources,
     setNumbers,
     rates,
-    options.shops ?? createBuiltInShops(options.scraper)
+    options.shops ?? createBuiltInShops(options.scraper, { alzaMemory: options.alzaMemory })
   );
 
   const result: Record<string, Record<string, unknown>> = {};
@@ -1663,7 +1699,7 @@ export function registerApiRoutes(app: Express, options: ApiOptions = {}): void 
 
   // Tesco needs the desktop's fresh browser session (lib/tesco.ts), so a
   // server without one (the website) leaves it out and never asks the shop.
-  const builtInShops = createBuiltInShops(options.scraper);
+  const builtInShops = createBuiltInShops(options.scraper, { alzaMemory: options.alzaMemory });
 
   // API Route: Fetch Minifigure Series Items. `?auto=1` marks the app's own
   // check of a series that has no figures yet, which never spends Gemini quota.
