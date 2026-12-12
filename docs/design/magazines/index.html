@@ -32,15 +32,15 @@ ol.pick{margin:6px 0 0 18px;padding:0}
 <body>
 <main>
 <h1>LEGO magazines in LEGO Tracker</h1>
-<p class="lead">Four design choices are in this folder (a.html to d.html, each in LEGO Tracker's look, with a desktop frame and a phone frame; the data is sample data). Answer the questions below and copy the answers. Every question has a comment box, and the copy includes every comment, labelled by question.</p>
+<p class="lead">Four design choices are in this folder (a.html to d.html). Each one is drawn in LEGO Tracker's real layout (its header with Glim, the Brick Tracker title, the search field, currency, Sources, the storage pill, the bell and sign out; the All / Planned / Purchased filter, the sort, the stat cards and the set cards), in a PC-sized frame plus phone frames, with sample data. In every one the magazine state (wanted, bought, quantity) is shown read-only, with an Open in BrickBudget link. Answer the questions below and copy the answers. Every question has a comment box, and the copy includes every comment, labelled by question.</p>
 
 <section class="card">
 <h2>The data route (the recommendation)</h2>
 <div class="route">
-  <div><b>1. Call bt-magazines on this PC (recommended)</b><p>LEGO Tracker's page calls BrickBudget's local service at http://127.0.0.1:47380/services/bt-magazines/. The desktop-kit host checks each request's Origin against one list on this PC, and that list already serves all three apps. bt-magazines stays the one reader of blue-ocean.de, so the robots.txt and pace rules hold as they do now.</p></div>
+  <div><b>1. Call bt-magazines on this PC (recommended)</b><p>LEGO Tracker's page calls BrickBudget's local service at http://127.0.0.1:47380/services/bt-magazines/ (GET /catalog, GET /issue/&lt;id&gt;, GET /image/&lt;id&gt;/&lt;n&gt;, POST /seen for the new-issue mark). The desktop-kit host checks each request's Origin against one list on this PC, and that list already serves all three apps. bt-magazines stays the one reader of blue-ocean.de, so the robots.txt and pace rules hold as they do now. <u>What the page shows as wanted, bought and quantity is what GET /catalog holds, that is, BrickBudget's records as it last synced them to this service.</u> The service cannot sign in to Firebase, so it never reads them itself: BrickBudget's page merges the records into Firestore users/{uid}/magazines/{issueId} and hands the merged result to the service with POST /sync. If BrickBudget has not been open since a change, LEGO Tracker shows the state as of the last sync.</p></div>
   <div><b>2. Read BrickBudget's synced store</b><p>The catalog is kept in Firestore under users/{uid}/magazines, so LEGO Tracker could read it directly. That needs a read of BrickBudget's project from LEGO Tracker's rules or a second project, and it shows the copy as last synced, not as read on this PC.</p></div>
   <div><b>3. A new lt-side service</b><p>A second reader of blue-ocean.de on the PC. Rejected: two readers, two pace budgets, and the site is read twice a day.</p></div>
-  <div><b>Phone</b><p>The phone has no local service, so the magazines come from the synced copy or show "open on your PC". Route 2 is the only one that works on the phone.</p></div>
+  <div><b>Phone</b><p>The phone has no local service. With route 1 it shows the empty state "The magazines are read on your PC, and this phone has no copy of them", with an Open the magazines in BrickBudget link. A read-only synced copy on the phone exists only if route 2 is chosen.</p></div>
 </div>
 </section>
 
@@ -50,10 +50,10 @@ ol.pick{margin:6px 0 0 18px;padding:0}
 <div class="q">
   <h3>1. Which design do you want? (a, b, c or d, or a mix)</h3>
   <div class="opts">
-    <label><input type="radio" name="design" value="A - its own Magazines tab">A - its own Magazines tab in the header</label>
-    <label><input type="radio" name="design" value="B - a section under Planned">B - a section under the Planned list</label>
-    <label><input type="radio" name="design" value="C - a feed of new issues">C - a feed of new issues, with the bell</label>
-    <label><input type="radio" name="design" value="D - a shelf by series">D - a shelf by series</label>
+    <label><input type="radio" name="design" value="A - a fourth Magazines view beside All / Planned / Purchased">A - a fourth Magazines view beside All / Planned / Purchased</label>
+    <label><input type="radio" name="design" value="B - a strip under the Planned set grid">B - a strip under the Planned set grid</label>
+    <label><input type="radio" name="design" value="C - a feed from the existing bell">C - a feed from the existing bell (no second bell)</label>
+    <label><input type="radio" name="design" value="D - its own view from a header Magazines button">D - its own view from a header Magazines button (shelf by series)</label>
   </div>
   <div class="lbl">Comment on question 1</div>
   <textarea name="c1" placeholder="Optional"></textarea>
@@ -73,8 +73,8 @@ ol.pick{margin:6px 0 0 18px;padding:0}
 <div class="q">
   <h3>3. Who owns bought, wanted and quantity?</h3>
   <div class="opts">
-    <label class="rec"><input type="radio" name="owner" value="BrickBudget owns them; LEGO Tracker shows them read-only">BrickBudget owns them (it books the expense and the wishlist); LEGO Tracker shows them</label>
-    <label><input type="radio" name="owner" value="LEGO Tracker owns them; BrickBudget reads them">LEGO Tracker owns them; BrickBudget reads them</label>
+    <label class="rec"><input type="radio" name="owner" value="BrickBudget owns them; LEGO Tracker shows them read-only with Open in BrickBudget">BrickBudget owns them (it books the expense and the wishlist); LEGO Tracker shows them read-only, with an Open in BrickBudget link on each issue (the designs draw it this way: no Want or Got it controls)</label>
+    <label><input type="radio" name="owner" value="LEGO Tracker shows controls; BrickBudget would add a wanted route">LEGO Tracker shows the controls. POST /bought exists in bt-magazines, but no wanted route exists: that would be BrickBudget's work. A wanted quantity lives on the wishlist item, not in the catalog, so LEGO Tracker could not show it either without more work there.</label>
     <label><input type="radio" name="owner" value="Each app keeps its own copy">Each app keeps its own copy (two sources of truth: not advised)</label>
   </div>
   <div class="lbl">Comment on question 3</div>
@@ -84,8 +84,8 @@ ol.pick{margin:6px 0 0 18px;padding:0}
 <div class="q">
   <h3>4. What does the phone show?</h3>
   <div class="opts">
-    <label><input type="radio" name="phone" value="The list read-only from the synced copy">The list, read-only, from the synced copy</label>
-    <label><input type="radio" name="phone" value="Only 'open on your PC'">Only "open on your PC"</label>
+    <label><input type="radio" name="phone" value="The list read-only from the synced copy (only with route 2)">The list, read-only, from a synced copy (only if route 2 is chosen)</label>
+    <label><input type="radio" name="phone" value="Empty state: the magazines are read on your PC, with Open the magazines in BrickBudget">The empty state "The magazines are read on your PC, and this phone has no copy of them", with Open the magazines in BrickBudget (what route 1 does)</label>
     <label><input type="radio" name="phone" value="Nothing on the phone">Nothing on the phone</label>
   </div>
   <div class="lbl">Comment on question 4</div>
