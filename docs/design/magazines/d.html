@@ -2,136 +2,270 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>LT.MAGAZINES.DESIGN D - a shelf by series</title>
+<title>LT.MAGAZINES.DESIGN D - its own Magazines view, from a header button</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;padding:24px 0 60px;background:#f3f4f6;background-image:radial-gradient(#d1d5db 1px,transparent 1px);background-size:20px 20px;font-family:system-ui,'Trebuchet MS','Segoe UI',sans-serif;color:#212121;font-size:14px}
-.note{width:1040px;margin:0 auto 14px;font:800 12px/1.4 system-ui;letter-spacing:.08em;text-transform:uppercase;color:#7c2d12}
-.note b{background:#000;color:#ffd500;padding:3px 10px;border-radius:999px;margin-right:8px}
-.frame{width:1040px;margin:0 auto 28px;background:#f3f4f6;border:4px solid #000;box-shadow:8px 8px 0 #000}
-.phones{display:flex;gap:40px;justify-content:center;align-items:flex-start;margin-top:8px}
-.cap{font:800 11px system-ui;letter-spacing:.08em;text-transform:uppercase;color:#374151;margin-bottom:6px}
-h1,h2,h3{font-weight:900;text-transform:uppercase;letter-spacing:.04em;margin:0}
-.top{background:#ffd500;border-bottom:4px solid #000;padding:12px 18px;display:flex;align-items:center;gap:16px}
-.logo{width:40px;height:40px;background:#fff;border:3px solid #000;box-shadow:3px 3px 0 #000;display:flex;align-items:center;justify-content:center;font-size:22px}
-.top h1{font-size:20px}
-.nav{margin-left:auto;display:flex;gap:6px}
-.nav span{font-weight:900;text-transform:uppercase;font-size:11px;letter-spacing:.08em;padding:8px 10px;border:3px solid #000;background:#fff;box-shadow:3px 3px 0 #000}
-.nav span.on{background:#e3000b;color:#fff}
-.body{padding:18px}
-.legend{display:flex;gap:14px;align-items:center;font-size:11px;font-weight:800;text-transform:uppercase;margin-bottom:12px;flex-wrap:wrap}
+body{margin:0;padding:22px 0 70px;min-width:1320px;background:#f3f4f6;background-image:radial-gradient(#d1d5db 1px,transparent 1px);background-size:20px 20px;font-family:ui-sans-serif,system-ui,'Segoe UI',Roboto,sans-serif;color:#111827;font-size:14px;line-height:1.4}
+.note,.cap,.say{width:1280px;margin:0 auto 10px}
+.note b{display:inline-block;background:#000;color:#ffd500;padding:3px 12px;border-radius:999px;font:900 12px system-ui;letter-spacing:.08em;margin-right:8px}
+.note span{font:800 12px system-ui;letter-spacing:.06em;text-transform:uppercase;color:#7c2d12}
+.say{font-size:13px;color:#374151;margin-bottom:16px}
+.say p{margin:4px 0}
+.cap{font:800 11px system-ui;letter-spacing:.08em;text-transform:uppercase;color:#374151}
+.pc{width:1280px;margin:0 auto 30px;background:#f3f4f6;background-image:radial-gradient(#d1d5db 1px,transparent 1px);background-size:20px 20px;border:1px solid #6b7280;box-shadow:0 12px 32px rgba(0,0,0,.2);overflow:hidden;position:relative}
+.phones{width:1280px;margin:0 auto 30px;display:flex;gap:40px;justify-content:center;align-items:flex-start}
+.phones .cap{width:auto;margin:0 0 6px}
+.phone{width:360px;height:780px;border:6px solid #212121;border-radius:36px;overflow:hidden;background:#f3f4f6;background-image:radial-gradient(#d1d5db 1px,transparent 1px);background-size:20px 20px;position:relative}
+.ic{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.ic.l{width:20px;height:20px}.ic.s{width:13px;height:13px}
+/* the app's header, as App.tsx draws it */
+.hdr{background:#ffd500;border-bottom:4px solid #000;padding:16px;position:relative}
+.hdr-in{max-width:1152px;margin:0 auto;display:flex;justify-content:space-between;align-items:center;gap:16px}
+.brand{display:flex;align-items:center;gap:12px;flex:none}
+.logo{width:40px;height:40px;filter:drop-shadow(0 1px 2px rgba(0,0,0,.35))}
+.t{margin:0;font-size:24px;line-height:32px;font-weight:900;text-transform:uppercase;letter-spacing:-.05em}
+.sfield{flex:1;max-width:420px;height:38px;display:flex;align-items:center;gap:8px;padding:0 10px;background:#fff;border:2px solid #000;border-radius:8px;font-weight:600;font-size:14px;color:#9ca3af;white-space:nowrap;overflow:hidden}
+.sbtn{display:none;padding:8px;border-radius:50%;background:rgba(0,0,0,.05)}
+.hr{display:flex;align-items:center;gap:12px;flex:none}
+.sel{padding:6px 8px;background:#f3f4f6;border:2px solid #000;border-radius:4px;font-weight:900;font-size:10px;text-transform:uppercase}
+.btnk{display:flex;align-items:center;gap:8px;padding:6px 12px;background:#000;color:#fff;border-radius:4px;font-weight:900;font-size:10px;text-transform:uppercase}
+.pill{display:flex;align-items:center;gap:8px;padding:6px 12px;background:#dcfce7;border:2px solid #000;border-radius:4px;font-weight:900;font-size:10px;text-transform:uppercase}
+.rb{position:relative;display:flex;padding:8px;border-radius:50%;background:rgba(0,0,0,.05)}
+.rb i{position:absolute;top:-4px;right:-4px;min-width:18px;height:18px;padding:0 4px;display:flex;align-items:center;justify-content:center;background:#dc2626;color:#fff;border:2px solid #ffd500;border-radius:999px;font:900 10px system-ui;font-style:normal}
+.so{display:flex;align-items:center;gap:8px;padding:8px;font-weight:900;font-size:12px;text-transform:uppercase}
+/* the main area */
+.main{max-width:1152px;margin:0 auto;padding:32px}
+.row{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:16px;margin-bottom:24px}
+.left,.right{display:flex;flex-wrap:wrap;align-items:center;gap:16px}
+.right{gap:12px}
+.seg{display:flex;gap:8px;padding:4px;background:#fff;border:2px solid #000;border-radius:8px;box-shadow:4px 4px 0 #000}
+.seg span{padding:6px 16px;border-radius:4px;font-weight:900;font-size:12px;text-transform:uppercase;color:#6b7280;white-space:nowrap}
+.seg span.all{background:#006cb7;color:#fff}.seg span.pl{background:#ffd500;color:#000}.seg span.pu{background:#22c55e;color:#fff}.seg span.mg{background:#e3000b;color:#fff}
+.sort{padding:8px 12px;background:#fff;border:2px solid #000;border-radius:8px;box-shadow:4px 4px 0 #000;font-weight:900;font-size:12px;text-transform:uppercase;white-space:nowrap}
+.wb{display:flex;align-items:center;gap:8px;padding:6px 16px;background:#fff;border:2px solid #000;border-radius:8px;box-shadow:4px 4px 0 #000;font-weight:900;font-size:12px;text-transform:uppercase;white-space:nowrap}
+.rd{font-size:12px;font-weight:800;color:#6b7280;text-transform:uppercase}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-bottom:32px}
+.stat{background:#fff;border:4px solid #ffd500;border-radius:8px;padding:16px;box-shadow:0 20px 25px -5px rgba(0,0,0,.1),0 8px 10px -6px rgba(0,0,0,.1)}
+.stat.g{border-color:#22c55e}
+.stat small{display:block;font-size:12px;font-weight:900;text-transform:uppercase;opacity:.5}
+.stat b{font-size:20px;font-weight:900}
+.stat em{font-style:normal;font-size:12px;font-weight:700;color:#6b7280;margin-left:8px}
+/* read-only state marks and the link to the owner */
+.ro{display:flex;align-items:center;gap:10px;padding:8px 12px;margin-bottom:24px;background:#eff6ff;border:2px solid #006cb7;border-radius:8px;font-size:12px;font-weight:700;color:#1e3a8a}
+.ob{display:inline-flex;align-items:center;gap:4px;font-weight:900;font-size:10px;text-transform:uppercase;color:#006cb7;text-decoration:underline;white-space:nowrap}
+.mk{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border:2px solid #000;border-radius:999px;font-weight:900;font-size:10px;text-transform:uppercase;white-space:nowrap;background:#fff;cursor:default}
+.mk.want{background:#ffd500}.mk.want .ic{fill:#000}
+.mk.got{background:#22c55e;color:#fff}
+.mk.new{background:#dc2626;color:#fff}
+.mk.sold{background:#e5e7eb;color:#4b5563}
+.mk.soon{background:#dbeafe;color:#1e3a8a}
+.cv{position:relative;display:flex;align-items:flex-end;padding:10px;color:#fff;font-weight:900;text-transform:uppercase;font-size:13px;line-height:1.1;text-shadow:0 1px 2px rgba(0,0,0,.45)}
+.cv .brk{position:absolute;top:8px;right:8px;width:34px;height:23px;color:rgba(255,255,255,.55)}
+.k-bat{background:linear-gradient(160deg,#1f2937,#facc15)}
+.k-sw{background:linear-gradient(160deg,#e3000b,#1f2937)}
+.k-sp{background:linear-gradient(160deg,#006cb7,#e3000b)}
+.k-jw{background:linear-gradient(160deg,#16a34a,#a3e635);color:#111;text-shadow:none}
+.k-mv{background:linear-gradient(160deg,#7f1d1d,#1e3a8a)}
+.k-dz{background:linear-gradient(160deg,#6d28d9,#f9a8d4)}
+.phone .hdr{padding:12px}
+.phone .hdr-in{gap:6px}
+.phone .t,.phone .sfield,.phone .lbl{display:none}
+.phone .sbtn{display:flex}
+.phone .hr{gap:6px}
+.phone .btnk,.phone .pill{padding:6px 8px}
+.phone .main{padding:16px}
+.phone .row{gap:12px;margin-bottom:16px}
+.phone .left{gap:12px}
+.phone .seg{gap:2px}
+.phone .seg span{padding:6px 7px;font-size:11px}
+.phone .stats{grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px}
+.phone .stat{padding:10px}
+.phone .stat b{font-size:17px}
+.phone .stat em{display:block;margin:0;font-size:10px}
+.phone .ro{margin-bottom:14px;font-size:11px;padding:6px 10px}
+/* shared extras */
+
+.hdr{z-index:5}
+.bellw{position:relative;display:flex}
+.btnk.on{background:#e3000b}
+.dd{position:absolute;right:0;top:46px;width:340px;background:#fff;border:2px solid #000;border-radius:8px;box-shadow:6px 6px 0 #000;overflow:hidden;z-index:80;text-align:left;color:#111827}
+.phone .dd{width:316px;right:-40px}
+.ddh{display:flex;justify-content:space-between;padding:10px 14px;background:#f9fafb;border-bottom:2px solid #000;font-weight:900;font-size:11px;text-transform:uppercase}
+.ddh .mar{color:#2563eb}
+.dd ul{list-style:none;margin:0;padding:0}
+.dd li{display:flex;gap:10px;padding:12px 14px;border-bottom:1px solid #f3f4f6;font-size:12px;font-weight:600;color:#4b5563;line-height:1.35}
+.dd li.r{background:#fef2f2}.dd li.b{background:#eff6ff}.dd li.rd{background:#fff;opacity:.7}
+.dd .dot{width:8px;height:8px;border-radius:50%;margin-top:6px;flex:none;background:#d1d5db}
+.dd li.r .dot{background:#dc2626}.dd li.b .dot{background:#006cb7}
+.dd li b{color:#111827}
+.dd li em{display:block;margin-top:4px;font:700 10px system-ui;font-style:normal;text-transform:uppercase;color:#9ca3af}
+.grp{display:flex;align-items:center;gap:8px;padding:8px 14px;background:#dbeafe;border-bottom:1px solid #bfdbfe;border-top:1px solid #bfdbfe;font:900 10px system-ui;text-transform:uppercase;letter-spacing:.06em;color:#1e3a8a}
+.ddf{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;font:900 11px system-ui;text-transform:uppercase;color:#006cb7;background:#fff}
+.ddn{padding:12px 14px;font-size:12px;font-weight:600;color:#6b7280;background:#f9fafb}
+/* set cards, as SetCard draws a planned set */
+.sets{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-bottom:32px}
+.sc{background:#fff;border:4px solid #ffd500;border-radius:8px;box-shadow:0 20px 25px -5px rgba(0,0,0,.1),0 8px 10px -6px rgba(0,0,0,.1);overflow:hidden;display:flex;flex-direction:column}
+.sc.col{flex-direction:row;justify-content:space-between;align-items:center;padding:16px}
+.sc.col h3{font-size:13px;margin:0;font-weight:900;text-transform:uppercase;letter-spacing:-.01em}
+.stop{display:flex;border-bottom:1px solid #f3f4f6}
+.simg{width:192px;height:192px;flex:none;border-right:1px solid #f3f4f6;display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,.7)}
+.simg svg{width:96px;height:64px}
+.sinf{flex:1;padding:16px;display:flex;flex-direction:column;justify-content:space-between;min-width:0}
+.sh{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.sc h3.n{font-size:20px;font-weight:900;text-transform:uppercase;line-height:1.2;letter-spacing:-.01em;margin:0;color:#111827}
+.sno{font-size:14px;font-weight:700;color:#3b82f6;display:flex;align-items:center;gap:4px;margin-top:2px}
+.sact{display:flex;gap:4px;color:#9ca3af;flex:none}
+.sprice{margin-top:16px;padding-top:16px;border-top:1px solid #f3f4f6}
+.sprice small{display:block;font-size:10px;text-transform:uppercase;font-weight:900;color:#9ca3af;letter-spacing:.05em}
+.sprice b{font-size:14px;font-weight:900}
+.stiles{display:flex}
+.stiles>div{flex:1;padding:10px 14px;border-right:1px solid #f3f4f6;min-width:0}
+.stiles>div:last-child{border-right:0}
+.stiles small{display:block;font-size:9px;font-weight:900;text-transform:uppercase;color:#3b82f6}
+.stiles b{display:block;margin-top:6px;font-size:14px;font-weight:900;color:#374151}
+.stiles .best{background:#22c55e}.stiles .best small,.stiles .best b{color:#fff}
+.stat b.gr{color:#16a34a}
+.stat b span{font-size:14px;margin-left:4px}
+.wb.full{flex:1 1 auto;justify-content:center}
+/* issue marks, covers and the link to the owner come from the shared block above */
+.chip2{padding:2px 9px;border:2px solid #000;border-radius:999px;font-weight:900;font-size:10px;text-transform:uppercase;background:#fff;white-space:nowrap}
+.chip2.new{background:#dc2626;color:#fff}.chip2.want{background:#ffd500}.chip2.got{background:#22c55e;color:#fff}.chip2.on{background:#006cb7;color:#fff}
+.spc{flex:1}
+.cnt{font:800 12px system-ui;color:#6b7280;text-transform:uppercase}
+.back{display:inline-flex;align-items:center;gap:6px;font:900 12px system-ui;text-transform:uppercase;color:#006cb7;margin-bottom:14px;text-decoration:underline}
+.vh{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:14px}
+.vh h2{margin:0;font-size:24px;font-weight:900;text-transform:uppercase;letter-spacing:-.02em}
+.phone .vh h2{font-size:18px}
+.phone .sets{grid-template-columns:1fr;gap:12px;margin-bottom:16px}
+.phone .stop{flex-direction:column}
+.phone .simg{width:100%;height:110px;border-right:0;border-bottom:1px solid #f3f4f6}
+.phone .sc h3.n{font-size:17px}
+.phone .stiles>div{padding:8px 10px}
+.phone .right{width:100%;gap:10px}
+.phone .wb{flex:1 1 40%;justify-content:center;padding:6px 8px}
+.phone .wb.full{flex-basis:100%}
+.phone.t1{height:1060px}.phone.t2{height:760px}.phone.t3{height:430px}
+.pc.crop{height:640px}
+.empty{border:4px dashed #d1d5db;border-radius:8px;padding:26px 16px;text-align:center;color:#6b7280;font-weight:800;background:rgba(255,255,255,.6)}
+.empty p{margin:0 0 12px}
+
+/* this page */
+
+.legend{display:flex;flex-wrap:wrap;gap:16px;align-items:center;font:800 11px system-ui;text-transform:uppercase;color:#374151;margin-bottom:16px}
 .key{display:inline-flex;align-items:center;gap:6px}
-.sw{width:22px;height:14px;border:2px solid #000;display:inline-block}
-.shelf{border:4px solid #000;background:#8b5a2b;padding:10px 12px 0;margin-bottom:14px;box-shadow:6px 6px 0 #000}
-.shelf-h{display:flex;align-items:center;gap:10px;margin:-2px 0 8px;color:#fff}
-.shelf-h h2{font-size:14px;color:#fff;text-shadow:2px 2px 0 #000}
-.shelf-h span{margin-left:auto;font-size:11px;font-weight:900;background:#fff;color:#000;border:2px solid #000;padding:1px 7px}
-.row{display:flex;gap:6px;align-items:flex-end;height:150px;border-bottom:10px solid #5b3a1c;padding:0 4px}
-.spine{width:44px;height:138px;border:3px solid #000;color:#000;font-weight:900;font-size:11px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:6px 0;position:relative;background:#e5e7eb}
-.spine .no{font-size:14px;background:#fff;border:2px solid #000;padding:0 4px}
-.spine .ttl{writing-mode:vertical-rl;transform:rotate(180deg);font-size:10px;letter-spacing:.06em;text-transform:uppercase}
-.spine.bought{color:#fff}
-.spine.bought .no{color:#000}
-.spine.want{background:repeating-linear-gradient(45deg,#fde68a 0 8px,#fff 8px 16px);border-style:dashed}
-.spine.none{opacity:.45;background:#d1d5db}
-.spine.sold:after{content:'SOLD OUT';position:absolute;bottom:-18px;left:-6px;width:56px;font-size:8px;text-align:center;background:#000;color:#fff;padding:1px 0}
-.spine.new:before{content:'NEW';position:absolute;top:-10px;right:-8px;background:#2563eb;color:#fff;font-size:9px;padding:1px 4px;border:2px solid #000}
-.gap{width:18px;flex:none}
-.pick{display:flex;gap:12px;margin-top:4px;align-items:center;background:#fff;border:3px solid #000;padding:8px 10px;box-shadow:4px 4px 0 #000}
-.pick .sp{width:44px;height:60px;border:2px solid #000;flex:none;color:#fff;font-weight:900;font-size:11px;padding:4px;display:flex;align-items:flex-end}
-.pick .t{font-weight:900;text-transform:uppercase;font-size:13px}
-.pick .s{font-size:11px;color:#4b5563}
-.pick .b{margin-left:auto;border:3px solid #000;font-weight:900;font-size:10px;text-transform:uppercase;padding:5px 8px;background:#ffd500;white-space:nowrap}
-/* phone */
-.phone{width:360px;height:700px;border:6px solid #212121;border-radius:36px;overflow:hidden;background:#f3f4f6;position:relative}
-.phone .top{padding:10px 12px}
-.phone .top h1{font-size:15px}
-.phone .logo{width:32px;height:32px;font-size:18px}
-.phone .nav{display:none}
-.phone .body{padding:10px}
-.phone .shelf{box-shadow:4px 4px 0 #000;padding:8px 8px 0}
-.phone .row{height:120px;gap:4px;overflow:hidden}
-.phone .spine{width:34px;height:108px;font-size:9px}
-.phone .spine .no{font-size:11px}
-.phone .legend{font-size:9px;gap:8px}
-.phone .shelf-h h2{font-size:12px}
+.kk{width:18px;height:26px;border:2px solid #000;border-radius:3px;position:relative;display:inline-block;background:#fff;flex:none}
+.kk.got{background:#22c55e}.kk.want{background:#ffd500}.kk.none{border-color:#9ca3af}
+.kk.sold:after,.sp.sold:after{content:'';position:absolute;inset:0;background:repeating-linear-gradient(135deg,rgba(0,0,0,.22) 0 3px,transparent 3px 7px);pointer-events:none}
+.kk.new:before,.sp .nw{content:'';position:absolute;top:-6px;right:-6px;width:12px;height:12px;border-radius:50%;background:#dc2626;border:2px solid #fff;z-index:2}
+.shelf{border:4px solid #000;border-radius:8px;background:#fff;box-shadow:4px 4px 0 #000;margin-bottom:20px;overflow:hidden}
+.sh-h{display:flex;align-items:center;gap:10px;padding:8px 14px;background:#f3f4f6;border-bottom:2px solid #000}
+.sh-h h2{margin:0;font-size:14px;font-weight:900;text-transform:uppercase}
+.sh-h .sw{width:14px;height:14px;border:2px solid #000;border-radius:3px}
+.board{display:flex;align-items:flex-end;gap:8px;padding:16px 14px 0;height:188px;border-bottom:12px solid #8b5a2b;background:linear-gradient(#fff,#f9fafb);overflow:hidden}
+.sp{width:48px;height:152px;flex:none;border:2px solid #000;border-radius:4px 4px 0 0;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:12px 0 6px;font-weight:900;background:#fff;overflow:visible}
+.sp:before{content:'';position:absolute;top:0;left:0;right:0;height:7px;background:var(--c)}
+.sp .n{font-size:13px;position:relative}
+.sp .v{writing-mode:vertical-rl;transform:rotate(180deg);font-size:10px;text-transform:uppercase;letter-spacing:.06em;position:relative}
+.sp.got{background:#22c55e;color:#fff}
+.sp.want{background:#ffd500}
+.sp.none{border-color:#9ca3af;color:#9ca3af}
+.sp.sold{overflow:hidden}
+.sp.sold .nw{display:none}
+.sp.sel{outline:4px solid #006cb7;outline-offset:3px}
+.sp .ic{width:14px;height:14px;position:relative}
+.sp.want .ic{fill:#000}
+.det{display:flex;gap:18px;padding:16px;background:#fff;border:4px solid #000;border-radius:8px;box-shadow:6px 6px 0 #000;margin-bottom:24px}
+.det .cv{width:130px;height:174px;flex:none;border:2px solid #000;border-radius:4px;font-size:13px}
+.dinf{flex:1;display:flex;flex-direction:column;gap:6px;min-width:0}
+.dinf h3{margin:0;font-size:20px;font-weight:900;text-transform:uppercase}
+.dinf .no{font-size:13px;font-weight:700;color:#006cb7}
+.dl{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:13px;margin-top:4px}
+.dl dt{font:800 10px system-ui;text-transform:uppercase;color:#9ca3af;align-self:center}
+.dl dd{margin:0;font-weight:700}
+.dinf .tm{display:flex;gap:6px;flex-wrap:wrap}
+.obb{display:inline-flex;align-items:center;gap:6px;align-self:flex-start;margin-top:auto;padding:8px 14px;background:#fff;border:2px solid #006cb7;border-radius:8px;box-shadow:4px 4px 0 #006cb7;color:#006cb7;font-weight:900;font-size:12px;text-transform:uppercase}
+.more2{padding:10px 14px;border:3px dashed #9ca3af;border-radius:8px;font:800 12px system-ui;text-transform:uppercase;color:#4b5563;text-align:center}
+.phone .sp{width:40px;height:132px}
+.phone .board{height:166px;gap:6px;padding:14px 10px 0}
+.phone .legend{gap:10px;font-size:10px}
+.phone .det{flex-direction:column;gap:10px;padding:12px;box-shadow:4px 4px 0 #000}
+.phone .det .cv{width:100px;height:130px;font-size:11px}
+.phone .dinf h3{font-size:16px}
+.phone .shelf{box-shadow:3px 3px 0 #000;margin-bottom:14px}
+.phone .more2{font-size:10px}
+
 </style>
 </head>
 <body>
-<div class="note"><b>D</b>A shelf by series: one bookshelf per series, one spine per issue; the spine's colour is the state. Sample data</div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="ghost" viewBox="0 0 40 40"><rect width="40" height="40" rx="9" fill="#12326e"/><path d="M10 32V18a10 10 0 0 1 20 0v14l-3.3-2.6L23.3 32 20 29.4 16.7 32l-3.4-2.6z" fill="#fff"/><circle cx="16" cy="18" r="2" fill="#12326e"/><circle cx="24" cy="18" r="2" fill="#12326e"/></symbol>
+<symbol id="brick" viewBox="0 0 48 32"><rect x="2" y="12" width="44" height="18" rx="2" fill="currentColor"/><rect x="8" y="5" width="9" height="7" rx="1.5" fill="currentColor"/><rect x="20" y="5" width="9" height="7" rx="1.5" fill="currentColor"/><rect x="32" y="5" width="9" height="7" rx="1.5" fill="currentColor"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+<symbol id="i-bag" viewBox="0 0 24 24"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></symbol>
+<symbol id="i-hd" viewBox="0 0 24 24"><path d="M22 12H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/><path d="M6 16h.01M10 16h.01"/></symbol>
+<symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></symbol>
+<symbol id="i-out" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></symbol>
+<symbol id="i-ext" viewBox="0 0 24 24"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol>
+<symbol id="i-star" viewBox="0 0 24 24"><path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+<symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></symbol>
 
-<div class="frame">
-  <div class="top">
-    <div class="logo">&#128123;</div>
-    <h1>LEGO Tracker</h1>
-    <div class="nav"><span>Collection</span><span>Planned</span><span class="on">Magazines</span><span>Registry</span></div>
-  </div>
-  <div class="body">
-    <div class="legend">
-      <span class="key"><i class="sw" style="background:#1e293b"></i>Bought (coloured)</span>
-      <span class="key"><i class="sw spine want" style="background:repeating-linear-gradient(45deg,#fde68a 0 4px,#fff 4px 8px)"></i>Wanted (striped)</span>
-      <span class="key"><i class="sw" style="background:#d1d5db;opacity:.5"></i>Not yet (faded)</span>
-      <span class="key"><i class="sw" style="background:#2563eb"></i>New since your last visit</span>
-    </div>
+<symbol id="i-gift" viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5"/></symbol>
+<symbol id="i-hook" viewBox="0 0 24 24"><path d="M18 16.98h-5.99c-1.1 0-1.95.94-2.48 1.9A4 4 0 0 1 2 17c.01-.7.2-1.4.57-2"/><path d="m6 17 3.13-5.78c.53-.97.1-2.18-.5-3.1a4 4 0 1 1 6.89-4.06"/><path d="m12 6 3.13 5.73C15.66 12.7 16.9 13 18 13a4 4 0 0 1 0 8"/></symbol>
+<symbol id="i-refresh" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></symbol>
+<symbol id="i-book" viewBox="0 0 24 24"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></symbol>
+<symbol id="i-back" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></symbol>
+<symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+<symbol id="i-up" viewBox="0 0 24 24"><path d="m18 15-6-6-6 6"/></symbol>
+<symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></symbol>
+</defs></svg>
 
-    <div class="shelf">
-      <div class="shelf-h"><h2>LEGO Batman</h2><span>3 of 19</span></div>
-      <div class="row">
-        <div class="spine new bought" style="background:#1e293b"><span class="no">48</span><span class="ttl">Batman 2026</span><span class="no">2026</span></div>
-        <div class="spine bought" style="background:#facc15"><span class="no">47</span><span class="ttl">Batman 2026</span><span class="no">2026</span></div>
-        <div class="spine want"><span class="no">46</span><span class="ttl">Batman 2026</span><span class="no">2026</span></div>
-        <div class="spine none"><span class="no">45</span><span class="ttl">Batman 2025</span><span class="no">2025</span></div>
-        <div class="spine none"><span class="no">44</span><span class="ttl">Batman 2025</span><span class="no">2025</span></div>
-        <div class="spine none"><span class="no">43</span><span class="ttl">Batman 2025</span><span class="no">2025</span></div>
-        <div class="spine none"><span class="no">42</span><span class="ttl">Batman 2025</span><span class="no">2025</span></div>
-      </div>
-    </div>
-
-    <div class="shelf">
-      <div class="shelf-h"><h2>Star Wars Comic</h2><span>1 of 9</span></div>
-      <div class="row">
-        <div class="spine bought" style="background:#e3000b;color:#fff"><span class="no">34</span><span class="ttl">Comic 2026</span><span class="no">2026</span></div>
-        <div class="spine want"><span class="no">33</span><span class="ttl">Comic 2026</span><span class="no">2026</span></div>
-        <div class="spine none"><span class="no">32</span><span class="ttl">Comic 2026</span><span class="no">2026</span></div>
-        <div class="spine none sold"><span class="no">31</span><span class="ttl">Comic 2026</span><span class="no">2026</span></div>
-      </div>
-    </div>
-
-    <div class="pick">
-      <div class="sp" style="background:linear-gradient(160deg,#1e293b,#facc15)">Batman 46</div>
-      <div><div class="t">LEGO Batman 46/2026</div><div class="s">Wanted - 6.99 EUR - in stock. Tap a spine to open it.</div></div>
-      <span class="b">Got it</span>
-    </div>
-  </div>
+<div class="note"><b>D</b><span>Its own Magazines view, from a header button</span></div>
+<div class="say">
+  <p><b>Where it sits:</b> a new Magazines button in the header, black like Sources and beside it (the book icon only, below sm, like Sources). It opens a view of its own that replaces the set grid, with Back to my sets at the top; the All / Planned / Purchased filter and the set stats are not shown there. The view is one shelf per series, one spine per issue, newest on the left: the spine's colour is the state.</p>
+  <p><b>Ownership:</b> read-only, as in every choice. A spine shows Bought (green, check), Wanted (yellow, star), nothing, New (red dot) or Sold out (hatched). Selecting a spine opens the issue panel under the shelves, with its marks and Open in BrickBudget (/?magazine=&lt;id&gt;). Sample data.</p>
 </div>
-
-<div class="phones">
-  <div>
-    <div class="cap">Phone (the same shelves, scrolled sideways)</div>
-    <div class="phone">
-      <div class="top"><div class="logo">&#128123;</div><h1>LEGO Tracker</h1></div>
-      <div class="body">
-        <div class="legend"><span class="key"><i class="sw" style="background:#1e293b"></i>Bought</span><span class="key"><i class="sw" style="background:repeating-linear-gradient(45deg,#fde68a 0 4px,#fff 4px 8px)"></i>Wanted</span><span class="key"><i class="sw" style="background:#d1d5db"></i>Not yet</span></div>
-        <div class="shelf">
-          <div class="shelf-h"><h2>LEGO Batman</h2><span>3 of 19</span></div>
-          <div class="row">
-            <div class="spine new bought" style="background:#1e293b"><span class="no">48</span><span class="ttl">Batman</span><span class="no">26</span></div>
-            <div class="spine bought" style="background:#facc15"><span class="no">47</span><span class="ttl">Batman</span><span class="no">26</span></div>
-            <div class="spine want"><span class="no">46</span><span class="ttl">Batman</span><span class="no">26</span></div>
-            <div class="spine none"><span class="no">45</span><span class="ttl">Batman</span><span class="no">25</span></div>
-          </div>
-        </div>
-        <div class="shelf">
-          <div class="shelf-h"><h2>Star Wars Comic</h2><span>1 of 9</span></div>
-          <div class="row">
-            <div class="spine bought" style="background:#e3000b;color:#fff"><span class="no">34</span><span class="ttl">Comic</span><span class="no">26</span></div>
-            <div class="spine want"><span class="no">33</span><span class="ttl">Comic</span><span class="no">26</span></div>
-            <div class="spine none"><span class="no">32</span><span class="ttl">Comic</span><span class="no">26</span></div>
-          </div>
-        </div>
-      </div>
+<div class="cap">On a PC (1280 px wide): the Magazines view, one issue selected</div>
+<div class="pc "><header class="hdr"><div class="hdr-in">
+    <div class="brand"><svg class="logo"><use href="#ghost" width="40" height="40"/></svg><h1 class="t">Brick Tracker</h1></div>
+    <div class="sfield"><svg class="ic "><use href="#i-search"/></svg>Search your sets: name or number</div>
+    <div class="hr">
+      
+      <span class="sel">HUF</span>
+      <span class="btnk"><svg class="ic s"><use href="#i-bag"/></svg><span class="lbl">Sources</span></span>
+      <span class="btnk on"><svg class="ic s"><use href="#i-book"/></svg><span class="lbl">Magazines</span></span>
+      <span class="pill"><svg class="ic s"><use href="#i-hd"/></svg><span class="lbl">On this PC: 64 sets</span></span>
+      <span class="bellw"><span class="rb"><svg class="ic l"><use href="#i-bell"/></svg><i>4</i></span></span>
+      <span class="so"><span class="lbl">Zoltan</span><svg class="ic l"><use href="#i-out"/></svg></span>
     </div>
-  </div>
+  </div></header><div class="main"><a class="back"><svg class="ic s"><use href="#i-back"/></svg>Back to my sets</a><div class="vh"><h2>LEGO magazines</h2><span class="cnt">58 issues</span><span class="spc"></span><span class="cnt">read today 04:10</span></div><div class="ro"><svg class="ic l"><use href="#i-info"/></svg><span>Wanted and bought are kept in BrickBudget. A spine only shows them, as BrickBudget last synced them. Select a spine to see the issue and the link to open it there.</span></div><div class="legend"><span class="key"><i class="kk got"></i>Bought</span><span class="key"><i class="kk want"></i>Wanted</span><span class="key"><i class="kk none"></i>Not wanted or bought</span><span class="key"><i class="kk new"></i>New</span><span class="key"><i class="kk sold"></i>Sold out</span></div><div class="shelf"><div class="sh-h"><i class="sw" style="background:#facc15"></i><h2>LEGO Batman</h2><span class="spc"></span><span class="cnt">19 issues, 0 bought</span></div><div class="board"><div class="sp none  " style="--c:#facc15"><i class="nw"></i><span class="n">47</span><span class="v">Batman 2026</span><span class="ic"></span></div><div class="sp none  " style="--c:#facc15"><span class="n">46</span><span class="v">Batman 2026</span><span class="ic"></span></div><div class="sp none  " style="--c:#facc15"><span class="n">45</span><span class="v">Batman 2026</span><span class="ic"></span></div><div class="sp none sold " style="--c:#facc15"><span class="n">44</span><span class="v">Batman 2026</span><span class="ic"></span></div><div class="sp none  " style="--c:#facc15"><span class="n">43</span><span class="v">Batman 2026</span><span class="ic"></span></div><div class="sp none sold " style="--c:#facc15"><span class="n">42</span><span class="v">Batman 2026</span><span class="ic"></span></div><div class="sp none  " style="--c:#facc15"><span class="n">41</span><span class="v">Batman 2026</span><span class="ic"></span></div><div class="sp none  " style="--c:#facc15"><span class="n">40</span><span class="v">Batman 2026</span><span class="ic"></span></div><div class="sp none  " style="--c:#facc15"><span class="n">39</span><span class="v">Batman 2026</span><span class="ic"></span></div><div class="sp none  " style="--c:#facc15"><span class="n">38</span><span class="v">Batman 2026</span><span class="ic"></span></div><div class="sp none sold " style="--c:#facc15"><span class="n">37</span><span class="v">Batman 2026</span><span class="ic"></span></div><div class="sp none  " style="--c:#facc15"><span class="n">36</span><span class="v">Batman 2026</span><span class="ic"></span></div><div class="sp none  " style="--c:#facc15"><span class="n">35</span><span class="v">Batman 2026</span><span class="ic"></span></div><div class="sp none  " style="--c:#facc15"><span class="n">34</span><span class="v">Batman 2026</span><span class="ic"></span></div><div class="sp none  " style="--c:#facc15"><span class="n">33</span><span class="v">Batman 2026</span><span class="ic"></span></div><div class="sp none  " style="--c:#facc15"><span class="n">32</span><span class="v">Batman 2026</span><span class="ic"></span></div></div></div><div class="shelf"><div class="sh-h"><i class="sw" style="background:#e3000b"></i><h2>LEGO Star Wars</h2><span class="spc"></span><span class="cnt">9 issues, 1 wanted</span></div><div class="board"><div class="sp none  " style="--c:#e3000b"><span class="n">34</span><span class="v">Star Wars 2026</span><span class="ic"></span></div><div class="sp want  sel" style="--c:#e3000b"><span class="n">33</span><span class="v">Star Wars 2026</span><svg class="ic "><use href="#i-star"/></svg></div><div class="sp none  " style="--c:#e3000b"><span class="n">32</span><span class="v">Star Wars 2026</span><span class="ic"></span></div><div class="sp none sold " style="--c:#e3000b"><span class="n">31</span><span class="v">Star Wars 2026</span><span class="ic"></span></div><div class="sp none sold " style="--c:#e3000b"><span class="n">30</span><span class="v">Star Wars 2026</span><span class="ic"></span></div><div class="sp none  " style="--c:#e3000b"><span class="n">29</span><span class="v">Star Wars 2026</span><span class="ic"></span></div><div class="sp none  " style="--c:#e3000b"><span class="n">28</span><span class="v">Star Wars 2026</span><span class="ic"></span></div><div class="sp none  " style="--c:#e3000b"><span class="n">27</span><span class="v">Star Wars 2026</span><span class="ic"></span></div><div class="sp none sold " style="--c:#e3000b"><span class="n">26</span><span class="v">Star Wars 2026</span><span class="ic"></span></div></div></div><div class="shelf"><div class="sh-h"><i class="sw" style="background:#006cb7"></i><h2>LEGO Spider-Man</h2><span class="spc"></span><span class="cnt">8 issues, 1 bought (2 copies)</span></div><div class="board"><div class="sp got sold " style="--c:#006cb7"><span class="n">22</span><span class="v">Spider-Man 2026</span><svg class="ic "><use href="#i-check"/></svg></div><div class="sp none sold " style="--c:#006cb7"><span class="n">21</span><span class="v">Spider-Man 2026</span><span class="ic"></span></div><div class="sp none sold " style="--c:#006cb7"><span class="n">20</span><span class="v">Spider-Man 2026</span><span class="ic"></span></div><div class="sp none  " style="--c:#006cb7"><span class="n">19</span><span class="v">Spider-Man 2026</span><span class="ic"></span></div><div class="sp none  " style="--c:#006cb7"><span class="n">18</span><span class="v">Spider-Man 2026</span><span class="ic"></span></div><div class="sp none sold " style="--c:#006cb7"><span class="n">17</span><span class="v">Spider-Man 2026</span><span class="ic"></span></div><div class="sp none  " style="--c:#006cb7"><span class="n">16</span><span class="v">Spider-Man 2026</span><span class="ic"></span></div><div class="sp none  " style="--c:#006cb7"><span class="n">15</span><span class="v">Spider-Man 2026</span><span class="ic"></span></div></div></div><div class="shelf"><div class="sh-h"><i class="sw" style="background:#16a34a"></i><h2>LEGO Jurassic World</h2><span class="spc"></span><span class="cnt">7 issues, 1 wanted</span></div><div class="board"><div class="sp want  " style="--c:#16a34a"><span class="n">52</span><span class="v">Jurassic 2026</span><svg class="ic "><use href="#i-star"/></svg></div><div class="sp none  " style="--c:#16a34a"><span class="n">51</span><span class="v">Jurassic 2026</span><span class="ic"></span></div><div class="sp none  " style="--c:#16a34a"><span class="n">50</span><span class="v">Jurassic 2026</span><span class="ic"></span></div><div class="sp none sold " style="--c:#16a34a"><span class="n">49</span><span class="v">Jurassic 2026</span><span class="ic"></span></div><div class="sp none  " style="--c:#16a34a"><span class="n">48</span><span class="v">Jurassic 2026</span><span class="ic"></span></div><div class="sp none sold " style="--c:#16a34a"><span class="n">47</span><span class="v">Jurassic 2026</span><span class="ic"></span></div><div class="sp none  " style="--c:#16a34a"><span class="n">46</span><span class="v">Jurassic 2026</span><span class="ic"></span></div></div></div><div class="more2">2 more series: Marvel Avengers (18 issues, 1 bought) and DREAMZzz (3 issues, 1 new)</div><div style="height:24px"></div><div class="det"><div class="cv k-sw"><svg class="brk"><use href="#brick"/></svg>LEGO Star Wars<br>Comic 33/2026</div><div class="dinf"><h3>LEGO Star Wars Comic</h3><div class="no">33/2026 - Star Wars</div><div class="tm"><span class="mk want"><svg class="ic s"><use href="#i-star"/></svg>Wanted</span></div><dl class="dl"><dt>Price</dt><dd>2 370 Ft (5.99 EUR)</dd><dt>Availability</dt><dd>In stock</dd><dt>First seen</dt><dd>Dec 9, 2026</dd><dt>Kept in</dt><dd>BrickBudget's wishlist</dd></dl><a class="obb" title="https://brickbudget.gykovacszoltan.hu/?magazine=6098">Open in BrickBudget <svg class="ic s"><use href="#i-ext"/></svg></a></div></div></div></div>
+<div class="phones">
+  <div><div class="cap">Phone: the shelves with the synced copy (route 2), scrolled sideways</div><div class="phone t1"><header class="hdr"><div class="hdr-in">
+    <div class="brand"><svg class="logo"><use href="#ghost" width="40" height="40"/></svg><h1 class="t">Brick Tracker</h1></div>
+    
+    <div class="hr">
+      <span class="sbtn"><svg class="ic l"><use href="#i-search"/></svg></span>
+      <span class="sel">HUF</span>
+      <span class="btnk"><svg class="ic s"><use href="#i-bag"/></svg><span class="lbl">Sources</span></span>
+      <span class="btnk on"><svg class="ic s"><use href="#i-book"/></svg><span class="lbl">Magazines</span></span>
+      <span class="pill"><svg class="ic s"><use href="#i-hd"/></svg><span class="lbl">On this PC: 64 sets</span></span>
+      <span class="bellw"><span class="rb"><svg class="ic l"><use href="#i-bell"/></svg><i>4</i></span></span>
+      <span class="so"><span class="lbl">Zoltan</span><svg class="ic l"><use href="#i-out"/></svg></span>
+    </div>
+  </div></header><div class="main"><a class="back"><svg class="ic s"><use href="#i-back"/></svg>Back to my sets</a><div class="vh"><h2>LEGO magazines</h2><span class="cnt">58 issues</span><span class="spc"></span></div><div class="ro"><svg class="ic "><use href="#i-info"/></svg><span>Read-only. Change one in BrickBudget.</span></div><div class="legend"><span class="key"><i class="kk got"></i>Bought</span><span class="key"><i class="kk want"></i>Wanted</span><span class="key"><i class="kk none"></i>Not owned</span><span class="key"><i class="kk new"></i>New</span><span class="key"><i class="kk sold"></i>Sold out</span></div><div class="shelf"><div class="sh-h"><i class="sw" style="background:#facc15"></i><h2>LEGO Batman</h2><span class="spc"></span><span class="cnt">19 issues</span></div><div class="board"><div class="sp none  " style="--c:#facc15"><i class="nw"></i><span class="n">47</span><span class="v">Batman 2026</span><span class="ic"></span></div><div class="sp none  " style="--c:#facc15"><span class="n">46</span><span class="v">Batman 2026</span><span class="ic"></span></div><div class="sp none  " style="--c:#facc15"><span class="n">45</span><span class="v">Batman 2026</span><span class="ic"></span></div><div class="sp none sold " style="--c:#facc15"><span class="n">44</span><span class="v">Batman 2026</span><span class="ic"></span></div><div class="sp none  " style="--c:#facc15"><span class="n">43</span><span class="v">Batman 2026</span><span class="ic"></span></div><div class="sp none sold " style="--c:#facc15"><span class="n">42</span><span class="v">Batman 2026</span><span class="ic"></span></div><div class="sp none  " style="--c:#facc15"><span class="n">41</span><span class="v">Batman 2026</span><span class="ic"></span></div></div></div><div class="shelf"><div class="sh-h"><i class="sw" style="background:#e3000b"></i><h2>LEGO Star Wars</h2><span class="spc"></span><span class="cnt">9 issues</span></div><div class="board"><div class="sp none  " style="--c:#e3000b"><span class="n">34</span><span class="v">Star Wars 2026</span><span class="ic"></span></div><div class="sp want  sel" style="--c:#e3000b"><span class="n">33</span><span class="v">Star Wars 2026</span><svg class="ic "><use href="#i-star"/></svg></div><div class="sp none  " style="--c:#e3000b"><span class="n">32</span><span class="v">Star Wars 2026</span><span class="ic"></span></div><div class="sp none sold " style="--c:#e3000b"><span class="n">31</span><span class="v">Star Wars 2026</span><span class="ic"></span></div><div class="sp none sold " style="--c:#e3000b"><span class="n">30</span><span class="v">Star Wars 2026</span><span class="ic"></span></div><div class="sp none  " style="--c:#e3000b"><span class="n">29</span><span class="v">Star Wars 2026</span><span class="ic"></span></div><div class="sp none  " style="--c:#e3000b"><span class="n">28</span><span class="v">Star Wars 2026</span><span class="ic"></span></div></div></div><div class="det"><div class="cv k-sw"><svg class="brk"><use href="#brick"/></svg>LEGO Star Wars<br>Comic 33/2026</div><div class="dinf"><h3>LEGO Star Wars Comic</h3><div class="no">33/2026 - Star Wars</div><div class="tm"><span class="mk want"><svg class="ic s"><use href="#i-star"/></svg>Wanted</span></div><dl class="dl"><dt>Price</dt><dd>2 370 Ft (5.99 EUR)</dd><dt>Availability</dt><dd>In stock</dd><dt>First seen</dt><dd>Dec 9, 2026</dd><dt>Kept in</dt><dd>BrickBudget's wishlist</dd></dl><a class="obb" title="https://brickbudget.gykovacszoltan.hu/?magazine=6098">Open in BrickBudget <svg class="ic s"><use href="#i-ext"/></svg></a></div></div></div></div></div>
+  <div><div class="cap">Phone: no synced copy</div><div class="phone t3"><header class="hdr"><div class="hdr-in">
+    <div class="brand"><svg class="logo"><use href="#ghost" width="40" height="40"/></svg><h1 class="t">Brick Tracker</h1></div>
+    
+    <div class="hr">
+      <span class="sbtn"><svg class="ic l"><use href="#i-search"/></svg></span>
+      <span class="sel">HUF</span>
+      <span class="btnk"><svg class="ic s"><use href="#i-bag"/></svg><span class="lbl">Sources</span></span>
+      <span class="btnk on"><svg class="ic s"><use href="#i-book"/></svg><span class="lbl">Magazines</span></span>
+      <span class="pill"><svg class="ic s"><use href="#i-hd"/></svg><span class="lbl">On this PC: 64 sets</span></span>
+      <span class="bellw"><span class="rb"><svg class="ic l"><use href="#i-bell"/></svg><i>4</i></span></span>
+      <span class="so"><span class="lbl">Zoltan</span><svg class="ic l"><use href="#i-out"/></svg></span>
+    </div>
+  </div></header><div class="main"><a class="back"><svg class="ic s"><use href="#i-back"/></svg>Back to my sets</a><div class="vh"><h2>LEGO magazines</h2></div><div class="empty"><p>The magazines are read on your PC, and this phone has no copy of them.</p><a class="ob" title="https://brickbudget.gykovacszoltan.hu/?magazine=all">Open the magazines in BrickBudget <svg class="ic s"><use href="#i-ext"/></svg></a></div></div></div></div>
 </div>
 </body>
 </html>

@@ -2,118 +2,273 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>LT.MAGAZINES.DESIGN B - a section under the Planned list</title>
+<title>LT.MAGAZINES.DESIGN B - a magazines strip under the Planned set grid</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;padding:24px 0 60px;background:#f3f4f6;background-image:radial-gradient(#d1d5db 1px,transparent 1px);background-size:20px 20px;font-family:system-ui,'Trebuchet MS','Segoe UI',sans-serif;color:#212121;font-size:14px}
-.note{width:1040px;margin:0 auto 14px;font:800 12px/1.4 system-ui;letter-spacing:.08em;text-transform:uppercase;color:#7c2d12}
-.note b{background:#000;color:#ffd500;padding:3px 10px;border-radius:999px;margin-right:8px}
-.frame{width:1040px;margin:0 auto 28px;background:#f3f4f6;border:4px solid #000;box-shadow:8px 8px 0 #000}
-.phones{display:flex;gap:40px;justify-content:center;align-items:flex-start;margin-top:8px}
-.cap{font:800 11px system-ui;letter-spacing:.08em;text-transform:uppercase;color:#374151;margin-bottom:6px}
-h1,h2,h3{font-weight:900;text-transform:uppercase;letter-spacing:.04em;margin:0}
-.top{background:#ffd500;border-bottom:4px solid #000;padding:12px 18px;display:flex;align-items:center;gap:16px}
-.logo{width:40px;height:40px;background:#fff;border:3px solid #000;box-shadow:3px 3px 0 #000;display:flex;align-items:center;justify-content:center;font-size:22px}
-.top h1{font-size:20px}
-.nav{margin-left:auto;display:flex;gap:6px}
-.nav span{font-weight:900;text-transform:uppercase;font-size:11px;letter-spacing:.08em;padding:8px 10px;border:3px solid #000;background:#fff;box-shadow:3px 3px 0 #000}
-.nav span.on{background:#e3000b;color:#fff}
-.body{padding:18px;display:grid;grid-template-columns:1fr 1fr;gap:18px}
-.card{background:#fff;border:4px solid #000;box-shadow:8px 8px 0 #000;padding:12px}
-.card h2{font-size:15px;border-bottom:3px solid #000;padding-bottom:6px;margin-bottom:8px}
-.set{display:flex;gap:10px;align-items:center;border-bottom:2px dashed #9ca3af;padding:7px 0}
-.set .pic{width:48px;height:48px;background:#e5e7eb;border:2px solid #000;flex:none}
-.set b{font-size:13px}
-.set small{display:block;color:#4b5563;font-size:11px}
-.price{margin-left:auto;font-weight:800;font-size:12px}
-/* the magazine section: full width below the sets */
-.mags{grid-column:1/-1;background:#fff8c5;border:4px solid #000;box-shadow:8px 8px 0 #000;padding:12px 14px}
-.mags-h{display:flex;align-items:center;gap:10px;border-bottom:3px solid #000;padding-bottom:6px;margin-bottom:10px}
-.mags-h h2{font-size:15px}
-.mags-h .pill{background:#2563eb;color:#fff;font-weight:900;font-size:10px;padding:2px 7px;border:2px solid #000}
-.mags-h .more{margin-left:auto;font-weight:900;font-size:11px;text-transform:uppercase;border:3px solid #000;background:#fff;padding:4px 8px}
-.strip{display:flex;gap:10px;overflow:hidden}
-.mg{width:150px;flex:none;background:#fff;border:3px solid #000;padding:6px}
-.mg .c{height:110px;border:2px solid #000;margin-bottom:6px;color:#fff;font-weight:900;font-size:11px;text-transform:uppercase;padding:5px;display:flex;align-items:flex-end}
-.mg .t{font-weight:900;font-size:11px;text-transform:uppercase}
-.mg .s{font-size:10px;color:#4b5563}
-.mg .row{display:flex;gap:4px;margin-top:6px;align-items:center}
-.tick{width:24px;height:24px;border:3px solid #000;background:#fff;font-weight:900;text-align:center;line-height:18px}
-.tick.on{background:#ffd500}
-.tick.ok{background:#16a34a;color:#fff}
-.mg .n{margin-left:auto;font-weight:900;font-size:10px;border:2px solid #000;padding:2px 5px}
-.mags-f{font-size:11px;color:#374151;margin-top:8px;font-weight:700}
-/* phone: the section sits under the list */
-.phone{width:360px;height:700px;border:6px solid #212121;border-radius:36px;overflow:hidden;background:#f3f4f6;position:relative}
-.phone .top{padding:10px 12px}
-.phone .top h1{font-size:15px}
-.phone .logo{width:32px;height:32px;font-size:18px}
-.phone .nav{display:none}
-.phone .wrap{padding:10px}
-.phone .card{box-shadow:4px 4px 0 #000;padding:8px}
-.phone .set{padding:5px 0}
-.phone .set .pic{width:36px;height:36px}
-.phone .mags{box-shadow:4px 4px 0 #000;padding:8px}
-.phone .strip{gap:6px}
-.phone .mg{width:112px}
-.phone .mg .c{height:80px}
+body{margin:0;padding:22px 0 70px;min-width:1320px;background:#f3f4f6;background-image:radial-gradient(#d1d5db 1px,transparent 1px);background-size:20px 20px;font-family:ui-sans-serif,system-ui,'Segoe UI',Roboto,sans-serif;color:#111827;font-size:14px;line-height:1.4}
+.note,.cap,.say{width:1280px;margin:0 auto 10px}
+.note b{display:inline-block;background:#000;color:#ffd500;padding:3px 12px;border-radius:999px;font:900 12px system-ui;letter-spacing:.08em;margin-right:8px}
+.note span{font:800 12px system-ui;letter-spacing:.06em;text-transform:uppercase;color:#7c2d12}
+.say{font-size:13px;color:#374151;margin-bottom:16px}
+.say p{margin:4px 0}
+.cap{font:800 11px system-ui;letter-spacing:.08em;text-transform:uppercase;color:#374151}
+.pc{width:1280px;margin:0 auto 30px;background:#f3f4f6;background-image:radial-gradient(#d1d5db 1px,transparent 1px);background-size:20px 20px;border:1px solid #6b7280;box-shadow:0 12px 32px rgba(0,0,0,.2);overflow:hidden;position:relative}
+.phones{width:1280px;margin:0 auto 30px;display:flex;gap:40px;justify-content:center;align-items:flex-start}
+.phones .cap{width:auto;margin:0 0 6px}
+.phone{width:360px;height:780px;border:6px solid #212121;border-radius:36px;overflow:hidden;background:#f3f4f6;background-image:radial-gradient(#d1d5db 1px,transparent 1px);background-size:20px 20px;position:relative}
+.ic{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.ic.l{width:20px;height:20px}.ic.s{width:13px;height:13px}
+/* the app's header, as App.tsx draws it */
+.hdr{background:#ffd500;border-bottom:4px solid #000;padding:16px;position:relative}
+.hdr-in{max-width:1152px;margin:0 auto;display:flex;justify-content:space-between;align-items:center;gap:16px}
+.brand{display:flex;align-items:center;gap:12px;flex:none}
+.logo{width:40px;height:40px;filter:drop-shadow(0 1px 2px rgba(0,0,0,.35))}
+.t{margin:0;font-size:24px;line-height:32px;font-weight:900;text-transform:uppercase;letter-spacing:-.05em}
+.sfield{flex:1;max-width:420px;height:38px;display:flex;align-items:center;gap:8px;padding:0 10px;background:#fff;border:2px solid #000;border-radius:8px;font-weight:600;font-size:14px;color:#9ca3af;white-space:nowrap;overflow:hidden}
+.sbtn{display:none;padding:8px;border-radius:50%;background:rgba(0,0,0,.05)}
+.hr{display:flex;align-items:center;gap:12px;flex:none}
+.sel{padding:6px 8px;background:#f3f4f6;border:2px solid #000;border-radius:4px;font-weight:900;font-size:10px;text-transform:uppercase}
+.btnk{display:flex;align-items:center;gap:8px;padding:6px 12px;background:#000;color:#fff;border-radius:4px;font-weight:900;font-size:10px;text-transform:uppercase}
+.pill{display:flex;align-items:center;gap:8px;padding:6px 12px;background:#dcfce7;border:2px solid #000;border-radius:4px;font-weight:900;font-size:10px;text-transform:uppercase}
+.rb{position:relative;display:flex;padding:8px;border-radius:50%;background:rgba(0,0,0,.05)}
+.rb i{position:absolute;top:-4px;right:-4px;min-width:18px;height:18px;padding:0 4px;display:flex;align-items:center;justify-content:center;background:#dc2626;color:#fff;border:2px solid #ffd500;border-radius:999px;font:900 10px system-ui;font-style:normal}
+.so{display:flex;align-items:center;gap:8px;padding:8px;font-weight:900;font-size:12px;text-transform:uppercase}
+/* the main area */
+.main{max-width:1152px;margin:0 auto;padding:32px}
+.row{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:16px;margin-bottom:24px}
+.left,.right{display:flex;flex-wrap:wrap;align-items:center;gap:16px}
+.right{gap:12px}
+.seg{display:flex;gap:8px;padding:4px;background:#fff;border:2px solid #000;border-radius:8px;box-shadow:4px 4px 0 #000}
+.seg span{padding:6px 16px;border-radius:4px;font-weight:900;font-size:12px;text-transform:uppercase;color:#6b7280;white-space:nowrap}
+.seg span.all{background:#006cb7;color:#fff}.seg span.pl{background:#ffd500;color:#000}.seg span.pu{background:#22c55e;color:#fff}.seg span.mg{background:#e3000b;color:#fff}
+.sort{padding:8px 12px;background:#fff;border:2px solid #000;border-radius:8px;box-shadow:4px 4px 0 #000;font-weight:900;font-size:12px;text-transform:uppercase;white-space:nowrap}
+.wb{display:flex;align-items:center;gap:8px;padding:6px 16px;background:#fff;border:2px solid #000;border-radius:8px;box-shadow:4px 4px 0 #000;font-weight:900;font-size:12px;text-transform:uppercase;white-space:nowrap}
+.rd{font-size:12px;font-weight:800;color:#6b7280;text-transform:uppercase}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-bottom:32px}
+.stat{background:#fff;border:4px solid #ffd500;border-radius:8px;padding:16px;box-shadow:0 20px 25px -5px rgba(0,0,0,.1),0 8px 10px -6px rgba(0,0,0,.1)}
+.stat.g{border-color:#22c55e}
+.stat small{display:block;font-size:12px;font-weight:900;text-transform:uppercase;opacity:.5}
+.stat b{font-size:20px;font-weight:900}
+.stat em{font-style:normal;font-size:12px;font-weight:700;color:#6b7280;margin-left:8px}
+/* read-only state marks and the link to the owner */
+.ro{display:flex;align-items:center;gap:10px;padding:8px 12px;margin-bottom:24px;background:#eff6ff;border:2px solid #006cb7;border-radius:8px;font-size:12px;font-weight:700;color:#1e3a8a}
+.ob{display:inline-flex;align-items:center;gap:4px;font-weight:900;font-size:10px;text-transform:uppercase;color:#006cb7;text-decoration:underline;white-space:nowrap}
+.mk{display:inline-flex;align-items:center;gap:4px;padding:2px 8px;border:2px solid #000;border-radius:999px;font-weight:900;font-size:10px;text-transform:uppercase;white-space:nowrap;background:#fff;cursor:default}
+.mk.want{background:#ffd500}.mk.want .ic{fill:#000}
+.mk.got{background:#22c55e;color:#fff}
+.mk.new{background:#dc2626;color:#fff}
+.mk.sold{background:#e5e7eb;color:#4b5563}
+.mk.soon{background:#dbeafe;color:#1e3a8a}
+.cv{position:relative;display:flex;align-items:flex-end;padding:10px;color:#fff;font-weight:900;text-transform:uppercase;font-size:13px;line-height:1.1;text-shadow:0 1px 2px rgba(0,0,0,.45)}
+.cv .brk{position:absolute;top:8px;right:8px;width:34px;height:23px;color:rgba(255,255,255,.55)}
+.k-bat{background:linear-gradient(160deg,#1f2937,#facc15)}
+.k-sw{background:linear-gradient(160deg,#e3000b,#1f2937)}
+.k-sp{background:linear-gradient(160deg,#006cb7,#e3000b)}
+.k-jw{background:linear-gradient(160deg,#16a34a,#a3e635);color:#111;text-shadow:none}
+.k-mv{background:linear-gradient(160deg,#7f1d1d,#1e3a8a)}
+.k-dz{background:linear-gradient(160deg,#6d28d9,#f9a8d4)}
+.phone .hdr{padding:12px}
+.phone .hdr-in{gap:6px}
+.phone .t,.phone .sfield,.phone .lbl{display:none}
+.phone .sbtn{display:flex}
+.phone .hr{gap:6px}
+.phone .btnk,.phone .pill{padding:6px 8px}
+.phone .main{padding:16px}
+.phone .row{gap:12px;margin-bottom:16px}
+.phone .left{gap:12px}
+.phone .seg{gap:2px}
+.phone .seg span{padding:6px 7px;font-size:11px}
+.phone .stats{grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px}
+.phone .stat{padding:10px}
+.phone .stat b{font-size:17px}
+.phone .stat em{display:block;margin:0;font-size:10px}
+.phone .ro{margin-bottom:14px;font-size:11px;padding:6px 10px}
+/* shared extras */
+
+.hdr{z-index:5}
+.bellw{position:relative;display:flex}
+.btnk.on{background:#e3000b}
+.dd{position:absolute;right:0;top:46px;width:340px;background:#fff;border:2px solid #000;border-radius:8px;box-shadow:6px 6px 0 #000;overflow:hidden;z-index:80;text-align:left;color:#111827}
+.phone .dd{width:316px;right:-40px}
+.ddh{display:flex;justify-content:space-between;padding:10px 14px;background:#f9fafb;border-bottom:2px solid #000;font-weight:900;font-size:11px;text-transform:uppercase}
+.ddh .mar{color:#2563eb}
+.dd ul{list-style:none;margin:0;padding:0}
+.dd li{display:flex;gap:10px;padding:12px 14px;border-bottom:1px solid #f3f4f6;font-size:12px;font-weight:600;color:#4b5563;line-height:1.35}
+.dd li.r{background:#fef2f2}.dd li.b{background:#eff6ff}.dd li.rd{background:#fff;opacity:.7}
+.dd .dot{width:8px;height:8px;border-radius:50%;margin-top:6px;flex:none;background:#d1d5db}
+.dd li.r .dot{background:#dc2626}.dd li.b .dot{background:#006cb7}
+.dd li b{color:#111827}
+.dd li em{display:block;margin-top:4px;font:700 10px system-ui;font-style:normal;text-transform:uppercase;color:#9ca3af}
+.grp{display:flex;align-items:center;gap:8px;padding:8px 14px;background:#dbeafe;border-bottom:1px solid #bfdbfe;border-top:1px solid #bfdbfe;font:900 10px system-ui;text-transform:uppercase;letter-spacing:.06em;color:#1e3a8a}
+.ddf{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;font:900 11px system-ui;text-transform:uppercase;color:#006cb7;background:#fff}
+.ddn{padding:12px 14px;font-size:12px;font-weight:600;color:#6b7280;background:#f9fafb}
+/* set cards, as SetCard draws a planned set */
+.sets{display:grid;grid-template-columns:1fr 1fr;gap:24px;margin-bottom:32px}
+.sc{background:#fff;border:4px solid #ffd500;border-radius:8px;box-shadow:0 20px 25px -5px rgba(0,0,0,.1),0 8px 10px -6px rgba(0,0,0,.1);overflow:hidden;display:flex;flex-direction:column}
+.sc.col{flex-direction:row;justify-content:space-between;align-items:center;padding:16px}
+.sc.col h3{font-size:13px;margin:0;font-weight:900;text-transform:uppercase;letter-spacing:-.01em}
+.stop{display:flex;border-bottom:1px solid #f3f4f6}
+.simg{width:192px;height:192px;flex:none;border-right:1px solid #f3f4f6;display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,.7)}
+.simg svg{width:96px;height:64px}
+.sinf{flex:1;padding:16px;display:flex;flex-direction:column;justify-content:space-between;min-width:0}
+.sh{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.sc h3.n{font-size:20px;font-weight:900;text-transform:uppercase;line-height:1.2;letter-spacing:-.01em;margin:0;color:#111827}
+.sno{font-size:14px;font-weight:700;color:#3b82f6;display:flex;align-items:center;gap:4px;margin-top:2px}
+.sact{display:flex;gap:4px;color:#9ca3af;flex:none}
+.sprice{margin-top:16px;padding-top:16px;border-top:1px solid #f3f4f6}
+.sprice small{display:block;font-size:10px;text-transform:uppercase;font-weight:900;color:#9ca3af;letter-spacing:.05em}
+.sprice b{font-size:14px;font-weight:900}
+.stiles{display:flex}
+.stiles>div{flex:1;padding:10px 14px;border-right:1px solid #f3f4f6;min-width:0}
+.stiles>div:last-child{border-right:0}
+.stiles small{display:block;font-size:9px;font-weight:900;text-transform:uppercase;color:#3b82f6}
+.stiles b{display:block;margin-top:6px;font-size:14px;font-weight:900;color:#374151}
+.stiles .best{background:#22c55e}.stiles .best small,.stiles .best b{color:#fff}
+.stat b.gr{color:#16a34a}
+.stat b span{font-size:14px;margin-left:4px}
+.wb.full{flex:1 1 auto;justify-content:center}
+/* issue marks, covers and the link to the owner come from the shared block above */
+.chip2{padding:2px 9px;border:2px solid #000;border-radius:999px;font-weight:900;font-size:10px;text-transform:uppercase;background:#fff;white-space:nowrap}
+.chip2.new{background:#dc2626;color:#fff}.chip2.want{background:#ffd500}.chip2.got{background:#22c55e;color:#fff}.chip2.on{background:#006cb7;color:#fff}
+.spc{flex:1}
+.cnt{font:800 12px system-ui;color:#6b7280;text-transform:uppercase}
+.back{display:inline-flex;align-items:center;gap:6px;font:900 12px system-ui;text-transform:uppercase;color:#006cb7;margin-bottom:14px;text-decoration:underline}
+.vh{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:14px}
+.vh h2{margin:0;font-size:24px;font-weight:900;text-transform:uppercase;letter-spacing:-.02em}
+.phone .vh h2{font-size:18px}
+.phone .sets{grid-template-columns:1fr;gap:12px;margin-bottom:16px}
+.phone .stop{flex-direction:column}
+.phone .simg{width:100%;height:110px;border-right:0;border-bottom:1px solid #f3f4f6}
+.phone .sc h3.n{font-size:17px}
+.phone .stiles>div{padding:8px 10px}
+.phone .right{width:100%;gap:10px}
+.phone .wb{flex:1 1 40%;justify-content:center;padding:6px 8px}
+.phone .wb.full{flex-basis:100%}
+.phone.t1{height:1060px}.phone.t2{height:760px}.phone.t3{height:430px}
+.pc.crop{height:640px}
+.empty{border:4px dashed #d1d5db;border-radius:8px;padding:26px 16px;text-align:center;color:#6b7280;font-weight:800;background:rgba(255,255,255,.6)}
+.empty p{margin:0 0 12px}
+
+/* this page */
+
+.mag{background:#fff;border:4px solid #e3000b;border-radius:8px;box-shadow:0 20px 25px -5px rgba(0,0,0,.1),0 8px 10px -6px rgba(0,0,0,.1);margin-bottom:24px;overflow:hidden}
+.mag-h{display:flex;align-items:center;flex-wrap:wrap;gap:10px;padding:12px 16px;background:#fef2f2;border-bottom:2px solid #000}
+.mag-h h2{margin:0;font-size:16px;font-weight:900;text-transform:uppercase;display:flex;align-items:center;gap:8px;color:#e3000b}
+.mag-ro{display:flex;align-items:center;gap:8px;padding:6px 16px;background:#eff6ff;border-bottom:1px solid #bfdbfe;font-size:11px;font-weight:700;color:#1e3a8a}
+.trow{display:flex;gap:12px;padding:14px 16px;overflow:hidden}
+.tgrid{display:grid;grid-template-columns:repeat(6,1fr);gap:12px;padding:14px 16px 8px}
+.tile{width:152px;flex:none;border:3px solid #d1d5db;border-radius:8px;overflow:hidden;background:#fff;display:flex;flex-direction:column}
+.tgrid .tile{width:auto}
+.tile.want{border-color:#ffd500}.tile.got{border-color:#22c55e}
+.tile .cv{height:84px;font-size:11px;padding:6px 8px}
+.tile .cv .brk{width:24px;height:16px;top:6px;right:6px}
+.tb{padding:6px 8px 8px;display:flex;flex-direction:column;gap:3px;flex:1}
+.tb b{font-size:11px;font-weight:900;text-transform:uppercase;line-height:1.15}
+.tb .no{font-size:11px;font-weight:700;color:#006cb7}
+.tb .tm{display:flex;gap:4px;flex-wrap:wrap;margin-top:auto;padding-top:2px}
+.tile .mk{font-size:9px;padding:1px 6px}
+.more{width:152px;flex:none;border:3px dashed #9ca3af;border-radius:8px;display:flex;align-items:center;justify-content:center;text-align:center;font:900 12px system-ui;text-transform:uppercase;color:#4b5563;padding:8px}
+.mag-f{display:flex;justify-content:center;align-items:center;gap:12px;padding:2px 16px 14px}
+.exp{display:inline-flex;align-items:center;gap:6px;padding:6px 16px;background:#fff;border:2px solid #000;border-radius:8px;box-shadow:4px 4px 0 #000;font-weight:900;font-size:12px;text-transform:uppercase}
+.fchips{display:flex;gap:6px;flex-wrap:wrap;padding:12px 16px 0}
+.phone .mag-h{padding:10px 12px;gap:8px}
+.phone .mag-h h2{font-size:14px}
+.phone .mag-ro{padding:6px 12px;font-size:10px}
+.phone .trow{padding:12px;gap:10px}
+.phone .tile{width:128px}
+.phone .tile .cv{height:70px}
+.phone .more{display:none}
+.phone .mag .empty{margin:12px;padding:16px 10px;font-size:12px}
+
 </style>
 </head>
 <body>
-<div class="note"><b>B</b>A section under Planned: the magazines sit in the planned sets, as a strip you can scroll</div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="ghost" viewBox="0 0 40 40"><rect width="40" height="40" rx="9" fill="#12326e"/><path d="M10 32V18a10 10 0 0 1 20 0v14l-3.3-2.6L23.3 32 20 29.4 16.7 32l-3.4-2.6z" fill="#fff"/><circle cx="16" cy="18" r="2" fill="#12326e"/><circle cx="24" cy="18" r="2" fill="#12326e"/></symbol>
+<symbol id="brick" viewBox="0 0 48 32"><rect x="2" y="12" width="44" height="18" rx="2" fill="currentColor"/><rect x="8" y="5" width="9" height="7" rx="1.5" fill="currentColor"/><rect x="20" y="5" width="9" height="7" rx="1.5" fill="currentColor"/><rect x="32" y="5" width="9" height="7" rx="1.5" fill="currentColor"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+<symbol id="i-bag" viewBox="0 0 24 24"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4Z"/><path d="M3 6h18"/><path d="M16 10a4 4 0 0 1-8 0"/></symbol>
+<symbol id="i-hd" viewBox="0 0 24 24"><path d="M22 12H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/><path d="M6 16h.01M10 16h.01"/></symbol>
+<symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></symbol>
+<symbol id="i-out" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></symbol>
+<symbol id="i-ext" viewBox="0 0 24 24"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol>
+<symbol id="i-star" viewBox="0 0 24 24"><path d="m12 2 3.1 6.3 6.9 1-5 4.9 1.2 6.8L12 17.8 5.8 21l1.2-6.8-5-4.9 6.9-1z"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+<symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></symbol>
 
-<div class="frame">
-  <div class="top">
-    <div class="logo">&#128123;</div>
-    <h1>LEGO Tracker</h1>
-    <div class="nav"><span>Collection</span><span class="on">Planned</span><span>Registry</span></div>
-  </div>
-  <div class="body">
-    <div class="card">
-      <h2>Planned sets (3)</h2>
-      <div class="set"><div class="pic"></div><div><b>75367 Lego Star Wars</b><small>Retiring soon</small></div><span class="price">129.99 EUR</span></div>
-      <div class="set"><div class="pic"></div><div><b>76440 Lego Marvel</b><small>Clubcard 89.99</small></div><span class="price">99.99 EUR</span></div>
-      <div class="set"><div class="pic"></div><div><b>42168 Lego Technic</b><small>Best price: kocka.hu</small></div><span class="price">44.90 EUR</span></div>
-    </div>
-    <div class="card">
-      <h2>Purchased (2 this month)</h2>
-      <div class="set"><div class="pic"></div><div><b>76411 Lego Harry Potter</b><small>Bought 3 Dec</small></div><span class="price">79.99 EUR</span></div>
-      <div class="set"><div class="pic"></div><div><b>10340 Lego Icons</b><small>Bought 1 Dec</small></div><span class="price">89.99 EUR</span></div>
-    </div>
-    <div class="mags">
-      <div class="mags-h"><h2>LEGO magazines</h2><span class="pill">1 new</span><span class="more">Open all 58</span></div>
-      <div class="strip">
-        <div class="mg"><div class="c" style="background:linear-gradient(160deg,#1e293b,#facc15)">Batman 47/2026</div><div class="t">LEGO Batman 47</div><div class="s">New - 6.99 EUR</div><div class="row"><span class="tick on">W</span><span class="tick">B</span><span class="n">x1</span></div></div>
-        <div class="mg"><div class="c" style="background:linear-gradient(160deg,#e3000b,#1f2937)">Star Wars Comic 33</div><div class="t">SW Comic 33</div><div class="s">5.99 EUR</div><div class="row"><span class="tick on">W</span><span class="tick">B</span></div></div>
-        <div class="mg"><div class="c" style="background:linear-gradient(160deg,#006cb7,#f97316)">Spider-Man 22</div><div class="t">Spider-Man 22</div><div class="s">Sold out - 6.49</div><div class="row"><span class="tick">W</span><span class="tick ok">B</span><span class="n">x2</span></div></div>
-        <div class="mg"><div class="c" style="background:linear-gradient(160deg,#16a34a,#a3e635);color:#111">Jurassic 52</div><div class="t">Jurassic 52</div><div class="s">7.99 EUR</div><div class="row"><span class="tick">W</span><span class="tick">B</span></div></div>
-        <div class="mg"><div class="c" style="background:linear-gradient(160deg,#7000ff,#e81cff)">DREAMZzz 9</div><div class="t">DREAMZzz 9</div><div class="s">6.49 EUR</div><div class="row"><span class="tick on">W</span><span class="tick">B</span></div></div>
-      </div>
-      <div class="mags-f">W = wanted (adds a wishlist item), B = bought (books the expense). Owner: see the index page.</div>
-    </div>
-  </div>
+<symbol id="i-gift" viewBox="0 0 24 24"><rect x="3" y="8" width="18" height="4" rx="1"/><path d="M12 8v13"/><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7"/><path d="M7.5 8a2.5 2.5 0 0 1 0-5A4.8 8 0 0 1 12 8a4.8 8 0 0 1 4.5-5 2.5 2.5 0 0 1 0 5"/></symbol>
+<symbol id="i-hook" viewBox="0 0 24 24"><path d="M18 16.98h-5.99c-1.1 0-1.95.94-2.48 1.9A4 4 0 0 1 2 17c.01-.7.2-1.4.57-2"/><path d="m6 17 3.13-5.78c.53-.97.1-2.18-.5-3.1a4 4 0 1 1 6.89-4.06"/><path d="m12 6 3.13 5.73C15.66 12.7 16.9 13 18 13a4 4 0 0 1 0 8"/></symbol>
+<symbol id="i-refresh" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></symbol>
+<symbol id="i-book" viewBox="0 0 24 24"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/></symbol>
+<symbol id="i-back" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></symbol>
+<symbol id="i-down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+<symbol id="i-up" viewBox="0 0 24 24"><path d="m18 15-6-6-6 6"/></symbol>
+<symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></symbol>
+</defs></svg>
+
+<div class="note"><b>B</b><span>A LEGO magazines strip under the Planned set grid</span></div>
+<div class="say">
+  <p><b>Where it sits:</b> at the bottom of the Planned view, below the two-column set cards (the grid at App.tsx, columns-1 md:columns-2), above nothing else. It is not a view of its own: All and Purchased do not show it. A compact strip of covers shows the six issues that matter first (new, wanted, bought, then the latest) and Show all 58 opens the whole list in place.</p>
+  <p><b>Ownership:</b> read-only, as in every choice. Marks say Wanted, Bought xN, New, Sold out, Coming soon; the strip header and each opened issue link to BrickBudget (/?magazine=&lt;id&gt;). Sample data; the cover blocks stand in for the service's cover images.</p>
 </div>
-
-<div class="phones">
-  <div>
-    <div class="cap">Phone (no local service: the same strip from the synced copy)</div>
-    <div class="phone">
-      <div class="top"><div class="logo">&#128123;</div><h1>LEGO Tracker</h1></div>
-      <div class="wrap">
-        <div class="card"><h2>Planned sets (3)</h2>
-          <div class="set"><div class="pic"></div><div><b>75367 Star Wars</b><small>Retiring soon</small></div><span class="price">129.99</span></div>
-          <div class="set"><div class="pic"></div><div><b>76440 Marvel</b><small>Clubcard 89.99</small></div><span class="price">99.99</span></div>
-        </div>
-        <div class="mags" style="margin-top:10px">
-          <div class="mags-h"><h2>Magazines</h2><span class="pill">1 new</span></div>
-          <div class="strip">
-            <div class="mg"><div class="c" style="background:linear-gradient(160deg,#1e293b,#facc15)">Batman 47</div><div class="t">LEGO Batman 47</div><div class="s">New - 6.99</div><div class="row"><span class="tick on">W</span><span class="tick">B</span></div></div>
-            <div class="mg"><div class="c" style="background:linear-gradient(160deg,#e3000b,#1f2937)">SW Comic 33</div><div class="t">SW Comic 33</div><div class="s">5.99</div><div class="row"><span class="tick on">W</span><span class="tick">B</span></div></div>
-          </div>
-        </div>
-      </div>
+<div class="cap">On a PC (1280 px wide): the Planned view, strip collapsed</div>
+<div class="pc "><header class="hdr"><div class="hdr-in">
+    <div class="brand"><svg class="logo"><use href="#ghost" width="40" height="40"/></svg><h1 class="t">Brick Tracker</h1></div>
+    <div class="sfield"><svg class="ic "><use href="#i-search"/></svg>Search your sets: name or number</div>
+    <div class="hr">
+      
+      <span class="sel">HUF</span>
+      <span class="btnk"><svg class="ic s"><use href="#i-bag"/></svg><span class="lbl">Sources</span></span>
+      
+      <span class="pill"><svg class="ic s"><use href="#i-hd"/></svg><span class="lbl">On this PC: 64 sets</span></span>
+      <span class="bellw"><span class="rb"><svg class="ic l"><use href="#i-bell"/></svg><i>4</i></span></span>
+      <span class="so"><span class="lbl">Zoltan</span><svg class="ic l"><use href="#i-out"/></svg></span>
     </div>
-  </div>
+  </div></header><div class="main"><div class="row"><div class="left"><div class="seg"><span class="">All</span><span class="pl">Planned</span><span class="">Purchased</span></div><div class="sort">Date (Newest)</div></div><div class="right"><span class="wb"><svg class="ic s"><use href="#i-gift"/></svg>Gift Registry</span><span class="wb"><svg class="ic s"><use href="#i-hook"/></svg>API</span><span class="wb full"><svg class="ic s"><use href="#i-refresh"/></svg>Updated: Dec 12, 04:10</span></div></div><div class="stats"><div class="stat"><small>Planned</small><b>312 480 Ft / 276 900 Ft</b></div><div class="stat g"><small>Purchased</small><b>203 750 Ft<span class="gr" style="color:#16a34a">(23 400 Ft)</span></b></div></div><div class="sets"><div class="sc"><div class="stop"><div class="simg" style="background:linear-gradient(160deg,#9ca3af,#4b5563)"><svg class="brk"><use href="#brick"/></svg></div><div class="sinf"><div class="sh"><div><h3 class="n">Lion Knights' Castle</h3><div class="sno">#10305 <svg class="ic s"><use href="#i-ext"/></svg></div></div><div class="sact"><svg class="ic "><use href="#i-refresh"/></svg><svg class="ic "><use href="#i-trash"/></svg><svg class="ic "><use href="#i-up"/></svg></div></div><div class="sprice"><small>Official price</small><b>64 990 Ft</b></div></div></div><div class="stiles"><div class=""><small>LEGO.com</small><b>64 990 Ft</b></div><div class="best"><small>BrickLink</small><b>51 400 Ft</b></div><div class=""><small>Kocka.hu</small><b>59 990 Ft</b></div></div></div><div class="sc"><div class="stop"><div class="simg" style="background:linear-gradient(160deg,#a3b18a,#588157)"><svg class="brk"><use href="#brick"/></svg></div><div class="sinf"><div class="sh"><div><h3 class="n">Rivendell</h3><div class="sno">#10316 <svg class="ic s"><use href="#i-ext"/></svg></div></div><div class="sact"><svg class="ic "><use href="#i-refresh"/></svg><svg class="ic "><use href="#i-trash"/></svg><svg class="ic "><use href="#i-up"/></svg></div></div><div class="sprice"><small>Official price</small><b>89 990 Ft</b></div></div></div><div class="stiles"><div class=""><small>LEGO.com</small><b>89 990 Ft</b></div><div class="best"><small>BrickLink</small><b>74 900 Ft</b></div><div class=""><small>Kocka.hu</small><b>84 990 Ft</b></div></div></div></div><section class="mag"><div class="mag-h"><h2><svg class="ic l"><use href="#i-book"/></svg>LEGO magazines</h2><span class="cnt">58 issues</span><span class="chip2 new">New 2</span><span class="chip2 want">Wanted 2</span><span class="chip2 got">Bought 2</span><span class="spc"></span><span class="cnt">read today 04:10</span><a class="ob" title="https://brickbudget.gykovacszoltan.hu/?magazine=all">Open BrickBudget <svg class="ic s"><use href="#i-ext"/></svg></a></div>
+  <div class="mag-ro"><svg class="ic s"><use href="#i-info"/></svg><span>Wanted and bought are kept in BrickBudget and shown here as it last synced them. Change one with Open in BrickBudget.</span></div><div class="trow"><div class="tile "><div class="cv k-bat"><svg class="brk"><use href="#brick"/></svg>LEGO Batman<br>47/2026</div><div class="tb"><b>LEGO Batman</b><span class="no">47/2026</span><div class="tm"><span class="mk new">New</span></div></div></div><div class="tile "><div class="cv k-dz"><svg class="brk"><use href="#brick"/></svg>LEGO DREAMZzz<br>9/2026</div><div class="tb"><b>LEGO DREAMZzz</b><span class="no">9/2026</span><div class="tm"><span class="mk new">New</span> <span class="mk soon">Coming soon</span></div></div></div><div class="tile want"><div class="cv k-sw"><svg class="brk"><use href="#brick"/></svg>LEGO Star Wars<br>Comic 33/2026</div><div class="tb"><b>LEGO Star Wars Comic</b><span class="no">33/2026</span><div class="tm"><span class="mk want"><svg class="ic s"><use href="#i-star"/></svg>Wanted</span></div></div></div><div class="tile want"><div class="cv k-jw"><svg class="brk"><use href="#brick"/></svg>Jurassic World<br>52/2026</div><div class="tb"><b>LEGO Jurassic World</b><span class="no">52/2026</span><div class="tm"><span class="mk want"><svg class="ic s"><use href="#i-star"/></svg>Wanted</span></div></div></div><div class="tile got"><div class="cv k-sp"><svg class="brk"><use href="#brick"/></svg>LEGO Spider-Man<br>22/2026</div><div class="tb"><b>LEGO Spider-Man</b><span class="no">22/2026</span><div class="tm"><span class="mk got"><svg class="ic s"><use href="#i-check"/></svg>Bought x2</span> <span class="mk sold">Sold out</span></div></div></div><div class="tile got"><div class="cv k-mv"><svg class="brk"><use href="#brick"/></svg>LEGO Marvel<br>18/2026</div><div class="tb"><b>LEGO Marvel Avengers</b><span class="no">18/2026</span><div class="tm"><span class="mk got"><svg class="ic s"><use href="#i-check"/></svg>Bought</span></div></div></div><div class="more">+ 52 more</div></div><div class="mag-f"><span class="exp">Show all 58 <svg class="ic s"><use href="#i-down"/></svg></span></div></section></div></div>
+<div class="cap">On a PC: the same strip after Show all 58 (the set cards scrolled out of view above it)</div>
+<div class="pc "><header class="hdr"><div class="hdr-in">
+    <div class="brand"><svg class="logo"><use href="#ghost" width="40" height="40"/></svg><h1 class="t">Brick Tracker</h1></div>
+    <div class="sfield"><svg class="ic "><use href="#i-search"/></svg>Search your sets: name or number</div>
+    <div class="hr">
+      
+      <span class="sel">HUF</span>
+      <span class="btnk"><svg class="ic s"><use href="#i-bag"/></svg><span class="lbl">Sources</span></span>
+      
+      <span class="pill"><svg class="ic s"><use href="#i-hd"/></svg><span class="lbl">On this PC: 64 sets</span></span>
+      <span class="bellw"><span class="rb"><svg class="ic l"><use href="#i-bell"/></svg><i>4</i></span></span>
+      <span class="so"><span class="lbl">Zoltan</span><svg class="ic l"><use href="#i-out"/></svg></span>
+    </div>
+  </div></header><div class="main"><div class="sets" style="margin-bottom:24px"><div class="sc"><div class="stop"><div class="simg" style="background:linear-gradient(160deg,#9ca3af,#4b5563)"><svg class="brk"><use href="#brick"/></svg></div><div class="sinf"><div class="sh"><div><h3 class="n">Lion Knights' Castle</h3><div class="sno">#10305 <svg class="ic s"><use href="#i-ext"/></svg></div></div><div class="sact"><svg class="ic "><use href="#i-refresh"/></svg><svg class="ic "><use href="#i-trash"/></svg><svg class="ic "><use href="#i-up"/></svg></div></div><div class="sprice"><small>Official price</small><b>64 990 Ft</b></div></div></div><div class="stiles"><div class=""><small>LEGO.com</small><b>64 990 Ft</b></div><div class="best"><small>BrickLink</small><b>51 400 Ft</b></div><div class=""><small>Kocka.hu</small><b>59 990 Ft</b></div></div></div><div class="sc"><div class="stop"><div class="simg" style="background:linear-gradient(160deg,#a3b18a,#588157)"><svg class="brk"><use href="#brick"/></svg></div><div class="sinf"><div class="sh"><div><h3 class="n">Rivendell</h3><div class="sno">#10316 <svg class="ic s"><use href="#i-ext"/></svg></div></div><div class="sact"><svg class="ic "><use href="#i-refresh"/></svg><svg class="ic "><use href="#i-trash"/></svg><svg class="ic "><use href="#i-up"/></svg></div></div><div class="sprice"><small>Official price</small><b>89 990 Ft</b></div></div></div><div class="stiles"><div class=""><small>LEGO.com</small><b>89 990 Ft</b></div><div class="best"><small>BrickLink</small><b>74 900 Ft</b></div><div class=""><small>Kocka.hu</small><b>84 990 Ft</b></div></div></div></div><section class="mag"><div class="mag-h"><h2><svg class="ic l"><use href="#i-book"/></svg>LEGO magazines</h2><span class="cnt">58 issues</span><span class="chip2 new">New 2</span><span class="chip2 want">Wanted 2</span><span class="chip2 got">Bought 2</span><span class="spc"></span><span class="cnt">read today 04:10</span><a class="ob" title="https://brickbudget.gykovacszoltan.hu/?magazine=all">Open BrickBudget <svg class="ic s"><use href="#i-ext"/></svg></a></div>
+  <div class="mag-ro"><svg class="ic s"><use href="#i-info"/></svg><span>Wanted and bought are kept in BrickBudget and shown here as it last synced them. Change one with Open in BrickBudget.</span></div><div class="fchips"><span class="chip2 on">All 58</span><span class="chip2">Batman</span><span class="chip2">Marvel</span><span class="chip2">Star Wars</span><span class="chip2">Spider-Man</span><span class="chip2">DREAMZzz</span><span class="chip2">Jurassic</span></div><div class="tgrid"><div class="tile "><div class="cv k-bat"><svg class="brk"><use href="#brick"/></svg>LEGO Batman<br>47/2026</div><div class="tb"><b>LEGO Batman</b><span class="no">47/2026</span><div class="tm"><span class="mk new">New</span></div></div></div><div class="tile "><div class="cv k-dz"><svg class="brk"><use href="#brick"/></svg>LEGO DREAMZzz<br>9/2026</div><div class="tb"><b>LEGO DREAMZzz</b><span class="no">9/2026</span><div class="tm"><span class="mk new">New</span> <span class="mk soon">Coming soon</span></div></div></div><div class="tile want"><div class="cv k-sw"><svg class="brk"><use href="#brick"/></svg>LEGO Star Wars<br>Comic 33/2026</div><div class="tb"><b>LEGO Star Wars Comic</b><span class="no">33/2026</span><div class="tm"><span class="mk want"><svg class="ic s"><use href="#i-star"/></svg>Wanted</span></div></div></div><div class="tile want"><div class="cv k-jw"><svg class="brk"><use href="#brick"/></svg>Jurassic World<br>52/2026</div><div class="tb"><b>LEGO Jurassic World</b><span class="no">52/2026</span><div class="tm"><span class="mk want"><svg class="ic s"><use href="#i-star"/></svg>Wanted</span></div></div></div><div class="tile got"><div class="cv k-sp"><svg class="brk"><use href="#brick"/></svg>LEGO Spider-Man<br>22/2026</div><div class="tb"><b>LEGO Spider-Man</b><span class="no">22/2026</span><div class="tm"><span class="mk got"><svg class="ic s"><use href="#i-check"/></svg>Bought x2</span> <span class="mk sold">Sold out</span></div></div></div><div class="tile got"><div class="cv k-mv"><svg class="brk"><use href="#brick"/></svg>LEGO Marvel<br>18/2026</div><div class="tb"><b>LEGO Marvel Avengers</b><span class="no">18/2026</span><div class="tm"><span class="mk got"><svg class="ic s"><use href="#i-check"/></svg>Bought</span></div></div></div><div class="tile "><div class="cv k-bat"><svg class="brk"><use href="#brick"/></svg>LEGO Batman<br>46/2026</div><div class="tb"><b>LEGO Batman</b><span class="no">46/2026</span><div class="tm"><span class="cnt">&nbsp;</span></div></div></div><div class="tile "><div class="cv k-sw"><svg class="brk"><use href="#brick"/></svg>LEGO Star Wars<br>32/2026</div><div class="tb"><b>LEGO Star Wars</b><span class="no">32/2026</span><div class="tm"><span class="cnt">&nbsp;</span></div></div></div><div class="tile "><div class="cv k-sp"><svg class="brk"><use href="#brick"/></svg>LEGO Spider-Man<br>21/2026</div><div class="tb"><b>LEGO Spider-Man</b><span class="no">21/2026</span><div class="tm"><span class="mk sold">Sold out</span></div></div></div><div class="tile "><div class="cv k-jw"><svg class="brk"><use href="#brick"/></svg>Jurassic World<br>51/2026</div><div class="tb"><b>LEGO Jurassic World</b><span class="no">51/2026</span><div class="tm"><span class="cnt">&nbsp;</span></div></div></div><div class="tile "><div class="cv k-mv"><svg class="brk"><use href="#brick"/></svg>LEGO Marvel<br>17/2026</div><div class="tb"><b>LEGO Marvel Avengers</b><span class="no">17/2026</span><div class="tm"><span class="mk sold">Sold out</span></div></div></div><div class="tile "><div class="cv k-dz"><svg class="brk"><use href="#brick"/></svg>LEGO DREAMZzz<br>8/2026</div><div class="tb"><b>LEGO DREAMZzz</b><span class="no">8/2026</span><div class="tm"><span class="cnt">&nbsp;</span></div></div></div></div><div class="mag-f"><span class="cnt">12 of 58 shown, the rest load as you scroll</span><span class="exp">Show fewer <svg class="ic s"><use href="#i-up"/></svg></span></div></section></div></div>
+<div class="phones">
+  <div><div class="cap">Phone: Planned view with the synced copy (only if route 2 is chosen)</div><div class="phone t1"><header class="hdr"><div class="hdr-in">
+    <div class="brand"><svg class="logo"><use href="#ghost" width="40" height="40"/></svg><h1 class="t">Brick Tracker</h1></div>
+    
+    <div class="hr">
+      <span class="sbtn"><svg class="ic l"><use href="#i-search"/></svg></span>
+      <span class="sel">HUF</span>
+      <span class="btnk"><svg class="ic s"><use href="#i-bag"/></svg><span class="lbl">Sources</span></span>
+      
+      <span class="pill"><svg class="ic s"><use href="#i-hd"/></svg><span class="lbl">On this PC: 64 sets</span></span>
+      <span class="bellw"><span class="rb"><svg class="ic l"><use href="#i-bell"/></svg><i>4</i></span></span>
+      <span class="so"><span class="lbl">Zoltan</span><svg class="ic l"><use href="#i-out"/></svg></span>
+    </div>
+  </div></header><div class="main"><div class="row"><div class="left"><div class="seg"><span class="">All</span><span class="pl">Planned</span><span class="">Purchased</span></div><div class="sort">Date (Newest)</div></div><div class="right"><span class="wb"><svg class="ic s"><use href="#i-gift"/></svg>Gift Registry</span><span class="wb"><svg class="ic s"><use href="#i-hook"/></svg>API</span><span class="wb full"><svg class="ic s"><use href="#i-refresh"/></svg>Updated: Dec 12, 04:10</span></div></div><div class="stats"><div class="stat"><small>Planned</small><b>98 400 Ft / 84 100 Ft</b></div><div class="stat g"><small>Purchased</small><b>41 990 Ft<span class="gr" style="color:#16a34a">(8 000 Ft)</span></b></div></div><div class="sets"><div class="sc"><div class="stop"><div class="simg" style="background:linear-gradient(160deg,#9ca3af,#4b5563)"><svg class="brk"><use href="#brick"/></svg></div><div class="sinf"><div class="sh"><div><h3 class="n">Lion Knights' Castle</h3><div class="sno">#10305 <svg class="ic s"><use href="#i-ext"/></svg></div></div><div class="sact"><svg class="ic "><use href="#i-refresh"/></svg><svg class="ic "><use href="#i-trash"/></svg><svg class="ic "><use href="#i-up"/></svg></div></div><div class="sprice"><small>Official price</small><b>64 990 Ft</b></div></div></div><div class="stiles"><div class=""><small>LEGO.com</small><b>64 990 Ft</b></div><div class="best"><small>BrickLink</small><b>51 400 Ft</b></div></div></div><div class="sc col"><h3>Rivendell (10316)</h3><svg class="ic l"><use href="#i-down"/></svg></div></div><section class="mag"><div class="mag-h"><h2><svg class="ic l"><use href="#i-book"/></svg>LEGO magazines</h2><span class="cnt">58 issues</span><span class="chip2 new">New 2</span><span class="chip2 want">Wanted 2</span><span class="chip2 got">Bought 2</span><span class="spc"></span><span class="cnt">read today 04:10</span><a class="ob" title="https://brickbudget.gykovacszoltan.hu/?magazine=all">Open BrickBudget <svg class="ic s"><use href="#i-ext"/></svg></a></div>
+  <div class="mag-ro"><svg class="ic s"><use href="#i-info"/></svg><span>Wanted and bought are kept in BrickBudget and shown here as it last synced them. Change one with Open in BrickBudget.</span></div><div class="trow"><div class="tile "><div class="cv k-bat"><svg class="brk"><use href="#brick"/></svg>LEGO Batman<br>47/2026</div><div class="tb"><b>LEGO Batman</b><span class="no">47/2026</span><div class="tm"><span class="mk new">New</span></div></div></div><div class="tile "><div class="cv k-dz"><svg class="brk"><use href="#brick"/></svg>LEGO DREAMZzz<br>9/2026</div><div class="tb"><b>LEGO DREAMZzz</b><span class="no">9/2026</span><div class="tm"><span class="mk new">New</span> <span class="mk soon">Coming soon</span></div></div></div><div class="tile want"><div class="cv k-sw"><svg class="brk"><use href="#brick"/></svg>LEGO Star Wars<br>Comic 33/2026</div><div class="tb"><b>LEGO Star Wars Comic</b><span class="no">33/2026</span><div class="tm"><span class="mk want"><svg class="ic s"><use href="#i-star"/></svg>Wanted</span></div></div></div><div class="tile want"><div class="cv k-jw"><svg class="brk"><use href="#brick"/></svg>Jurassic World<br>52/2026</div><div class="tb"><b>LEGO Jurassic World</b><span class="no">52/2026</span><div class="tm"><span class="mk want"><svg class="ic s"><use href="#i-star"/></svg>Wanted</span></div></div></div></div><div class="mag-f"><span class="exp">Show all 58 <svg class="ic s"><use href="#i-down"/></svg></span></div></section></div></div></div>
+  <div><div class="cap">Phone: no synced copy</div><div class="phone t2"><header class="hdr"><div class="hdr-in">
+    <div class="brand"><svg class="logo"><use href="#ghost" width="40" height="40"/></svg><h1 class="t">Brick Tracker</h1></div>
+    
+    <div class="hr">
+      <span class="sbtn"><svg class="ic l"><use href="#i-search"/></svg></span>
+      <span class="sel">HUF</span>
+      <span class="btnk"><svg class="ic s"><use href="#i-bag"/></svg><span class="lbl">Sources</span></span>
+      
+      <span class="pill"><svg class="ic s"><use href="#i-hd"/></svg><span class="lbl">On this PC: 64 sets</span></span>
+      <span class="bellw"><span class="rb"><svg class="ic l"><use href="#i-bell"/></svg><i>4</i></span></span>
+      <span class="so"><span class="lbl">Zoltan</span><svg class="ic l"><use href="#i-out"/></svg></span>
+    </div>
+  </div></header><div class="main"><div class="row"><div class="left"><div class="seg"><span class="">All</span><span class="pl">Planned</span><span class="">Purchased</span></div><div class="sort">Date (Newest)</div></div><div class="right"><span class="wb"><svg class="ic s"><use href="#i-gift"/></svg>Gift Registry</span><span class="wb"><svg class="ic s"><use href="#i-hook"/></svg>API</span><span class="wb full"><svg class="ic s"><use href="#i-refresh"/></svg>Updated: Dec 12, 04:10</span></div></div><div class="stats"><div class="stat"><small>Planned</small><b>98 400 Ft / 84 100 Ft</b></div><div class="stat g"><small>Purchased</small><b>41 990 Ft<span class="gr" style="color:#16a34a">(8 000 Ft)</span></b></div></div><div class="sets"><div class="sc col"><h3>Lion Knights' Castle (10305)</h3><svg class="ic l"><use href="#i-down"/></svg></div><div class="sc col"><h3>Rivendell (10316)</h3><svg class="ic l"><use href="#i-down"/></svg></div></div><section class="mag"><div class="mag-h"><h2><svg class="ic l"><use href="#i-book"/></svg>LEGO magazines</h2></div><div class="empty"><p>The magazines are read on your PC, and this phone has no copy of them.</p><a class="ob" title="https://brickbudget.gykovacszoltan.hu/?magazine=all">Open the magazines in BrickBudget <svg class="ic s"><use href="#i-ext"/></svg></a></div></section></div></div></div>
 </div>
 </body>
 </html>
