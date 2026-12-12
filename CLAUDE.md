@@ -65,7 +65,9 @@ its `store` IPC bridge, the Drive publisher and inbox in `desktop/src/drive/`,
 the Google session, the setup window, the packaging) say how it worked up to
 that commit; read them in git history with the code. The page code that still
 reads the bridge is dead (always false). The Google session's refresh token,
-kept with `safeStorage`, went with the app: nothing keeps a token on the PC now.
+kept with `safeStorage`, went with the app: no file or key store on the PC
+holds a Google token now (the website's session keeps its own only sealed in
+the browser's cookie, see "The website reads the desktop's copy" below).
 
 **The desktop app was local-first** (local-storage plan, Phases 2-3): it read
 and writes its copy in `<userData>/data/<googleSub>/` through `LocalBackend`
@@ -145,9 +147,9 @@ by `batchId`, kept in `<sub>/drive.json`). Refresh ops reach the page as a
 `useDesktopWorker` channel sharing one run queue with the Firestore
 requests; replies go back as files. The desktop's Google session
 (`googleSession.ts`) is retired with the Electron app (CHROME.RETIRE), so
-no refresh token is kept anywhere on the PC now. With Drive on, it used to
-ask for offline access and keep the refresh token with `safeStorage` in
-`google-session.bin`; Drive access tokens never left main, and the page got
+no file or key store on the PC keeps a refresh token now. With Drive on, it
+used to ask for offline access and keep the refresh token with `safeStorage`
+in `google-session.bin`; Drive access tokens never left main, and the page got
 only ID tokens (it signed in to Firebase from one when Firebase had no
 session). Signing out forgot the token and **never revoked it**: Google
 ties consent to the project, so a revoke would cut every client's access
