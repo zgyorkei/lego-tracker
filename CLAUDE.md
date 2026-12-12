@@ -62,9 +62,10 @@ the push queue would send an edit twice.
 **Retired (CHROME.RETIRE): the Electron desktop app.** `desktop/` is gone, so
 the paragraphs below that describe its main process (the local-first store and
 its `store` IPC bridge, the Drive publisher and inbox in `desktop/src/drive/`,
-the Google session and its `safeStorage` token, the setup window, the
-packaging) say how it worked up to that commit; read them in git history with
-the code. The page code that still reads the bridge is dead (always false).
+the Google session, the setup window, the packaging) say how it worked up to
+that commit; read them in git history with the code. The page code that still
+reads the bridge is dead (always false). The Google session's refresh token,
+kept with `safeStorage`, went with the app: nothing keeps a token on the PC now.
 
 **The desktop app was local-first** (local-storage plan, Phases 2-3): it read
 and writes its copy in `<userData>/data/<googleSub>/` through `LocalBackend`
@@ -143,13 +144,14 @@ the snapshot), names it in the snapshot, then deletes the file (idempotent
 by `batchId`, kept in `<sub>/drive.json`). Refresh ops reach the page as a
 `useDesktopWorker` channel sharing one run queue with the Firestore
 requests; replies go back as files. The desktop's Google session
-(`googleSession.ts`) exists only with Drive on: sign-in then asks for
-offline access, the refresh token is kept with `safeStorage` in
-`google-session.bin` (excluded from packaging and leak-checked), Drive
-access tokens never leave main, and the page gets only ID tokens (it signs
-in to Firebase from one when Firebase has no session). Signing out forgets
-the token and **never revokes it**: Google ties consent to the project, so a
-revoke would cut every client's access (the website's, other PCs').
+(`googleSession.ts`) is retired with the Electron app (CHROME.RETIRE), so
+no refresh token is kept anywhere on the PC now. With Drive on, it used to
+ask for offline access and keep the refresh token with `safeStorage` in
+`google-session.bin`; Drive access tokens never left main, and the page got
+only ID tokens (it signed in to Firebase from one when Firebase had no
+session). Signing out forgot the token and **never revoked it**: Google
+ties consent to the project, so a revoke would cut every client's access
+(the website's, other PCs').
 
 **The website reads the desktop's copy through Drive** (Phase 6), with or
 without Firebase. Its Google sign-in is a server-held session

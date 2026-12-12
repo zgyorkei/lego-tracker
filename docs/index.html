@@ -630,7 +630,7 @@
     <div class="section-head"><h2>What stays on your PC</h2></div>
     <ul>
       <li>The Gemini key (used only for teaching) comes from the <code>GEMINI_API_KEY</code> environment variable you set on this PC; the sign-in client file sits in <code>%APPDATA%\Brick Tracker</code>. Neither is ever part of a build.</li>
-      <li>Your sets, in <code>%APPDATA%\Brick Tracker\data</code>. The Google Drive sign-in, when you allow Drive, is in <code>%APPDATA%\Brick Tracker\google-session.bin</code>, encrypted by Windows for your Windows account only. Signing out forgets it on this PC.</li>
+      <li>Your sets, in <code>%APPDATA%\Brick Tracker\data</code>. Nothing keeps a Google sign-in on this PC any more: the old desktop app kept its Drive sign-in in <code>%APPDATA%\Brick Tracker\google-session.bin</code>, and that app is retired. If the file is still there, you can delete it with the folder.</li>
       <li>The app's server listens on this PC only (<code>localhost</code>), never on the network, and never serves your sets: the only data it answers with is the planned list, to a program holding that list's link.</li>
       <li>The browser profile it reads shops with is its own, separate from yours.</li>
     </ul>
