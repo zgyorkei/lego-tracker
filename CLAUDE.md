@@ -62,9 +62,12 @@ the push queue would send an edit twice.
 **Retired (CHROME.RETIRE): the Electron desktop app.** `desktop/` is gone, so
 the paragraphs below that describe its main process (the local-first store and
 its `store` IPC bridge, the Drive publisher and inbox in `desktop/src/drive/`,
-the Google session and its `safeStorage` token, the setup window, the
-packaging) say how it worked up to that commit; read them in git history with
-the code. The page code that still reads the bridge is dead (always false).
+the Google session, the setup window, the packaging) say how it worked up to
+that commit; read them in git history with the code. The page code that still
+reads the bridge is dead (always false). The Google session's refresh token,
+kept with `safeStorage`, went with the app: no file or key store on the PC
+holds a Google token now (the website's session keeps its own only sealed in
+the browser's cookie, see "The website reads the desktop's copy" below).
 
 **The desktop app was local-first** (local-storage plan, Phases 2-3): it read
 and writes its copy in `<userData>/data/<googleSub>/` through `LocalBackend`
@@ -143,13 +146,14 @@ the snapshot), names it in the snapshot, then deletes the file (idempotent
 by `batchId`, kept in `<sub>/drive.json`). Refresh ops reach the page as a
 `useDesktopWorker` channel sharing one run queue with the Firestore
 requests; replies go back as files. The desktop's Google session
-(`googleSession.ts`) exists only with Drive on: sign-in then asks for
-offline access, the refresh token is kept with `safeStorage` in
-`google-session.bin` (excluded from packaging and leak-checked), Drive
-access tokens never leave main, and the page gets only ID tokens (it signs
-in to Firebase from one when Firebase has no session). Signing out forgets
-the token and **never revokes it**: Google ties consent to the project, so a
-revoke would cut every client's access (the website's, other PCs').
+(`googleSession.ts`) is retired with the Electron app (CHROME.RETIRE), so
+no file or key store on the PC keeps a refresh token now. With Drive on, it
+used to ask for offline access and keep the refresh token with `safeStorage`
+in `google-session.bin`; Drive access tokens never left main, and the page got
+only ID tokens (it signed in to Firebase from one when Firebase had no
+session). Signing out forgot the token and **never revoked it**: Google
+ties consent to the project, so a revoke would cut every client's access
+(the website's, other PCs').
 
 **The website reads the desktop's copy through Drive** (Phase 6), with or
 without Firebase. Its Google sign-in is a server-held session
@@ -465,6 +469,18 @@ exclusive.
   in `App.tsx` is gated on `isDesktopApp` (`src/lib/platform.ts`, set by the
   Electron preload). The web app refreshes only when asked, so it does not
   spend Gemini quota per open tab.
+- **A purchased set (`status: 'ordered'`) is never priced.** One rule,
+  `needsPriceRefresh` (`src/lib/priceRefresh.ts`, with `setsToPrice`,
+  `dailyTargets` and `requestTargets`), behind every price read: the service's
+  daily, Refresh now and request runs (`service/refresh.ts`, whose counts and
+  `lastRun.sets` cover only the sets it priced), `handleBatchRefresh` /
+  `runDesktopRequest` in `App.tsx`, and the card (`SetCard` shows what was
+  paid, no price-refresh control). Only a `prices` request drops purchased
+  ids; `details` and `all` keep them for the details phase (LEGO info, image,
+  figures), and their price phase filters again. The page's 04:00 run covers
+  the account's planned sets whatever tab is open, not the view. The
+  price-drop alerts ignore purchased sets too (`priceDrops.ts`). Stored price
+  history of a purchased set is kept. A new price path must go through the rule.
 - **The Chrome app's daily backup is a desktop-kit local service**, `lt-backup`
   (`service/backup.mjs`, logic in `service/backupService.ts`): the desktop's
   7 daily backups for an account in Firestore. desktop-kit/service's

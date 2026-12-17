@@ -338,6 +338,97 @@ describe('the local service refresh job', () => {
     await expect(job.runDaily(controller.signal)).rejects.toThrow(/stopped/);
     expect(prices).toHaveBeenCalledTimes(1);
   });
+  // A purchased set (status 'ordered') is not priced: the price-drop alerts ignore it, so reading
+  // its shops is wasted browser time. Its stored prices and history stay as they are.
+  describe('purchased sets', () => {
+    const mixed = () => ({
+      'sets/p0': {
+        userId: uid,
+        setNumber: '10000',
+        name: 'Planned 0',
+        status: 'planned',
+        productImage: null,
+      },
+      'sets/o0': {
+        userId: uid,
+        setNumber: '20000',
+        name: 'Bought 0',
+        status: 'ordered',
+        productImage: null,
+        marketPrices: { exchangeRate: 390, shopA: { price: 1, priceHuf: 390 } },
+      },
+      'sets/o0/priceHistory/h1': { date: '2026-11-30', exchangeRate: 390, shopAPrice: 1 },
+      'sets/p1': {
+        userId: uid,
+        setNumber: '30000',
+        name: 'Planned 1',
+        status: 'planned',
+        productImage: null,
+      },
+      // an old record with no status counts as planned
+      'sets/n0': { userId: uid, setNumber: '40000', name: 'No status', productImage: null },
+    });
+
+    it('the daily run prices only the planned sets and counts only those', async () => {
+      const { job, docs, prices } = setup(mixed());
+      const run = await job.runDaily();
+
+      expect(prices.mock.calls.flatMap((c) => c[0]).sort()).toEqual(['10000', '30000', '40000']);
+      expect(run).toMatchObject({ kind: 'daily', outcome: 'done', sets: 3, priced: 3 });
+      // the day's request names only the planned sets
+      expect(new Set(docs.get(requestPath)!.data.setIds as string[])).toEqual(
+        new Set(['p0', 'p1', 'n0'])
+      );
+      // the purchased set is untouched: no new prices, no new history row
+      expect(docs.get('sets/o0')!.data.marketPrices).toEqual({
+        exchangeRate: 390,
+        shopA: { price: 1, priceHuf: 390 },
+      });
+      expect(docs.get('sets/o0')!.data.lastPricesRefreshTime).toBeUndefined();
+      expect([...docs].filter(([p]) => p.startsWith('sets/o0/priceHistory/'))).toHaveLength(1);
+      expect([...docs].filter(([p]) => p.startsWith('sets/p0/priceHistory/'))).toHaveLength(1);
+    });
+
+    it('Refresh now follows the same rule, and its progress counts the sets it prices', async () => {
+      let release!: () => void;
+      const gate = new Promise<void>((r) => (release = r));
+      const { job, prices } = setup(mixed(), {
+        prices: async (setNumbers) => {
+          await gate;
+          return Object.fromEntries(setNumbers.map((n) => [n, quoteFor(n)]));
+        },
+      });
+      expect(job.refreshNow()).toEqual({ started: true });
+      await vi.waitFor(async () =>
+        expect((await job.status()).running).toMatchObject({ kind: 'manual', total: 3 })
+      );
+      release();
+      await vi.waitFor(async () =>
+        expect((await job.status()).lastRun).toMatchObject({
+          kind: 'manual',
+          outcome: 'done',
+          sets: 3,
+          priced: 3,
+        })
+      );
+      expect(prices.mock.calls.flatMap((c) => c[0])).not.toContain('20000');
+    });
+
+    it('an account of only purchased sets runs through with nothing priced', async () => {
+      const { job, docs, prices } = setup({
+        'sets/o0': {
+          userId: uid,
+          setNumber: '20000',
+          name: 'Bought',
+          status: 'ordered',
+          productImage: null,
+        },
+      });
+      expect(await job.runDaily()).toMatchObject({ outcome: 'done', sets: 0, priced: 0 });
+      expect(prices).not.toHaveBeenCalled();
+      expect(docs.get(requestPath)!.data).toMatchObject({ status: 'done', setIds: [] });
+    });
+  });
 });
 
 describe("the website's refresh requests in the local service", () => {
@@ -535,5 +626,69 @@ describe("the website's refresh requests in the local service", () => {
     expect(docs.get(daily)!.data.status).toBe('done');
     expect(await job.runDaily()).toMatchObject({ outcome: 'skipped' });
     expect(prices).toHaveBeenCalledTimes(1);
+  });
+
+  describe('purchased sets', () => {
+    const bought = {
+      'sets/o0': {
+        userId: uid,
+        setNumber: '20000',
+        name: 'Bought',
+        status: 'ordered',
+        productImage: null,
+        marketPrices: { exchangeRate: 390, shopA: { price: 1, priceHuf: 390 } },
+      },
+      'sets/o0/priceHistory/h1': { date: '2026-11-30', exchangeRate: 390, shopAPrice: 1 },
+    };
+
+    it('a prices request that names a purchased set finishes done and reads nothing for it', async () => {
+      const { job, docs, prices, set } = setup({
+        ...bought,
+        [at]: request({ setIds: ['o0'] }),
+      });
+      expect(await job.runRequest('r1')).toMatchObject({
+        kind: 'request',
+        outcome: 'done',
+        sets: 0,
+        priced: 0,
+      });
+      expect(prices).not.toHaveBeenCalled();
+      expect(set).not.toHaveBeenCalled();
+      expect(docs.get(at)!.data.status).toBe('done');
+      expect(docs.get('sets/o0')!.data.marketPrices).toEqual(bought['sets/o0'].marketPrices);
+      expect([...docs].filter(([p]) => p.startsWith('sets/o0/priceHistory/'))).toHaveLength(1);
+    });
+
+    it('a prices request naming planned and purchased sets prices only the planned one', async () => {
+      const { job, prices } = setup({ ...bought, [at]: request({ setIds: ['s0', 'o0'] }) });
+      expect(await job.runRequest('r1')).toMatchObject({ outcome: 'done', sets: 1, priced: 1 });
+      expect(prices.mock.calls.map((c) => c[0])).toEqual([['10305']]);
+    });
+
+    it("an 'all' request reads the purchased set's details but not its prices", async () => {
+      const { job, docs, prices, set } = setup({
+        ...bought,
+        [at]: request({ kind: 'all', setIds: ['s0', 'o0'] }),
+      });
+      expect(await job.runRequest('r1')).toMatchObject({ outcome: 'done', sets: 1 });
+      expect(set.mock.calls.map((c) => c[0]).sort()).toEqual(['10305', '20000']);
+      expect(prices.mock.calls.map((c) => c[0])).toEqual([['10305']]);
+      expect(docs.get('sets/o0')!.data).toMatchObject({
+        name: 'Set 20000',
+        hasFetchedLegoInfo: true,
+      });
+      expect(docs.get('sets/o0')!.data.marketPrices).toEqual(bought['sets/o0'].marketPrices);
+      expect([...docs].filter(([p]) => p.startsWith('sets/o0/priceHistory/'))).toHaveLength(1);
+    });
+
+    it('a details request is unchanged: the purchased set is covered and counted', async () => {
+      const { job, set, prices } = setup({
+        ...bought,
+        [at]: request({ kind: 'details', setIds: ['s0', 'o0'] }),
+      });
+      expect(await job.runRequest('r1')).toMatchObject({ outcome: 'done', sets: 2, priced: 2 });
+      expect(set.mock.calls.map((c) => c[0]).sort()).toEqual(['10305', '20000']);
+      expect(prices).not.toHaveBeenCalled();
+    });
   });
 });

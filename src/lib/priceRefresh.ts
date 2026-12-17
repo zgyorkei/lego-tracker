@@ -1,4 +1,5 @@
 import type { LegoSet, MarketPrices, PriceHistory, PriceSource } from '../types';
+import type { RefreshKind } from './desktopWorker';
 import { keepDesktopOnlyQuotes, priceHistoryColumns } from './prices';
 import { identityFromQuotes } from './setIdentity';
 
@@ -39,3 +40,40 @@ export function priceRefreshWrites(
   };
   return { setUpdate, historyEntry };
 }
+
+/**
+ * Whether a set's market price is worth reading. A purchased set (status
+ * 'ordered') is not: the price-drop alerts ignore it (priceDrops.ts), so the
+ * browser time on the PC and the Gemini quota on the web would be wasted. A
+ * set with no status counts as planned. Its stored price history stays as it
+ * is, and its details refresh (LEGO info, image) is not part of this rule.
+ * The one rule behind every price run: the local service's daily, manual and
+ * request runs (service/refresh.ts) and the page's refresh (App.tsx).
+ */
+export const needsPriceRefresh = (set: { status?: LegoSet['status'] }): boolean =>
+  set.status !== 'ordered';
+
+/** The sets whose market price a refresh reads, in the order given. */
+export const setsToPrice = <T extends { status?: LegoSet['status'] }>(sets: T[]): T[] =>
+  sets.filter(needsPriceRefresh);
+
+/** The 04:00 run: the planned sets of the whole account, whatever view is open. */
+export const dailyTargets = <T extends { status?: LegoSet['status'] }>(sets: T[]): T[] =>
+  setsToPrice(sets);
+
+/**
+ * The sets a refresh request names (the website's hand-off, a daily request),
+ * in the account's order, ids the account does not hold dropped. A 'prices'
+ * request loses its purchased sets; a 'details' or 'all' request keeps them,
+ * since their details still refresh (their price is left out later, by
+ * setsToPrice, in the price phase).
+ */
+export const requestTargets = <T extends { id: string; status?: LegoSet['status'] }>(
+  kind: RefreshKind,
+  sets: T[],
+  setIds: string[]
+): T[] => {
+  const named = new Set(setIds);
+  const targets = sets.filter((s) => named.has(s.id));
+  return kind === 'prices' ? setsToPrice(targets) : targets;
+};
