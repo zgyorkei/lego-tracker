@@ -42,5 +42,9 @@
       "note": "for the Teach button; without it the app shows a short note"
     }
   ],
-  "lease": { "app": "lego-tracker", "project": "gen-lang-client-0093247413" }
+  "lease": {
+    "app": "lego-tracker",
+    "project": "gen-lang-client-0093247413",
+    "database": "{database}"
+  }
 }
