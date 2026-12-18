@@ -575,6 +575,27 @@ exclusive.
   holds it until read) and the toast shows once; a system notification joins
   only while the page is hidden and the user already allowed them (the app
   never asks for the permission).
+- **The LEGO magazines are BrickBudget's, shown read-only** (LT.MAGAZINES.MAKE,
+  design D, the user's pick from 17 Dec): a view of its own (`MagazinesView`,
+  `view` state in `App.tsx`) from the header's Magazines button, a shelf per
+  series, a spine per issue, the issue panel under its shelf. Never add a fourth
+  segment to the All / Planned / Purchased filter. LEGO Tracker never reads the
+  magazine shop: on a PC the list comes from BrickBudget's `bt-magazines`
+  local service (`GET /catalog`, covers from `GET /image/<id>/0` as blobs,
+  `POST /seen` and `POST /notified`; `src/lib/magazines.ts`), else, after a
+  "Connect BrickBudget" click, from BrickBudget's synced Firestore copy
+  (`users/{uid}/magazines` and `meta/magazines`) through a second, named,
+  read-only Firebase app (`src/lib/brickBudgetCloud.ts`, configured by the
+  non-secret `VITE_BRICKBUDGET_FIREBASE_CONFIG`). Bought, wanted and copies
+  belong to BrickBudget: nothing here writes them, and the panel links
+  `VITE_BRICKBUDGET_URL/?magazine=<id>`. New issues join the bell
+  (`RetiringBell`'s `magazines`) and a system notification while the page is
+  hidden (`src/lib/systemNotice.ts`; the permission only from the view's
+  "Tell me about new issues" click), whose click opens `?open=magazines`.
+  Seen and notified marks for the synced copy stay on the device
+  (`bt.magazines.seen.v1`, `bt.magazines.notified.v1`). Demo Mode shows
+  `DEMO_MAGAZINES` and never asks the service. `scripts/magazines-check.cjs`
+  checks the view in Edge (Demo Mode, not in CI).
 - **The Electron desktop app is retired** (CHROME.RETIRE): `desktop/`, its
   installer, updater, packaging and desktop-only sign-in are gone, and so is
   `--mode desktop`. The local service (`service/`, on desktop-kit's host) is

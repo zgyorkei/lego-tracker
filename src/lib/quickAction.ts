@@ -10,6 +10,10 @@
  *
  *   /?open=storage                     open the storage dialog (Settings...)
  *
+ * and the one a magazine notification opens (useMagazines, LT.MAGAZINES.MAKE):
+ *
+ *   /?open=magazines                   open the magazines view
+ *
  * With pwa-kit's launch_handler focus-existing the installed app has one window: an action chosen while it is open
  * arrives through pwa-kit/launch (watchQuickActions) instead of as the page's address.
  */
@@ -21,6 +25,8 @@ export interface QuickAction {
   refreshPrices: boolean;
   /** Open the storage dialog; needs nobody signed in. */
   storage?: true;
+  /** Open the magazines view (a new-issue notification's click). */
+  magazines?: true;
 }
 
 export function readQuickAction(search: string): QuickAction | null {
@@ -31,8 +37,16 @@ export function readQuickAction(search: string): QuickAction | null {
     refreshPrices: q.get('refresh') === 'prices',
   };
   if (q.get('open') === 'storage') action.storage = true;
+  if (q.get('open') === 'magazines') action.magazines = true;
   const isBuy = q.get('buy') === 'pick';
-  if (!action.add && !action.filter && !action.refreshPrices && !isBuy && !action.storage)
+  if (
+    !action.add &&
+    !action.filter &&
+    !action.refreshPrices &&
+    !isBuy &&
+    !action.storage &&
+    !action.magazines
+  )
     return null;
   // Both the purchase and the refresh start from the planned sets.
   if (isBuy || action.refreshPrices) action.filter = 'planned';

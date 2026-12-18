@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>LT.MAGAZINES.MAKE - the Magazines view (work in progress)</title>
+<title>LT.MAGAZINES.MAKE - the LEGO magazines, design D</title>
 <style>
 body{margin:0;padding:28px 24px 60px;background:#f3f4f6;font-family:ui-sans-serif,system-ui,'Segoe UI',Roboto,sans-serif;color:#111827;font-size:14px;line-height:1.5}
 main{max-width:1180px;margin:0 auto}
@@ -10,69 +10,65 @@ h1{font-size:24px;margin:0 0 6px}
 h2{font-size:17px;margin:30px 0 10px}
 .tag{display:inline-block;background:#000;color:#ffd500;padding:3px 12px;border-radius:999px;font:900 12px system-ui;letter-spacing:.08em}
 .box{background:#fff;border:2px solid #000;border-radius:8px;padding:14px 18px;box-shadow:4px 4px 0 #000;margin:14px 0}
-.open{border-color:#b45309;box-shadow:4px 4px 0 #b45309;background:#fffbeb}
+.todo{border-color:#b45309;box-shadow:4px 4px 0 #b45309;background:#fffbeb}
 .shots{display:grid;grid-template-columns:1fr 1fr;gap:18px}
 figure{margin:0;background:#fff;border:1px solid #d1d5db;border-radius:8px;padding:10px}
 figure img{width:100%;height:auto;display:block;border:1px solid #e5e7eb}
 figure.phone img{max-width:300px;margin:0 auto}
 figcaption{font-size:12px;font-weight:700;color:#374151;margin-top:6px}
 table{border-collapse:collapse;width:100%;background:#fff}
-td,th{border:1px solid #e5e7eb;padding:5px 8px;text-align:left;font-size:13px}
+td,th{border:1px solid #e5e7eb;padding:5px 8px;text-align:left;font-size:13px;vertical-align:top}
 .ok{color:#15803d;font-weight:800}
 code{background:#eef2ff;padding:1px 5px;border-radius:4px}
 </style>
 </head>
 <body>
 <main>
-<p><span class="tag">PRO NIGHT CHAIN, STEP 28</span></p>
-<h1>LEGO Tracker: the LEGO magazines (work in progress)</h1>
-<p>Branch <code>item/LT.MAGAZINES.MAKE</code> in lego-tracker. Built to the user's answers of 12 Dec 11:3x, which replace the earlier pick. The parts the user has not settled yet are left open, below.</p>
+<p><span class="tag">LT.MAGAZINES.MAKE</span></p>
+<h1>LEGO Tracker: the LEGO magazines, design D</h1>
+<p>Branch <code>item/LT.MAGAZINES.MAKE</code> in lego-tracker, the Chrome app (the website installed from Chrome). Built to the user's final pick of 17 Dec: design D only, data route 1, BrickBudget owns the marks, the phone reads BrickBudget's synced copy, the bell plus system notifications.</p>
 
 <div class="box">
-<b>Built, as the user settled it</b>
+<b>What was built</b>
 <ul>
-<li><b>Data route 1:</b> the list comes from BrickBudget's <code>bt-magazines</code> on this PC (<code>GET /catalog</code>, covers from its image route, fetched with CORS so an https page may show them). The page never reads the magazine shop itself.</li>
-<li><b>BrickBudget owns wanted, bought and copies:</b> LEGO Tracker shows them read-only (Wanted, Bought xN, the two totals). Each card has <b>Open in BrickBudget</b> (<code>/?magazine=&lt;id&gt;</code>) at the address in the new, non-secret setting <code>VITE_BRICKBUDGET_URL</code>. Nothing is written to LEGO Tracker's data, and the Firestore rules are unchanged.</li>
-<li><b>The bell only:</b> new issues join the header bell ("2 new LEGO magazines: ..."). Its row opens the view on the new issues, which marks them seen on this PC (<code>POST /seen</code>). There is no toast.</li>
-<li>For now the view sits as design A's fourth segment, beside All / Planned / Purchased.</li>
+<li><b>A view of its own (design D):</b> a black <b>Magazines</b> button in the header, right after Sources (the book icon only on a phone, like Sources). It replaces the set grid with <b>Back to my sets</b> on top: one shelf per series, one spine per issue, newest on the left. Selecting a spine opens the issue panel under its own shelf; selecting it again closes it. Every existing header control and the <b>All / Planned / Purchased</b> filter stay as they were: no fourth segment, no new nav.</li>
+<li><b>The spine's colour is BrickBudget's mark:</b> green with a check for Bought, yellow with a star for Wanted, white for neither, a red dot for New, hatched for Sold out. The panel shows the cover, number and series, the price (the display currency with the shop's euros beside it), availability, first seen and where BrickBudget keeps it ("BrickBudget's wishlist", "BrickBudget, as bought (2 copies)").</li>
+<li><b>Read-only:</b> nothing in the view changes wanted, bought or copies; <b>Open in BrickBudget</b> opens the issue there (<code>/?magazine=&lt;id&gt;</code>, a new tab) at the address in the new, non-secret setting <code>VITE_BRICKBUDGET_URL</code>.</li>
+<li><b>On the PC</b> the list comes from BrickBudget's <code>bt-magazines</code> local service (<code>GET /catalog</code>, covers from its image route, seen and notified marks posted back). LEGO Tracker never reads the magazine shop itself.</li>
+<li><b>On the phone</b> (any device without the service) <b>Connect BrickBudget</b> signs in with Google to BrickBudget's own Firebase project and reads its synced copy (<code>users/{uid}/magazines</code>), read-only, with a memory cache only. The setting is <code>VITE_BRICKBUDGET_FIREBASE_CONFIG</code> (BrickBudget's public web config).</li>
+<li><b>New issues:</b> they join the header bell ("2 new LEGO magazines: ..."), whose row opens the view on them. With <b>Tell me about new issues</b> (a click asks the permission, never on its own) a system notification shows too, only while the app is in the background. The tray quick action <code>?open=magazines</code> opens the view.</li>
 </ul>
 </div>
 
-<div class="box open">
-<b>Open with the user (M put both back, 11:3x)</b>
-<ol>
-<li><b>Which parts of A and D</b> make the view. Design is "(no choice), mix of A &amp; D". Built so far: A's segment and A's cards. Still to place: D's header Magazines button and D's shelves (one shelf per series, a spine per issue, an issue panel).</li>
-<li><b>The phone's list.</b> The answer is "the list of available magazines, read-only from the synced copy", but route 1 alone has no synced copy. For now a device without the service shows what every design shows then: "The magazines are read on your PC, and this device has no copy of them", with Open the magazines in BrickBudget.</li>
-</ol>
-</div>
-
-<h2>Screenshots (installed Edge, Demo Mode: made-up issues)</h2>
+<h2>Screenshots (installed Edge over Playwright's pipe, Demo Mode: made-up issues)</h2>
 <div class="shots">
-<figure><img src="1-bell.png" alt="The bell with two new magazines"><figcaption>1. The bell: new issues join the retiring-set notices. Its row opens the view on them.</figcaption></figure>
-<figure><img src="3-pc-cards.png" alt="Read-only magazine cards"><figcaption>3. Cards: BrickBudget's Wanted and Bought x2, New, Coming soon, Sold out, Open in BrickBudget. No controls.</figcaption></figure>
-<figure style="grid-column:1/-1"><img src="2-pc-view.png" alt="The Magazines view on a PC"><figcaption>2. The PC layout (1440 px): the fourth segment, the read-only note, the totals, series chips, newest first.</figcaption></figure>
-<figure class="phone"><img src="4-phone-view.png" alt="The Magazines view on a phone"><figcaption>4. Phone layout (390 px, Demo Mode): the segment fits, totals side by side, chips one sideways row.</figcaption></figure>
-<figure class="phone"><img src="5-phone-cards.png" alt="Magazine cards on a phone"><figcaption>5. Phone cards, two a row. A real phone has no service, so it shows the no-copy state (open point 2).</figcaption></figure>
+<figure><img src="1-bell.png" alt="The header bell listing two new LEGO magazines, with the Magazines button beside Sources"><figcaption>1. The header: Magazines after Sources. The bell counts the 2 new issues; its row opens the view on them.</figcaption></figure>
+<figure><img src="3-pc-detail.png" alt="The Star Wars shelf with issue 33 selected and its panel below"><figcaption>3. A spine opens its issue under its own shelf: Wanted, kept on BrickBudget's wishlist, Open in BrickBudget.</figcaption></figure>
+<figure style="grid-column:1/-1"><img src="2-pc-view.png" alt="The Magazines view on a PC: six shelves of spines"><figcaption>2. The PC layout (1440 px): Back to my sets, the read-only note, the legend, a shelf per series with its counts, the first new issue open. The set grid and the filter are not shown here; Back brings them back.</figcaption></figure>
+<figure class="phone"><img src="4-phone-view.png" alt="The Magazines view on a phone"><figcaption>4. The phone (390 px): the book-icon button fits the header, nothing is wider than the screen, a long shelf scrolls sideways inside itself. A phone spine shows the series only; the year is in the panel.</figcaption></figure>
+<figure class="phone"><img src="5-phone-detail.png" alt="An issue panel on a phone, cover above the details"><figcaption>5. The phone's panel: the cover above the details, Bought x2 and Sold out, Open in BrickBudget.</figcaption></figure>
 </div>
 
 <h2>Checks</h2>
 <table>
 <tr><th>Gate</th><th>Result</th></tr>
 <tr><td>Type check (<code>tsc --noEmit</code>)</td><td class="ok">clean</td></tr>
-<tr><td>Lint (eslint)</td><td class="ok">0 errors. The 37 warnings were already there; the new files add none.</td></tr>
+<tr><td>Lint (eslint)</td><td class="ok">0 errors. The 36 warnings are all in code that was there before (server-api.ts, SetCard.tsx, main.tsx, RetiringNotices.tsx's <code>showSetCard</code>); the new files add none.</td></tr>
 <tr><td>Format check (prettier)</td><td class="ok">clean</td></tr>
-<tr><td>Vitest, all specs</td><td class="ok">852 / 852 (new: src/lib/magazines.test.ts, src/components/MagazinesView.test.ts)</td></tr>
-<tr><td>Client build</td><td class="ok">built</td></tr>
-<tr><td>Edge check (<code>scripts/magazines-check.cjs</code>, Playwright over its pipe)</td><td class="ok">31 / 31: the segment, the bell, read-only cards, the link, the chips, the phone's fit, nothing read from the shop</td></tr>
+<tr><td>Vitest, all specs</td><td class="ok">885 / 885 in 67 files. New for this item: 35 specs in src/lib/magazines.test.ts (21), src/components/MagazinesView.test.ts (10) and src/lib/brickBudgetCloud.test.ts (4), plus the quick action's.</td></tr>
+<tr><td>Client build</td><td class="ok">built (pwa-kit: 16 files precached)</td></tr>
+<tr><td>Edge check (<code>scripts/magazines-check.cjs</code>, not in CI)</td><td class="ok">47 / 47: the header button and its place, the filter keeps three buttons, the bell, shelves and spine states, every spine label fits, room for the selected ring, the panel and its link, read-only, Back and the toggle, the phone's fit and stacked panel, nothing read from the shop, Demo Mode never asks bt-magazines</td></tr>
 </table>
 
-<h2>For the user</h2>
-<ul>
-<li>Answer the two open points above, so the step can finish.</li>
-<li>After the merge: set <code>VITE_BRICKBUDGET_URL</code> (BrickBudget's address) on the Vercel project and redeploy. Without it the cards show no Open in BrickBudget link.</li>
-<li>Covers and the list come from <code>bt-magazines</code> on the PC (BrickBudget's local service). It must be on, and its origin list must include LEGO Tracker's address (desktop-kit's profile list, already shared by the lt-* services).</li>
-</ul>
-<p>Chrome parity: <code>docs/parity/LT.MAGAZINES-parity.html</code>.</p>
+<div class="box todo">
+<b>For the user, after the merge</b>
+<ol>
+<li>On the Vercel project set <code>VITE_BRICKBUDGET_URL</code> (BrickBudget's address) and <code>VITE_BRICKBUDGET_FIREBASE_CONFIG</code> (BrickBudget's Firebase web config as one line of JSON; not a secret), then redeploy. Without the first there is no Open in BrickBudget link; without the second the phone has no list.</li>
+<li>In BrickBudget's Firebase console, Authentication, add LEGO Tracker's address to the authorised domains, so Connect BrickBudget can sign in.</li>
+<li>Keep BrickBudget's <code>bt-magazines</code> service on on the PC. Its origin list is desktop-kit's host-wide one, which already holds LEGO Tracker's address for lt-lookup and lt-prices.</li>
+</ol>
+</div>
+<p>Chrome parity (desktop and phone layouts, the two gaps): <code>docs/parity/LT.MAGAZINES-parity.html</code>.</p>
 </main>
 </body>
 </html>

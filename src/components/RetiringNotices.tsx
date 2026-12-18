@@ -11,7 +11,10 @@ export function showSetCard(setNumber: string): void {
   el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
 }
 
-/** LT.MAGAZINES.MAKE: this PC's new LEGO magazines on the bell (the user's pick: the bell only, no toast). */
+/**
+ * LT.MAGAZINES.MAKE: the new LEGO magazines on the bell (the user's pick: the bell, plus a system notification while
+ * the app is in the background, sent by useMagazines; no toast).
+ */
 export interface MagazineBellEntry {
   /** The new issues' short names ("LEGO Batman 47/2026"). */
   names: string[];

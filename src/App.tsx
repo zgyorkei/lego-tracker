@@ -15,6 +15,7 @@ import {
   Palette,
   Gift,
   Webhook,
+  BookOpen,
 } from 'lucide-react';
 import { useSets } from './hooks/useSets';
 import { useSession } from './hooks/useSession';
@@ -32,7 +33,8 @@ import { useOnline } from './hooks/useOnline';
 import { RetiringBell, RetiringToast, type MagazineBellEntry } from './components/RetiringNotices';
 import { MagazinesView } from './components/MagazinesView';
 import { useMagazines } from './hooks/useMagazines';
-import { issueName, type MagazineFilter } from './lib/magazines';
+import { issueName } from './lib/magazines';
+import { disconnectBrickBudget } from './lib/brickBudgetCloud';
 import type { RetiringNotice } from './lib/retiringInbox';
 import { firebaseSession } from './data/firebaseSession';
 import { desktopSession } from './data/desktopSession';
@@ -338,18 +340,13 @@ export default function App() {
       writeStored('cachedSets', sets);
     }
   }, [sets]);
-  // LT.MAGAZINES.MAKE: 'magazines' is the fourth segment (design A); it shows MagazinesView in place of the sets.
-  const [filter, setFilter] = useState<Status | 'all' | 'magazines'>('all');
-  const showMagazines = filter === 'magazines';
-  // Opening the view again (the segment or the bell) starts it afresh, on the bell's new issues or on all.
-  const [magazineOpen, setMagazineOpen] = useState<{ n: number; start: MagazineFilter }>({
-    n: 0,
-    start: 'all',
-  });
-  const openMagazines = useCallback((start: MagazineFilter) => {
-    setMagazineOpen((o) => ({ n: o.n + 1, start }));
-    setFilter('magazines');
-  }, []);
+  const [filter, setFilter] = useState<Status | 'all'>('all');
+  // LT.MAGAZINES.MAKE (design D): the magazines are a view of their own, opened from the header's Magazines
+  // button, the bell or the open=magazines quick action; it shows in place of the sets, filter and stats.
+  const [view, setView] = useState<'sets' | 'magazines'>('sets');
+  const showMagazines = view === 'magazines';
+  const openMagazines = useCallback(() => setView('magazines'), []);
+  const closeMagazines = useCallback(() => setView('sets'), []);
   const [sortBy, setSortBy] = useState<string>('date-desc');
   const [isAdding, setIsAdding] = useState(false);
   const [newSetNumber, setNewSetNumber] = useState('');
@@ -409,6 +406,9 @@ export default function App() {
   // Changes still waiting for the desktop go out before the session ends.
   const handleSignOut = async () => {
     await driveBackend?.flush().catch(() => {});
+    // The read-only BrickBudget connection (the magazines away from the PC) ends with the session.
+    await disconnectBrickBudget().catch(() => {});
+    setView('sets');
     await SESSION.signOut();
   };
   // An account that is not on this copy's allowlist (firestore.rules) is
@@ -452,12 +452,12 @@ export default function App() {
   // Planned sets that LEGO lists as last chance carry retiringSince (and sort first).
   const retiring = useRetiringWatch(sets, !isDemoMode && !loading && !setsError);
   const activeSets = isDemoMode ? mockSets : retiring.sets;
-  const magazines = useMagazines(isDemoMode, isDemoMode || user != null);
+  const magazines = useMagazines(isDemoMode, isDemoMode || user != null, openMagazines);
   const magazineBell = useMemo<MagazineBellEntry | undefined>(() => {
     if (magazines.unseen.length === 0) return undefined;
     const names = magazines.issues.filter((i) => magazines.unseen.includes(i.id)).map(issueName);
     if (names.length === 0) return undefined;
-    return { names, onOpen: () => openMagazines('new'), onRead: () => magazines.markSeen() };
+    return { names, onOpen: openMagazines, onRead: () => magazines.markSeen() };
   }, [magazines, openMagazines]);
 
   // The count on the tray icon and the installed Chrome app's icon: the planned sets whose price dropped at the last
@@ -510,7 +510,6 @@ export default function App() {
   );
 
   const filteredSets = useMemo(() => {
-    if (filter === 'magazines') return [];
     const result = filter === 'all' ? activeSets : activeSets.filter((s) => s.status === filter);
     return [...result].sort(compareSets(sortBy));
   }, [activeSets, filter, sortBy]);
@@ -536,7 +535,8 @@ export default function App() {
     return () => clearTimeout(timer);
   }, [searchFocus]);
   const focusSearchedSet = useCallback((set: LegoSet, figureId?: string) => {
-    // The card must be on screen: switch to its tab unless "All" shows it.
+    // The card must be on screen: back to the sets, on its tab unless "All" shows it.
+    setView('sets');
     setFilter((f) => (f === 'all' || f === set.status ? f : set.status));
     setSearchFocus({ setId: set.id, nonce: Date.now(), figureId });
   }, []);
@@ -896,8 +896,16 @@ export default function App() {
       else setShowStorage(true);
       return;
     }
+    // A magazine notification's click: the view shows at once (it needs no sets), and stays after a sign-in.
+    if (action?.magazines) {
+      quickAction.current = null;
+      setView('magazines');
+      return;
+    }
     if (!action || !uid || loading) return;
     quickAction.current = null;
+    // The other actions are about the sets.
+    setView('sets');
     if (action.filter) setFilter(action.filter);
     if (action.add) {
       setAddHint(null);
@@ -1103,6 +1111,8 @@ export default function App() {
       setNewSetNumber('');
       setAddHint(null);
       setIsAdding(false);
+      // Added from the magazines view: show the set where it now is.
+      setView('sets');
     } catch (err) {
       console.error('Failed to add set', err);
       setActionError('Could not add that set. Please try again.');
@@ -1280,6 +1290,15 @@ export default function App() {
             >
               <ShoppingBag size={14} /> <span className="hidden sm:inline">Sources</span>
             </button>
+            <button
+              onClick={showMagazines ? closeMagazines : openMagazines}
+              aria-label="Magazines"
+              aria-pressed={showMagazines}
+              title="LEGO magazines"
+              className={`flex-none px-3 py-1.5 text-white rounded font-black text-[10px] uppercase flex items-center gap-2 transition-colors ${showMagazines ? 'bg-lego-red hover:bg-red-700' : 'bg-black hover:bg-gray-800'}`}
+            >
+              <BookOpen size={14} /> <span className="hidden sm:inline">Magazines</span>
+            </button>
             <StorageStatus backup={desktopSync} />
             {(!isDemoMode || magazineBell) && (
               <RetiringBell
@@ -1343,241 +1362,231 @@ export default function App() {
             </button>
           </div>
         )}
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-4">
-          <div className="flex flex-wrap items-center gap-4">
-            <div className="flex items-center gap-1 sm:gap-2 p-1 bg-white border-2 border-black rounded-lg shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
-              <button
-                onClick={() => setFilter('all')}
-                className={`px-2.5 sm:px-4 py-1.5 text-xs font-black uppercase rounded ${filter === 'all' ? 'bg-lego-blue text-white' : 'text-gray-500 hover:bg-gray-100'}`}
-              >
-                All
-              </button>
-              <button
-                onClick={() => setFilter('planned')}
-                className={`px-2.5 sm:px-4 py-1.5 text-xs font-black uppercase rounded ${filter === 'planned' ? 'bg-lego-yellow text-black' : 'text-gray-500 hover:bg-gray-100'}`}
-              >
-                Planned
-              </button>
-              <button
-                onClick={() => setFilter('ordered')}
-                className={`px-2.5 sm:px-4 py-1.5 text-xs font-black uppercase rounded ${filter === 'ordered' ? 'bg-green-500 text-white' : 'text-gray-500 hover:bg-gray-100'}`}
-              >
-                Purchased
-              </button>
-              <button
-                onClick={() => openMagazines('all')}
-                aria-pressed={showMagazines}
-                className={`px-2.5 sm:px-4 py-1.5 text-xs font-black uppercase rounded ${showMagazines ? 'bg-lego-red text-white' : 'text-gray-500 hover:bg-gray-100'}`}
-              >
-                Magazines
-              </button>
-            </div>
-
-            {!showMagazines && (
-              <select
-                aria-label="Sort sets by"
-                value={sortBy}
-                onChange={(e) => setSortBy(e.target.value)}
-                className="px-3 py-2 text-xs font-black uppercase rounded-lg border-2 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] bg-white cursor-pointer hover:bg-gray-50 focus:outline-none"
-              >
-                <option value="date-desc">Date (Newest)</option>
-                <option value="date-asc">Date (Oldest)</option>
-                <option value="priority-desc">Priority (High to Low)</option>
-                <option value="priority-asc">Priority (Low to High)</option>
-                <option value="name-asc">Name (A-Z)</option>
-                <option value="name-desc">Name (Z-A)</option>
-                <option value="set-asc">Set No (Low to High)</option>
-                <option value="set-desc">Set No (High to Low)</option>
-              </select>
-            )}
-          </div>
-
-          <div
-            className={`${showMagazines ? 'hidden' : 'flex'} flex-wrap items-center justify-end gap-4 shrink-0 sm:ml-auto mt-4 sm:mt-0 w-full sm:w-auto`}
-          >
-            {filter === 'planned' && (
-              <button
-                onClick={() =>
-                  registriesAvailable
-                    ? setShowGiftRegistry(true)
-                    : setShowRegistriesNeedFirebase(true)
-                }
-                className="flex-1 sm:flex-none flex items-center justify-center gap-2 bg-white border-2 border-black px-4 py-1.5 rounded-lg font-black uppercase text-xs shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:shadow-none hover:translate-x-[4px] hover:translate-y-[4px] transition-all"
-                title="Gift Registry"
-                aria-label="Gift Registry"
-              >
-                <Gift size={14} /> <span>Gift Registry</span>
-              </button>
-            )}
-            {filter === 'planned' && !isDemoMode && source !== 'drive' && (
-              <button
-                onClick={() => setShowPlannedList(true)}
-                className="flex-1 sm:flex-none flex items-center justify-center gap-2 bg-white border-2 border-black px-4 py-1.5 rounded-lg font-black uppercase text-xs shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:shadow-none hover:translate-x-[4px] hover:translate-y-[4px] transition-all"
-                title="Planned Sets API"
-                aria-label="Planned Sets API"
-              >
-                <Webhook size={14} /> <span>API</span>
-              </button>
-            )}
-            {filter !== 'ordered' && filteredSets.length > 0 && (
-              <div className="flex-1 sm:flex-none flex items-center w-full sm:w-auto">
-                {isBatchRefreshing && batchProgress ? (
-                  <div className="flex-1 sm:w-48 flex items-center gap-2 bg-gray-100 border-2 border-black p-1.5 rounded-lg shadow-[2px_2px_0px_0px_rgba(0,0,0,1)]">
-                    <Loader2 size={16} className="animate-spin text-lego-blue" />
-                    <div className="flex-1 bg-gray-300 h-2 rounded-full overflow-hidden">
-                      <div
-                        className="bg-lego-blue h-full transition-all duration-300"
-                        style={{ width: `${(batchProgress.current / batchProgress.total) * 100}%` }}
-                      />
-                    </div>
-                    <span className="text-[10px] font-black uppercase whitespace-nowrap">
-                      {batchProgress.current} / {batchProgress.total}
-                    </span>
-                  </div>
-                ) : (
-                  <button
-                    onClick={() => handleBatchRefresh()}
-                    disabled={isBatchRefreshing || isDemoMode}
-                    className="group w-full sm:w-auto flex items-center justify-center gap-2 bg-white border-2 border-black px-4 py-1.5 rounded-lg font-black uppercase text-xs shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:shadow-none hover:translate-x-[4px] hover:translate-y-[4px] transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-                  >
-                    {(() => {
-                      const lastUpdatedTime = filteredSets.reduce(
-                        (max, s) => Math.max(max, s.lastPricesRefreshTime || 0),
-                        0
-                      );
-                      const lastUpdatedStr =
-                        lastUpdatedTime > 0
-                          ? new Date(lastUpdatedTime).toLocaleString('hu-HU', {
-                              month: 'short',
-                              day: 'numeric',
-                              hour: '2-digit',
-                              minute: '2-digit',
-                            })
-                          : 'Never';
-
-                      return (
-                        <>
-                          <RefreshCcw size={14} className="group-hover:animate-spin-once" />
-                          {/* Both labels share one grid cell and only their
-                               visibility toggles, so the button keeps the width
-                               of the longer one. Swapping them with display:none
-                               resized the button on hover and made it jump. */}
-                          <span className="grid">
-                            <span className="col-start-1 row-start-1 invisible group-hover:visible text-center whitespace-nowrap">
-                              Update All
-                            </span>
-                            <span className="col-start-1 row-start-1 group-hover:invisible text-center whitespace-nowrap">
-                              Updated: {lastUpdatedStr}
-                            </span>
-                          </span>
-                        </>
-                      );
-                    })()}
-                  </button>
-                )}
-              </div>
-            )}
-          </div>
-        </div>
-        {refreshServiceOn && !showMagazines && (
-          <ServiceRefreshPanel service={refreshService} uid={firebaseUser?.uid ?? null} />
-        )}
-
-        {showMagazines && (
+        {showMagazines ? (
           <MagazinesView
-            key={magazineOpen.n}
             magazines={magazines}
             displayCurrency={displayCurrency}
             exchangeRates={exchangeRates}
-            startFilter={magazineOpen.start}
+            onBack={closeMagazines}
           />
-        )}
-
-        {/* Stats */}
-        {!showMagazines && (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
-            <div className="bg-white border-4 border-lego-yellow p-4 rounded-lg shadow-xl">
-              <p className="text-xs font-black uppercase opacity-50 mb-1">Planned</p>
-              <p className="text-xl font-black truncate">
-                {formatPrice(stats.orderedLegoRetail)} / {formatPrice(stats.plannedTotal)}
-              </p>
-            </div>
-            <div className="bg-white border-4 border-green-500 p-4 rounded-lg shadow-xl">
-              <p className="text-xs font-black uppercase opacity-50 mb-1">Purchased</p>
-              <p className="text-xl font-black truncate flex items-center gap-1">
-                {formatPrice(stats.orderedTotal)}{' '}
-                <span
-                  className={`font-bold ml-1 text-sm ${stats.savings < 0 ? 'text-red-500' : 'text-green-600'}`}
-                >
-                  ({formatPrice(stats.savings)})
-                </span>
-              </p>
-            </div>
-          </div>
-        )}
-
-        {showMagazines ? null : loading ? (
-          <div className="flex flex-col items-center justify-center py-20 gap-4">
-            <motion.div
-              animate={{ rotate: 360 }}
-              transition={{ repeat: Infinity, duration: 2, ease: 'linear' }}
-              className="w-12 h-12 border-4 border-lego-blue border-t-transparent rounded-lg"
-            />
-            <p className="font-black uppercase text-gray-400 animate-pulse tracking-widest text-sm">
-              Building bricks...
-            </p>
-          </div>
         ) : (
-          <div className="columns-1 md:columns-2 gap-6">
-            <AnimatePresence mode="popLayout">
-              {filteredSets.map((set) => (
-                <div key={set.id} className="break-inside-avoid mb-6">
-                  <SetCard
-                    set={set}
-                    onUpdate={updateSet}
-                    onDelete={handleDeleteSet}
-                    // Website only: hand the card's refreshes to the desktop
-                    // app when it runs, unless this PC's lookup service reads
-                    // them here. Stable identity, so the memo holds.
-                    delegateRefresh={!isDemoMode && !localReader ? delegateRefresh : undefined}
-                    getPriceHistory={priceHistoryFor}
-                    onAddPriceHistory={addPriceHistory}
-                    priceSources={priceSources}
-                    displayCurrency={displayCurrency}
-                    exchangeRates={exchangeRates}
-                    readOnly={isDemoMode}
-                    onStatusUpdate={setActiveOperation}
-                    focus={searchFocus && searchFocus.setId === set.id ? searchFocus : null}
-                  />
+          <>
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-4">
+              <div className="flex flex-wrap items-center gap-4">
+                <div className="flex items-center gap-2 p-1 bg-white border-2 border-black rounded-lg shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
+                  <button
+                    onClick={() => setFilter('all')}
+                    className={`px-4 py-1.5 text-xs font-black uppercase rounded ${filter === 'all' ? 'bg-lego-blue text-white' : 'text-gray-500 hover:bg-gray-100'}`}
+                  >
+                    All
+                  </button>
+                  <button
+                    onClick={() => setFilter('planned')}
+                    className={`px-4 py-1.5 text-xs font-black uppercase rounded ${filter === 'planned' ? 'bg-lego-yellow text-black' : 'text-gray-500 hover:bg-gray-100'}`}
+                  >
+                    Planned
+                  </button>
+                  <button
+                    onClick={() => setFilter('ordered')}
+                    className={`px-4 py-1.5 text-xs font-black uppercase rounded ${filter === 'ordered' ? 'bg-green-500 text-white' : 'text-gray-500 hover:bg-gray-100'}`}
+                  >
+                    Purchased
+                  </button>
                 </div>
-              ))}
-            </AnimatePresence>
-          </div>
-        )}
 
-        {/* A load failure used to fall through to the empty state below, so a
-            permissions or connectivity problem was indistinguishable from
-            genuinely having no sets. */}
-        {!showMagazines && !loading && setsError && filteredSets.length === 0 && (
-          <div
-            role="alert"
-            className="flex flex-col items-center justify-center py-20 bg-red-50 border-4 border-dashed border-red-200 rounded-2xl"
-          >
-            <AlertTriangle size={48} className="text-red-400 mb-4" />
-            <p className="text-red-500 font-black uppercase tracking-widest text-center px-4">
-              Could not load your sets
-            </p>
-            <p className="text-red-400 font-bold text-sm mt-2 text-center px-4">{setsError}</p>
-          </div>
-        )}
+                <select
+                  aria-label="Sort sets by"
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value)}
+                  className="px-3 py-2 text-xs font-black uppercase rounded-lg border-2 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] bg-white cursor-pointer hover:bg-gray-50 focus:outline-none"
+                >
+                  <option value="date-desc">Date (Newest)</option>
+                  <option value="date-asc">Date (Oldest)</option>
+                  <option value="priority-desc">Priority (High to Low)</option>
+                  <option value="priority-asc">Priority (Low to High)</option>
+                  <option value="name-asc">Name (A-Z)</option>
+                  <option value="name-desc">Name (Z-A)</option>
+                  <option value="set-asc">Set No (Low to High)</option>
+                  <option value="set-desc">Set No (High to Low)</option>
+                </select>
+              </div>
 
-        {!showMagazines && !loading && !setsError && filteredSets.length === 0 && (
-          <div className="flex flex-col items-center justify-center py-20 bg-gray-50 border-4 border-dashed border-gray-200 rounded-2xl">
-            <ShoppingBag size={48} className="text-gray-300 mb-4" />
-            <p className="text-gray-400 font-black uppercase tracking-widest">
-              No sets found in this category
-            </p>
-          </div>
+              <div className="flex flex-wrap items-center justify-end gap-4 shrink-0 sm:ml-auto mt-4 sm:mt-0 w-full sm:w-auto">
+                {filter === 'planned' && (
+                  <button
+                    onClick={() =>
+                      registriesAvailable
+                        ? setShowGiftRegistry(true)
+                        : setShowRegistriesNeedFirebase(true)
+                    }
+                    className="flex-1 sm:flex-none flex items-center justify-center gap-2 bg-white border-2 border-black px-4 py-1.5 rounded-lg font-black uppercase text-xs shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:shadow-none hover:translate-x-[4px] hover:translate-y-[4px] transition-all"
+                    title="Gift Registry"
+                    aria-label="Gift Registry"
+                  >
+                    <Gift size={14} /> <span>Gift Registry</span>
+                  </button>
+                )}
+                {filter === 'planned' && !isDemoMode && source !== 'drive' && (
+                  <button
+                    onClick={() => setShowPlannedList(true)}
+                    className="flex-1 sm:flex-none flex items-center justify-center gap-2 bg-white border-2 border-black px-4 py-1.5 rounded-lg font-black uppercase text-xs shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:shadow-none hover:translate-x-[4px] hover:translate-y-[4px] transition-all"
+                    title="Planned Sets API"
+                    aria-label="Planned Sets API"
+                  >
+                    <Webhook size={14} /> <span>API</span>
+                  </button>
+                )}
+                {filter !== 'ordered' && filteredSets.length > 0 && (
+                  <div className="flex-1 sm:flex-none flex items-center w-full sm:w-auto">
+                    {isBatchRefreshing && batchProgress ? (
+                      <div className="flex-1 sm:w-48 flex items-center gap-2 bg-gray-100 border-2 border-black p-1.5 rounded-lg shadow-[2px_2px_0px_0px_rgba(0,0,0,1)]">
+                        <Loader2 size={16} className="animate-spin text-lego-blue" />
+                        <div className="flex-1 bg-gray-300 h-2 rounded-full overflow-hidden">
+                          <div
+                            className="bg-lego-blue h-full transition-all duration-300"
+                            style={{
+                              width: `${(batchProgress.current / batchProgress.total) * 100}%`,
+                            }}
+                          />
+                        </div>
+                        <span className="text-[10px] font-black uppercase whitespace-nowrap">
+                          {batchProgress.current} / {batchProgress.total}
+                        </span>
+                      </div>
+                    ) : (
+                      <button
+                        onClick={() => handleBatchRefresh()}
+                        disabled={isBatchRefreshing || isDemoMode}
+                        className="group w-full sm:w-auto flex items-center justify-center gap-2 bg-white border-2 border-black px-4 py-1.5 rounded-lg font-black uppercase text-xs shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] hover:shadow-none hover:translate-x-[4px] hover:translate-y-[4px] transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                      >
+                        {(() => {
+                          const lastUpdatedTime = filteredSets.reduce(
+                            (max, s) => Math.max(max, s.lastPricesRefreshTime || 0),
+                            0
+                          );
+                          const lastUpdatedStr =
+                            lastUpdatedTime > 0
+                              ? new Date(lastUpdatedTime).toLocaleString('hu-HU', {
+                                  month: 'short',
+                                  day: 'numeric',
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                })
+                              : 'Never';
+
+                          return (
+                            <>
+                              <RefreshCcw size={14} className="group-hover:animate-spin-once" />
+                              {/* Both labels share one grid cell and only their
+                                 visibility toggles, so the button keeps the width
+                                 of the longer one. Swapping them with display:none
+                                 resized the button on hover and made it jump. */}
+                              <span className="grid">
+                                <span className="col-start-1 row-start-1 invisible group-hover:visible text-center whitespace-nowrap">
+                                  Update All
+                                </span>
+                                <span className="col-start-1 row-start-1 group-hover:invisible text-center whitespace-nowrap">
+                                  Updated: {lastUpdatedStr}
+                                </span>
+                              </span>
+                            </>
+                          );
+                        })()}
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+            {refreshServiceOn && (
+              <ServiceRefreshPanel service={refreshService} uid={firebaseUser?.uid ?? null} />
+            )}
+
+            {/* Stats */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+              <div className="bg-white border-4 border-lego-yellow p-4 rounded-lg shadow-xl">
+                <p className="text-xs font-black uppercase opacity-50 mb-1">Planned</p>
+                <p className="text-xl font-black truncate">
+                  {formatPrice(stats.orderedLegoRetail)} / {formatPrice(stats.plannedTotal)}
+                </p>
+              </div>
+              <div className="bg-white border-4 border-green-500 p-4 rounded-lg shadow-xl">
+                <p className="text-xs font-black uppercase opacity-50 mb-1">Purchased</p>
+                <p className="text-xl font-black truncate flex items-center gap-1">
+                  {formatPrice(stats.orderedTotal)}{' '}
+                  <span
+                    className={`font-bold ml-1 text-sm ${stats.savings < 0 ? 'text-red-500' : 'text-green-600'}`}
+                  >
+                    ({formatPrice(stats.savings)})
+                  </span>
+                </p>
+              </div>
+            </div>
+
+            {loading ? (
+              <div className="flex flex-col items-center justify-center py-20 gap-4">
+                <motion.div
+                  animate={{ rotate: 360 }}
+                  transition={{ repeat: Infinity, duration: 2, ease: 'linear' }}
+                  className="w-12 h-12 border-4 border-lego-blue border-t-transparent rounded-lg"
+                />
+                <p className="font-black uppercase text-gray-400 animate-pulse tracking-widest text-sm">
+                  Building bricks...
+                </p>
+              </div>
+            ) : (
+              <div className="columns-1 md:columns-2 gap-6">
+                <AnimatePresence mode="popLayout">
+                  {filteredSets.map((set) => (
+                    <div key={set.id} className="break-inside-avoid mb-6">
+                      <SetCard
+                        set={set}
+                        onUpdate={updateSet}
+                        onDelete={handleDeleteSet}
+                        // Website only: hand the card's refreshes to the desktop
+                        // app when it runs, unless this PC's lookup service reads
+                        // them here. Stable identity, so the memo holds.
+                        delegateRefresh={!isDemoMode && !localReader ? delegateRefresh : undefined}
+                        getPriceHistory={priceHistoryFor}
+                        onAddPriceHistory={addPriceHistory}
+                        priceSources={priceSources}
+                        displayCurrency={displayCurrency}
+                        exchangeRates={exchangeRates}
+                        readOnly={isDemoMode}
+                        onStatusUpdate={setActiveOperation}
+                        focus={searchFocus && searchFocus.setId === set.id ? searchFocus : null}
+                      />
+                    </div>
+                  ))}
+                </AnimatePresence>
+              </div>
+            )}
+
+            {/* A load failure used to fall through to the empty state below, so a
+              permissions or connectivity problem was indistinguishable from
+              genuinely having no sets. */}
+            {!loading && setsError && filteredSets.length === 0 && (
+              <div
+                role="alert"
+                className="flex flex-col items-center justify-center py-20 bg-red-50 border-4 border-dashed border-red-200 rounded-2xl"
+              >
+                <AlertTriangle size={48} className="text-red-400 mb-4" />
+                <p className="text-red-500 font-black uppercase tracking-widest text-center px-4">
+                  Could not load your sets
+                </p>
+                <p className="text-red-400 font-bold text-sm mt-2 text-center px-4">{setsError}</p>
+              </div>
+            )}
+
+            {!loading && !setsError && filteredSets.length === 0 && (
+              <div className="flex flex-col items-center justify-center py-20 bg-gray-50 border-4 border-dashed border-gray-200 rounded-2xl">
+                <ShoppingBag size={48} className="text-gray-300 mb-4" />
+                <p className="text-gray-400 font-black uppercase tracking-widest">
+                  No sets found in this category
+                </p>
+              </div>
+            )}
+          </>
         )}
       </main>
 

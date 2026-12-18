@@ -19,27 +19,35 @@ code{background:#eef2ff;padding:1px 5px;border-radius:4px}
 <body>
 <main>
 <h1>LT.MAGAZINES: Chrome app parity</h1>
-<p>LEGO Tracker's Chrome app is the website installed from Chrome. Its desktop app (Electron) is retired, and the user said on 12 Dec 11:4x: "for budget and lego trackers, don't care about the retired electron builds and their gaps, concentrate only on the chrome apps". So this page compares the Chrome app's PC layout with its phone layout. What a browser cannot do (read the magazine shop) runs in BrickBudget's <code>bt-magazines</code>, a desktop-kit local service on the PC.</p>
+<p>LEGO Tracker's Chrome app is the website installed from Chrome. Its desktop app (Electron) is retired, and the user said on 12 Dec: "for budget and lego trackers, don't care about the retired electron builds and their gaps, concentrate only on the chrome apps". So this page compares the Chrome app's PC layout with its phone layout. The view is design D, the user's pick of 17 Dec: its own view from the header's Magazines button, a shelf per series, a spine per issue. The header's other controls and the All / Planned / Purchased filter stay as they were. What a browser cannot do (read the magazine shop) runs in BrickBudget's <code>bt-magazines</code>, a desktop-kit local service on the PC; LEGO Tracker never reads the shop.</p>
 
 <table>
 <tr><th>Feature</th><th>Chrome app on a PC (desktop layout)</th><th>Phone layout</th></tr>
-<tr><td>Magazines segment beside All / Planned / Purchased</td><td class="yes">yes</td><td class="yes">yes (tighter padding so it fits 390 px)</td></tr>
-<tr><td>The list of issues</td><td class="yes">yes, from bt-magazines on this PC</td><td class="gap">gap 1: no local service, so the no-copy state with Open the magazines in BrickBudget</td></tr>
-<tr><td>Covers</td><td class="yes">yes, from the service's image cache (fetched with CORS, shown from a blob)</td><td class="gap">with gap 1</td></tr>
-<tr><td>BrickBudget's Wanted, Bought, copies (read-only)</td><td class="yes">yes</td><td class="gap">with gap 1</td></tr>
-<tr><td>Open in BrickBudget</td><td class="yes">yes, once <code>VITE_BRICKBUDGET_URL</code> is set (gap 2)</td><td class="yes">yes, the all-magazines link (also needs the setting)</td></tr>
-<tr><td>New issues on the bell, opening the view</td><td class="yes">yes</td><td class="gap">with gap 1 (the new marks are the service's)</td></tr>
-<tr><td>Series, New, Wanted and Bought chips</td><td class="yes">yes, wrapping</td><td class="yes">yes, one sideways row</td></tr>
+<tr><td>Magazines button in the header (after Sources)</td><td class="yes">yes, with its label</td><td class="yes">yes, the book icon only, as Sources shows only its icon there</td></tr>
+<tr><td>Where the list comes from</td><td class="yes">BrickBudget's <code>bt-magazines</code> on this PC (route 1, <code>GET /catalog</code>); BrickBudget's synced copy only when the service does not answer</td><td class="yes">BrickBudget's synced copy in its Firestore, read-only, after one Connect BrickBudget click (a Google sign-in to BrickBudget's project)</td></tr>
+<tr><td>Shelves and spines (green bought, yellow wanted, white neither; red dot new; stripes sold out)</td><td class="yes">yes</td><td class="yes">yes, narrower spines that name the series only (the year is in the panel); a long shelf scrolls sideways inside itself</td></tr>
+<tr><td>The issue panel under its shelf (marks, price, availability, first seen, kept in)</td><td class="yes">yes, cover beside the details</td><td class="yes">yes, cover above the details</td></tr>
+<tr><td>Covers</td><td class="yes">from the service's image route (fetched with CORS, shown from a blob)</td><td class="gap">gap 1: a coloured block with the series and number</td></tr>
+<tr><td>BrickBudget's Wanted, Bought and copies</td><td class="yes">read-only</td><td class="yes">read-only, as BrickBudget last synced them</td></tr>
+<tr><td>Open in BrickBudget</td><td class="yes">yes, <code>/?magazine=&lt;id&gt;</code> once <code>VITE_BRICKBUDGET_URL</code> is set</td><td class="yes">yes, the same link</td></tr>
+<tr><td>New issues on the bell, opening the view</td><td class="yes">yes, the service's new list; seen is told back to it (<code>POST /seen</code>), so BrickBudget's count drops too</td><td class="gap">gap 2: the synced copy's new list (a week); seen is kept on the phone only</td></tr>
+<tr><td>System notification for a new issue</td><td class="yes">while the app is open in the background, once per issue (<code>POST /notified</code>); permission asked from a click only</td><td class="yes">the same, once per issue on this device</td></tr>
+<tr><td>Quick action <code>?open=magazines</code> (the notification's click)</td><td class="yes">yes</td><td class="yes">yes</td></tr>
 </table>
 
 <div class="box">
 <b>Gaps</b>
 <ol>
-<li><b>The phone's list.</b> The user's answer asks for "the list of available magazines, read-only from the synced copy". Route 1 alone has no copy, and M has put the question back to the user. Once answered, it becomes the step's next part: a copy kept by LEGO Tracker, or BrickBudget's own synced list.</li>
-<li><b>BrickBudget's address.</b> <code>VITE_BRICKBUDGET_URL</code> is a new, non-secret setting, because the code never names a domain. The user sets it on Vercel. Without it, no Open in BrickBudget link shows.</li>
+<li><b>Covers on the phone.</b> The phone has no local service, and LEGO Tracker never reads the shop, so the panel draws a coloured block. BrickBudget shares shrunk covers in its Firestore (<code>users/{uid}/magazineCovers</code>); reading them would close the gap and is a follow-up for LEGO Tracker.</li>
+<li><b>Seen on the phone.</b> LEGO Tracker only reads BrickBudget's synced copy, so the phone keeps its own seen and notified marks (localStorage) and BrickBudget's new list is left as it is.</li>
 </ol>
+<b>Settings the user gives (non-secret)</b>
+<ul>
+<li><code>VITE_BRICKBUDGET_URL</code>: BrickBudget's address, for the Open in BrickBudget links. Without it no link shows.</li>
+<li><code>VITE_BRICKBUDGET_FIREBASE_CONFIG</code>: BrickBudget's web Firebase config (JSON, with <code>firestoreDatabaseId</code> for a named database), for the phone's synced copy. Without it the phone shows "this device has no copy of them". LEGO Tracker's own address must be an authorised domain in BrickBudget's Firebase Authentication for the sign-in popup.</li>
+</ul>
 </div>
-<p>The tray: nothing new. The magazines have no tray entry, because the bell is the user's pick.</p>
+<p>The tray: nothing new. The magazines have no tray entry; the bell and system notifications are the user's pick.</p>
 </main>
 </body>
 </html>

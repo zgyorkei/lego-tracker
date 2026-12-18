@@ -1,16 +1,26 @@
 {
   "base": "http://localhost:3141",
-  "at": "2026-12-12T11:13:53.430Z",
+  "at": "2026-12-18T05:31:42.165Z",
   "checks": [
     {
-      "name": "the Magazines segment sits beside All / Planned / Purchased",
+      "name": "the header has a Magazines button",
       "ok": true,
       "detail": ""
     },
     {
-      "name": "the four segments share one control",
+      "name": "it is not pressed while the sets show",
       "ok": true,
-      "detail": "{\"n\":4,\"sameParent\":true}"
+      "detail": ""
+    },
+    {
+      "name": "the set filter keeps its three buttons, no Magazines segment",
+      "ok": true,
+      "detail": "All | Planned | Purchased"
+    },
+    {
+      "name": "the Magazines button comes after Sources",
+      "ok": true,
+      "detail": "Search your sets | Cancel | Price sources | Magazines | Notifications, 2 unread | Exit Demo"
     },
     {
       "name": "the bell counts the 2 new magazines",
@@ -28,54 +38,104 @@
       "detail": ""
     },
     {
-      "name": "on the new issues",
+      "name": "the header button shows it pressed",
       "ok": true,
       "detail": ""
     },
     {
-      "name": "2 cards, marked New",
-      "ok": true,
-      "detail": "2"
-    },
-    {
-      "name": "the bell is gone once they are seen",
+      "name": "the set grid is gone while it shows",
       "ok": true,
       "detail": ""
     },
     {
-      "name": "the set sort is hidden in the view",
+      "name": "so is the set filter",
       "ok": true,
       "detail": ""
     },
     {
-      "name": "all 6 demo issues",
+      "name": "the bell is gone once the new issues are seen",
       "ok": true,
       "detail": ""
     },
     {
-      "name": "no control on any card",
+      "name": "a shelf per series",
+      "ok": true,
+      "detail": "batman,marvel,starwars,spiderman,dreamzzz,jurassic"
+    },
+    {
+      "name": "a spine per issue",
+      "ok": true,
+      "detail": "20"
+    },
+    {
+      "name": "opened on the first new issue, its panel under its shelf",
+      "ok": true,
+      "detail": "{\"id\":\"9100047\",\"after\":\"batman\"}"
+    },
+    {
+      "name": "its spine is the selected one",
       "ok": true,
       "detail": ""
     },
     {
-      "name": "a wanted issue shows Wanted",
+      "name": "the shelf leaves room for the selected ring",
+      "ok": true,
+      "detail": "24"
+    },
+    {
+      "name": "the new issues keep their mark this visit",
       "ok": true,
       "detail": ""
     },
     {
-      "name": "a bought issue shows its copies",
+      "name": "a bought issue is a green spine",
       "ok": true,
       "detail": ""
     },
     {
-      "name": "the Wanted total",
+      "name": "a wanted one is yellow",
       "ok": true,
-      "detail": "WANTED 1on BrickBudget's wishlist"
+      "detail": ""
     },
     {
-      "name": "the Bought total counts issues and copies",
+      "name": "the rest are white",
       "ok": true,
-      "detail": "BOUGHT 1 issue2 copies, booked in BrickBudget"
+      "detail": ""
+    },
+    {
+      "name": "a sold-out spine says so",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "every spine label fits its spine",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "nothing to change in the view",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "its only buttons are the spines and Back",
+      "ok": true,
+      "detail": "21"
+    },
+    {
+      "name": "a spine opens its issue under its own shelf",
+      "ok": true,
+      "detail": "{\"id\":\"9100033\",\"after\":\"starwars\"}"
+    },
+    {
+      "name": "the panel shows Wanted",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "and where it is kept",
+      "ok": true,
+      "detail": ""
     },
     {
       "name": "Open in BrickBudget links the issue",
@@ -88,17 +148,27 @@
       "detail": ""
     },
     {
-      "name": "a series chip shows its issues",
+      "name": "a bought issue shows its copies",
       "ok": true,
       "detail": ""
     },
     {
-      "name": "the Bought chip",
+      "name": "selecting it again closes the panel",
       "ok": true,
       "detail": ""
     },
     {
-      "name": "All brings the sets back",
+      "name": "Back brings the sets and the filter back",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "the header button opens the view",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "and closes it again",
       "ok": true,
       "detail": ""
     },
@@ -106,6 +176,16 @@
       "name": "no page errors on the PC",
       "ok": true,
       "detail": ""
+    },
+    {
+      "name": "the Magazines button fits the phone header",
+      "ok": true,
+      "detail": "{\"x\":252,\"y\":23,\"width\":38,\"height\":26}"
+    },
+    {
+      "name": "the phone keeps the three filter buttons",
+      "ok": true,
+      "detail": "All | Planned | Purchased"
     },
     {
       "name": "the phone shows the view",
@@ -118,29 +198,29 @@
       "detail": "{\"scroll\":390,\"width\":390}"
     },
     {
-      "name": "two cards a row on the phone",
+      "name": "a long shelf scrolls sideways inside itself",
       "ok": true,
-      "detail": "2"
+      "detail": "{\"scroll\":350,\"client\":350,\"overflow\":\"auto\"}"
     },
     {
-      "name": "the segment fits the phone",
-      "ok": true,
-      "detail": "{\"x\":248.28125,\"y\":254,\"width\":93.671875,\"height\":28}"
-    },
-    {
-      "name": "the chips are one sideways row on the phone",
-      "ok": true,
-      "detail": "{\"h\":34.5,\"scroll\":true}"
-    },
-    {
-      "name": "the two totals side by side on the phone",
-      "ok": true,
-      "detail": "[444,444]"
-    },
-    {
-      "name": "no card control sticks out of its card on the phone",
+      "name": "every spine label fits a phone spine",
       "ok": true,
       "detail": ""
+    },
+    {
+      "name": "a phone shelf leaves room for the selected ring",
+      "ok": true,
+      "detail": "22"
+    },
+    {
+      "name": "the phone stacks the cover above the details",
+      "ok": true,
+      "detail": "{\"coverBottom\":668,\"textTop\":678,\"right\":374}"
+    },
+    {
+      "name": "the panel fits the phone",
+      "ok": true,
+      "detail": "374"
     },
     {
       "name": "no page errors on the phone",

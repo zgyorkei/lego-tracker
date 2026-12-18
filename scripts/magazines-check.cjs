@@ -1,5 +1,6 @@
-// LT.MAGAZINES.MAKE: checks the Magazines view in the installed Edge, in Demo Mode (made-up issues, nobody's data),
-// and takes the screenshots for the step's page.
+// LT.MAGAZINES.MAKE: checks the Magazines view (design D: a view of its own from the header's Magazines button, a shelf
+// per series, a spine per issue, the issue panel under its shelf) in the installed Edge, in Demo Mode (made-up issues,
+// nobody's data), and takes the screenshots for the step's page.
 //
 //   PORT=3141 VITE_GOOGLE_CLIENT_ID=000000000000-check.apps.googleusercontent.com
 //     VITE_BRICKBUDGET_URL=https://brickbudget.example.test npx tsx server.ts                   (one terminal)
@@ -29,6 +30,26 @@ const settle = async (page, ms = 800) => {
   await page.waitForTimeout(ms);
 };
 const shot = (page, name, opts = {}) => page.screenshot({ path: path.join(out, `${name}.png`), ...opts });
+// The header is sticky, so scrollIntoView would put the element under it: scroll it to just below the header.
+const scrollBelowHeader = (locator) =>
+  locator.evaluate((el) => {
+    const header = document.querySelector('header');
+    const below = header ? header.getBoundingClientRect().height : 0;
+    window.scrollTo(0, Math.max(el.getBoundingClientRect().top + window.scrollY - below - 16, 0));
+  });
+// The room above a spine inside its shelf, which clips at its edge: the selected ring needs 7 px (4 px, 3 px offset).
+const ringRoom = (view, id) =>
+  view.locator(`[data-spine="${id}"]`).evaluate((s) => Math.round(s.getBoundingClientRect().top - s.parentElement.getBoundingClientRect().top));
+// The spines whose upright label is cut (taller than the room the spine leaves it).
+const clippedLabels = (view) =>
+  view.locator('[data-spine]').evaluateAll((spines) =>
+    spines
+      .map((s) => {
+        const label = Array.from(s.querySelectorAll('span')).find((x) => getComputedStyle(x).writingMode === 'vertical-rl');
+        return label && label.scrollHeight > label.clientHeight + 1 ? `${s.dataset.spine}: ${label.textContent}` : null;
+      })
+      .filter(Boolean)
+  );
 
 async function openDemo(page) {
   await page.goto(base + '/', { waitUntil: 'domcontentloaded' });
@@ -46,11 +67,28 @@ async function guard(context, offsite) {
   });
 }
 
+/** The buttons of the set filter, by their text (All, Planned, Purchased, each with its count). */
+const filterButtons = (page) =>
+  page.evaluate(() =>
+    [...document.querySelectorAll('main button')]
+      .map((b) => b.textContent.trim())
+      .filter((t) => /^(All|Planned|Purchased|Magazines)(\s*\d+)?$/.test(t))
+  );
+
+/** The shelf a detail panel follows: the data-shelf of the section just before it. */
+const panelAfter = (page) =>
+  page.evaluate(() => {
+    const panel = document.querySelector('[data-magazine]');
+    if (!panel) return null;
+    const shelf = panel.previousElementSibling;
+    return { id: panel.getAttribute('data-magazine'), after: shelf ? shelf.getAttribute('data-shelf') : null };
+  });
+
 (async () => {
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
   const offsite = [];
 
-  // The PC-sized website.
+  // The PC-sized Chrome app.
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 960 }, deviceScaleFactor: 1 });
   await guard(ctx, offsite);
   const page = await ctx.newPage();
@@ -58,13 +96,21 @@ async function guard(context, offsite) {
   page.on('pageerror', (e) => errors.push(e.message));
   await openDemo(page);
 
-  const segment = page.getByRole('button', { name: 'Magazines', exact: true });
-  check('the Magazines segment sits beside All / Planned / Purchased', await segment.isVisible());
-  const segRow = await page.evaluate(() => {
-    const b = [...document.querySelectorAll('button')].filter((x) => ['All', 'Planned', 'Purchased', 'Magazines'].includes(x.textContent.trim()));
-    return { n: b.length, sameParent: b.every((x) => x.parentElement === b[0].parentElement) };
-  });
-  check('the four segments share one control', segRow.n === 4 && segRow.sameParent, JSON.stringify(segRow));
+  const button = page.locator('header').getByRole('button', { name: 'Magazines', exact: true });
+  check('the header has a Magazines button', await button.isVisible());
+  check('it is not pressed while the sets show', (await button.getAttribute('aria-pressed')) === 'false');
+  const before = await filterButtons(page);
+  check(
+    'the set filter keeps its three buttons, no Magazines segment',
+    before.length === 3 && before.every((t) => /^(All|Planned|Purchased)/.test(t)),
+    before.join(' | ')
+  );
+  const headerOrder = await page.evaluate(() =>
+    [...document.querySelectorAll('header button')].map((b) => b.getAttribute('aria-label') || b.textContent.trim())
+  );
+  const sources = headerOrder.findIndex((t) => /Sources/i.test(t));
+  const mags = headerOrder.indexOf('Magazines');
+  check('the Magazines button comes after Sources', sources >= 0 && mags === sources + 1, headerOrder.join(' | '));
 
   // The bell: Demo Mode's two new issues.
   const bell = page.getByRole('button', { name: 'Notifications, 2 unread' });
@@ -78,75 +124,111 @@ async function guard(context, offsite) {
 
   const view = page.locator('section[aria-label="Magazines"]');
   check('the bell opens the Magazines view', await view.isVisible());
-  check('on the new issues', (await page.getByRole('button', { name: 'New 2', exact: true }).getAttribute('aria-pressed')) === 'true');
-  check('2 cards, marked New', (await view.locator('article').count()) === 2, await view.locator('article').count());
-  check('the bell is gone once they are seen', (await page.getByRole('button', { name: /^Notifications/ }).count()) === 0);
-  check('the set sort is hidden in the view', (await page.getByLabel('Sort sets by').count()) === 0);
+  check('the header button shows it pressed', (await button.getAttribute('aria-pressed')) === 'true');
+  check('the set grid is gone while it shows', (await page.locator('[data-set-number]').count()) === 0);
+  check('so is the set filter', (await filterButtons(page)).length === 0);
+  check('the bell is gone once the new issues are seen', (await page.getByRole('button', { name: /^Notifications/ }).count()) === 0);
 
-  await page.getByRole('button', { name: /^All \d+$/ }).click();
-  await settle(page, 300);
-  check('all 6 demo issues', (await view.locator('article').count()) === 6);
+  const shelves = await view.locator('[data-shelf]').evaluateAll((s) => s.map((x) => x.getAttribute('data-shelf')));
+  check('a shelf per series', shelves.join(',') === 'batman,marvel,starwars,spiderman,dreamzzz,jurassic', shelves.join(','));
+  check('a spine per issue', (await view.locator('[data-spine]').count()) === 20, await view.locator('[data-spine]').count());
+  const first = await panelAfter(page);
+  check(
+    'opened on the first new issue, its panel under its shelf',
+    first && first.id === '9100047' && first.after === 'batman',
+    JSON.stringify(first)
+  );
+  check('its spine is the selected one', (await view.locator('[data-spine="9100047"]').getAttribute('aria-pressed')) === 'true');
+  const room = await ringRoom(view, '9100047');
+  check('the shelf leaves room for the selected ring', room >= 7, room);
+  check('the new issues keep their mark this visit', (await view.locator('[data-spine="9100009"]').getAttribute('aria-label')).endsWith(', new'));
+
+  const state = (id) => view.locator(`[data-spine="${id}"]`).getAttribute('data-state');
+  check('a bought issue is a green spine', (await state('9100046')) === 'got');
+  check('a wanted one is yellow', (await state('9100033')) === 'want');
+  check('the rest are white', (await state('9100018')) === 'none');
+  check('a sold-out spine says so', (await view.locator('[data-spine="9100044"]').getAttribute('aria-label')).endsWith(', sold out'));
+  const cut = await clippedLabels(view);
+  check('every spine label fits its spine', cut.length === 0, cut.join(' | '));
   await shot(page, '2-pc-view', { fullPage: true });
 
-  // Read-only: BrickBudget's marks, no control on a card, and Open in BrickBudget at the address the setting gives.
-  check('no control on any card', (await view.locator('article button').count()) === 0);
-  const sw = view.locator('article[aria-label="LEGO Star Wars Comic 33/2026"]');
-  check('a wanted issue shows Wanted', (await sw.getByText('Wanted', { exact: true }).count()) === 1);
-  const sp = view.locator('article[aria-label="LEGO Spider-Man 22/2026"]');
-  check('a bought issue shows its copies', (await sp.getByText('Bought x2').count()) === 1);
-  const wantedTotal = await view.locator('div.border-lego-yellow').first().innerText();
-  check('the Wanted total', /Wanted\s*1\s*on BrickBudget/i.test(wantedTotal), wantedTotal.replace(/\s+/g, ' '));
-  const boughtTotal = await view.locator('div.border-green-500').first().innerText();
-  check('the Bought total counts issues and copies', /1 issue\s*2 copies, booked in BrickBudget/i.test(boughtTotal), boughtTotal.replace(/\s+/g, ' '));
-  const open = sw.getByRole('link', { name: /Open in BrickBudget/ });
+  // Read-only: no field anywhere, only the spines and Back; Open in BrickBudget at the address the setting gives.
+  check('nothing to change in the view', (await view.locator('input, select, textarea').count()) === 0);
+  check('its only buttons are the spines and Back', (await view.locator('button').count()) === 21, await view.locator('button').count());
+  await view.locator('[data-spine="9100033"]').click();
+  await settle(page, 300);
+  const sw = await panelAfter(page);
+  check('a spine opens its issue under its own shelf', sw && sw.id === '9100033' && sw.after === 'starwars', JSON.stringify(sw));
+  const panel = view.locator('[data-magazine="9100033"]');
+  check('the panel shows Wanted', (await panel.getByText('Wanted', { exact: true }).count()) === 1);
+  check('and where it is kept', (await panel.getByText("BrickBudget's wishlist", { exact: true }).count()) === 1);
+  const open = panel.getByRole('link', { name: /Open in BrickBudget/ });
   const href = await open.getAttribute('href').catch(() => null);
   check('Open in BrickBudget links the issue', href === BUDGET + '/?magazine=9100033', href);
   check('it opens in a new tab', (await open.getAttribute('target')) === '_blank');
-  await view.locator('div.grid').last().screenshot({ path: path.join(out, '3-pc-cards.png') });
-
-  await page.getByRole('button', { name: 'Star Wars', exact: true }).click();
-  check('a series chip shows its issues', (await view.locator('article').count()) === 1);
-  await page.getByRole('button', { name: 'Bought 1', exact: true }).click();
-  check('the Bought chip', (await view.locator('article').count()) === 1);
-
-  await page.getByRole('button', { name: 'All', exact: true }).click();
+  await scrollBelowHeader(view.locator('section[data-shelf="starwars"]'));
   await settle(page, 300);
-  check('All brings the sets back', (await view.count()) === 0 && (await page.locator('[data-set-number]').count()) > 0);
+  const sBox = await view.locator('section[data-shelf="starwars"]').boundingBox();
+  const pBox = await panel.boundingBox();
+  await shot(page, '3-pc-detail', {
+    clip: { x: Math.max(sBox.x - 12, 0), y: Math.max(sBox.y - 12, 0), width: sBox.width + 24, height: pBox.y + pBox.height - sBox.y + 24 },
+  });
+
+  await view.locator('[data-spine="9100031"]').click();
+  await settle(page, 300);
+  check('a bought issue shows its copies', (await view.locator('[data-magazine="9100031"]').getByText(/Bought\s*x2/).count()) === 1);
+  await view.locator('[data-spine="9100031"]').click();
+  await settle(page, 300);
+  check('selecting it again closes the panel', (await view.locator('[data-magazine]').count()) === 0);
+
+  await page.getByRole('button', { name: /Back to my sets/ }).click();
+  await settle(page, 300);
+  check('Back brings the sets and the filter back', (await view.count()) === 0 && (await page.locator('[data-set-number]').count()) > 0 && (await filterButtons(page)).length === 3);
+  await button.click();
+  await settle(page, 300);
+  check('the header button opens the view', await view.isVisible());
+  await button.click();
+  await settle(page, 300);
+  check('and closes it again', (await view.count()) === 0);
   check('no page errors on the PC', errors.length === 0, errors.join(' | '));
 
-  // The phone.
+  // The phone layout.
   const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
   await guard(phone, offsite);
   const p = await phone.newPage();
   const perrors = [];
   p.on('pageerror', (e) => perrors.push(e.message));
   await openDemo(p);
-  await p.getByRole('button', { name: 'Magazines', exact: true }).click();
+  const pButton = p.locator('header').getByRole('button', { name: 'Magazines', exact: true });
+  const bBox = await pButton.boundingBox();
+  check('the Magazines button fits the phone header', bBox && bBox.x >= 0 && bBox.x + bBox.width <= 390, JSON.stringify(bBox));
+  const pFilter = await filterButtons(p);
+  check('the phone keeps the three filter buttons', pFilter.length === 3, pFilter.join(' | '));
+  await pButton.click();
   await settle(p);
   const pv = p.locator('section[aria-label="Magazines"]');
   check('the phone shows the view', await pv.isVisible());
   const fit = await p.evaluate(() => ({ scroll: document.documentElement.scrollWidth, width: window.innerWidth }));
   check('nothing wider than the phone', fit.scroll <= 390 && fit.width <= 390, JSON.stringify(fit));
-  const cols = await pv.locator('article').evaluateAll((a) => new Set(a.slice(0, 4).map((x) => Math.round(x.getBoundingClientRect().left))).size);
-  check('two cards a row on the phone', cols === 2, cols);
-  const seg = await p.getByRole('button', { name: 'Magazines', exact: true }).boundingBox();
-  check('the segment fits the phone', seg && seg.x >= 0 && seg.x + seg.width <= 390, JSON.stringify(seg));
-  const chipRow = await p.getByRole('group', { name: 'Show magazines' }).evaluate((g) => ({ h: g.getBoundingClientRect().height, scroll: g.scrollWidth > g.clientWidth }));
-  check('the chips are one sideways row on the phone', chipRow.h < 50 && chipRow.scroll, JSON.stringify(chipRow));
-  const stats = await pv.locator('div.border-lego-yellow, div.border-green-500').evaluateAll((d) => d.slice(0, 2).map((x) => Math.round(x.getBoundingClientRect().top)));
-  check('the two totals side by side on the phone', stats.length === 2 && stats[0] === stats[1], JSON.stringify(stats));
+  const shelfScroll = await pv.locator('[data-shelf="batman"] [role="group"]').evaluate((g) => ({ scroll: g.scrollWidth, client: g.clientWidth, overflow: getComputedStyle(g).overflowX }));
+  check('a long shelf scrolls sideways inside itself', shelfScroll.overflow === 'auto', JSON.stringify(shelfScroll));
+  const pCut = await clippedLabels(pv);
+  check('every spine label fits a phone spine', pCut.length === 0, pCut.join(' | '));
+  const pRoom = await ringRoom(pv, '9100022');
+  check('a phone shelf leaves room for the selected ring', pRoom >= 7, pRoom);
   await shot(p, '4-phone-view', { fullPage: false });
-  await pv.locator('div.grid').last().scrollIntoViewIfNeeded();
-  await shot(p, '5-phone-cards', { fullPage: false });
-  const sticking = await pv.locator('article').evaluateAll((cards) =>
-    cards.flatMap((card) => {
-      const box = card.getBoundingClientRect();
-      return [...card.querySelectorAll('button, a, span')]
-        .filter((el) => { const r = el.getBoundingClientRect(); return r.width > 0 && (r.right > box.right - 2 || r.left < box.left + 2); })
-        .map((el) => card.getAttribute('aria-label') + ': ' + el.textContent.trim());
-    })
-  );
-  check('no card control sticks out of its card on the phone', sticking.length === 0, sticking.join(' | '));
+  await pv.locator('[data-spine="9100022"]').click();
+  await settle(p, 300);
+  const pp = pv.locator('[data-magazine="9100022"]');
+  const stack = await pp.evaluate((el) => {
+    const [cover, text] = el.children;
+    return { coverBottom: Math.round(cover.getBoundingClientRect().bottom), textTop: Math.round(text.getBoundingClientRect().top), right: Math.round(el.getBoundingClientRect().right) };
+  });
+  check('the phone stacks the cover above the details', stack.textTop >= stack.coverBottom, JSON.stringify(stack));
+  check('the panel fits the phone', stack.right <= 390, stack.right);
+  await scrollBelowHeader(pv.locator('section[data-shelf="spiderman"]'));
+  await settle(p, 300);
+  await shot(p, '5-phone-detail', { fullPage: false });
   check('no page errors on the phone', perrors.length === 0, perrors.join(' | '));
 
   check('nothing read from the magazine shop', !offsite.some((u) => /blue-ocean/i.test(u)), offsite.filter((u) => /blue-ocean/i.test(u)).join(' '));

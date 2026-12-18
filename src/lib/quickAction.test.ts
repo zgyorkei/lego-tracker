@@ -35,6 +35,17 @@ describe('quick actions', () => {
     expect(withoutQuickAction('https://x.test/?open=storage&utm=1')).toBe('/?utm=1');
   });
 
+  it("reads a magazine notification's tap as the magazines view", () => {
+    expect(readQuickAction('?open=magazines')).toEqual({
+      add: false,
+      filter: null,
+      refreshPrices: false,
+      magazines: true,
+    });
+    expect(readQuickAction('?open=storage')?.magazines).toBeUndefined();
+    expect(withoutQuickAction('https://x.test/?open=magazines')).toBe('/');
+  });
+
   it('is null for an ordinary open or an unknown value', () => {
     expect(readQuickAction('')).toBeNull();
     expect(readQuickAction('?add=other&filter=all&refresh=x&open=other')).toBeNull();

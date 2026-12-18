@@ -248,8 +248,8 @@ export const DEMO_RESERVATIONS: Record<string, RegistryReservation> = {
 };
 
 /**
- * LT.MAGAZINES.MAKE: Demo Mode's magazines, invented issues (no shop page read, no cover: the cards draw their own
- * block), one wanted and one bought, as BrickBudget would report them. Ids are made-up product numbers.
+ * LT.MAGAZINES.MAKE: Demo Mode's magazines, invented issues (no shop page read, no cover: the detail panel draws its
+ * own block), a few a series, some wanted and some bought, as BrickBudget would report them. Ids are made-up product numbers.
  */
 const demoIssue = (
   id: string,
@@ -278,15 +278,38 @@ const demoIssue = (
 export const DEMO_MAGAZINES: MagazineCatalog = {
   lastSuccessAt: iso(0),
   unseen: ['9100047', '9100009'],
+  toNotify: [],
   issues: [
     demoIssue('9100047', 'batman', 'LEGO Batman', 47, 2, 6.99),
+    demoIssue('9100046', 'batman', 'LEGO Batman', 46, 30, 6.99, { copies: 1 }),
+    demoIssue('9100045', 'batman', 'LEGO Batman', 45, 58, 6.99, { copies: 1 }),
+    demoIssue('9100044', 'batman', 'LEGO Batman', 44, 86, 6.99, { status: 'unavailable' }),
+    demoIssue('9100018', 'marvel', 'LEGO Marvel Avengers', 18, 27, 6.99),
+    demoIssue('9100017', 'marvel', 'LEGO Marvel Avengers', 17, 55, 6.99, { copies: 1 }),
+    demoIssue('9100016', 'marvel', 'LEGO Marvel Avengers', 16, 83, 6.99, {
+      status: 'unavailable',
+      copies: 1,
+    }),
+    demoIssue('9100034', 'starwars', 'LEGO Star Wars Comic', 34, -10, 5.99, {
+      status: 'upcoming',
+      wanted: true,
+    }),
     demoIssue('9100033', 'starwars', 'LEGO Star Wars Comic', 33, 9, 5.99, { wanted: true }),
-    demoIssue('9100022', 'spiderman', 'LEGO Spider-Man', 22, 16, 6.49, {
+    demoIssue('9100032', 'starwars', 'LEGO Star Wars Comic', 32, 37, 5.99, { copies: 1 }),
+    demoIssue('9100031', 'starwars', 'LEGO Star Wars Comic', 31, 65, 5.99, { copies: 2 }),
+    demoIssue('9100023', 'spiderman', 'LEGO Spider-Man', 23, 12, 6.49),
+    demoIssue('9100022', 'spiderman', 'LEGO Spider-Man', 22, 40, 6.49, {
       status: 'unavailable',
       copies: 2,
     }),
-    demoIssue('9100052', 'jurassic', 'LEGO Jurassic World', 52, 20, 7.99),
-    demoIssue('9100018', 'marvel', 'LEGO Marvel Avengers', 18, 27, 6.99),
+    demoIssue('9100021', 'spiderman', 'LEGO Spider-Man', 21, 68, 6.49, { wanted: true }),
     demoIssue('9100009', 'dreamzzz', 'LEGO DREAMZzz', 9, -12, 5.99, { status: 'upcoming' }),
+    demoIssue('9100008', 'dreamzzz', 'LEGO DREAMZzz', 8, 18, 5.99, { wanted: true }),
+    demoIssue('9100007', 'dreamzzz', 'LEGO DREAMZzz', 7, 46, 5.99, { copies: 1 }),
+    demoIssue('9100052', 'jurassic', 'LEGO Jurassic World', 52, 20, 7.99),
+    demoIssue('9100051', 'jurassic', 'LEGO Jurassic World', 51, 48, 7.99, { copies: 1 }),
+    demoIssue('9100050', 'jurassic', 'LEGO Jurassic World', 50, 76, 7.99, {
+      status: 'unavailable',
+    }),
   ],
 };

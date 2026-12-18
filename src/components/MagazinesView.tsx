@@ -1,33 +1,31 @@
-import { useEffect, useState } from 'react';
-import { Check, ExternalLink, Info, RefreshCcw, Star } from 'lucide-react';
+import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { ArrowLeft, BellRing, Check, ExternalLink, Info, Star } from 'lucide-react';
 import type { ExchangeRates } from '../lib/currency';
 import {
+  availabilityLabel,
   brickBudgetLink,
   coverUrl,
+  firstSeenLine,
   issueName,
-  MAGAZINE_SECTIONS,
-  magazinePrice,
-  magazineView,
+  issueNumberLine,
+  issueNumberText,
+  keptInLine,
+  magazineShelves,
+  priceLine,
   readLine,
-  sectionLabel,
-  type MagazineCard,
-  type MagazineFilter,
+  sectionOf,
+  shelfCountParts,
+  spineLabel,
+  spineState,
+  type MagazineIssue,
+  type Shelf,
 } from '../lib/magazines';
 import type { MagazinesState } from '../hooks/useMagazines';
 
-// LT.MAGAZINES.MAKE: the Magazines view, read-only (the user's answer of 12 Dec 11:3x: BrickBudget owns wanted,
-// bought and copies; Brick Tracker shows them with Open in BrickBudget). Laid out as design A's cards
-// (docs/design/magazines/a.html) until the user says which parts of A and D make the view.
-
-/** The cover block's colours per series, design A's (no artwork when there is no cover). */
-const COVER_TONE: Record<string, string> = {
-  batman: 'bg-[linear-gradient(160deg,#1f2937,#facc15)] text-white',
-  starwars: 'bg-[linear-gradient(160deg,#e3000b,#1f2937)] text-white',
-  spiderman: 'bg-[linear-gradient(160deg,#006cb7,#e3000b)] text-white',
-  jurassic: 'bg-[linear-gradient(160deg,#16a34a,#a3e635)] text-black',
-  marvel: 'bg-[linear-gradient(160deg,#7f1d1d,#1e3a8a)] text-white',
-  dreamzzz: 'bg-[linear-gradient(160deg,#6d28d9,#f9a8d4)] text-white',
-};
+// LT.MAGAZINES.MAKE: the Magazines view, the user's final pick of 17 Dec 2026: design D only
+// (docs/design/magazines/d.html), its own view from the header's Magazines button, one shelf per series, a spine per
+// issue. Read-only: BrickBudget owns wanted, bought and copies; a spine shows them and the detail panel links to
+// BrickBudget's page of the issue.
 
 /**
  * A cover from this PC's service. An https page may not load an image from 127.0.0.1 as an <img> source (the
@@ -60,119 +58,291 @@ function useCover(id: string, on: boolean): string | null {
   return on ? src : null;
 }
 
-const chip = (on: boolean) =>
-  `shrink-0 px-3 py-1 text-[11px] font-black uppercase rounded-lg border-2 border-black whitespace-nowrap transition-colors ${
-    on
-      ? 'bg-lego-blue text-white shadow-none'
-      : 'bg-white shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] hover:bg-gray-50'
-  }`;
+/** Design D's brick on a cover block without artwork. */
+function Brick() {
+  return (
+    <svg
+      viewBox="0 0 48 32"
+      aria-hidden="true"
+      className="absolute top-2 right-2 w-[34px] h-[23px] text-white/55"
+    >
+      <rect x="2" y="12" width="44" height="18" rx="2" fill="currentColor" />
+      <rect x="8" y="5" width="9" height="7" rx="1.5" fill="currentColor" />
+      <rect x="20" y="5" width="9" height="7" rx="1.5" fill="currentColor" />
+      <rect x="32" y="5" width="9" height="7" rx="1.5" fill="currentColor" />
+    </svg>
+  );
+}
+
+const SOLD_STRIPES: CSSProperties = {
+  background: 'repeating-linear-gradient(135deg,rgba(0,0,0,.22) 0 3px,transparent 3px 7px)',
+};
+const newDot =
+  'absolute -top-1.5 -right-1.5 w-3 h-3 rounded-full bg-red-600 border-2 border-white z-[2]';
+
+const SPINE_TONE = {
+  got: 'bg-green-500 text-white border-black',
+  want: 'bg-lego-yellow text-black border-black',
+  none: 'bg-white text-gray-400 border-gray-400',
+} as const;
+
+interface SpineProps {
+  issue: MagazineIssue;
+  color: string;
+  isNew: boolean;
+  selected: boolean;
+  onSelect(id: string): void;
+}
+
+function Spine({ issue, color, isNew, selected, onSelect }: SpineProps) {
+  const state = spineState(issue);
+  const sold = issue.status === 'unavailable';
+  const label = spineLabel(issue);
+  return (
+    <button
+      type="button"
+      data-spine={issue.id}
+      data-state={state}
+      aria-pressed={selected}
+      aria-label={`${issueName(issue)}: ${keptInLine(issue)}${isNew ? ', new' : ''}${sold ? ', sold out' : ''}`}
+      onClick={() => onSelect(issue.id)}
+      className={`relative flex-none flex flex-col items-center justify-between w-10 h-[140px] sm:w-12 sm:h-[176px] pt-3 pb-1.5 border-2 rounded-t font-black cursor-pointer focus-visible:outline-4 focus-visible:outline-lego-blue ${SPINE_TONE[state]} ${selected ? 'outline-4 outline-lego-blue outline-offset-[3px]' : ''}`}
+    >
+      <span
+        aria-hidden="true"
+        className="absolute top-0 left-0 right-0 h-[7px]"
+        style={{ background: color }}
+      />
+      {sold && (
+        <span
+          aria-hidden="true"
+          className="absolute inset-0 pointer-events-none"
+          style={SOLD_STRIPES}
+        />
+      )}
+      {isNew && !sold && <span aria-hidden="true" className={newDot} />}
+      <span className="relative text-[13px]">{issue.issueNumber ?? ''}</span>
+      {/* Whatever does not fit ends in an ellipsis, never a letter cut in half. */}
+      <span className="relative min-h-0 [writing-mode:vertical-rl] rotate-180 text-[10px] uppercase tracking-[.06em] whitespace-nowrap overflow-hidden text-ellipsis">
+        {label.name}
+        {label.year !== null && <span className="hidden sm:inline"> {label.year}</span>}
+      </span>
+      <span className="relative w-3.5 h-3.5" aria-hidden="true">
+        {state === 'want' && <Star size={14} className="fill-black" />}
+        {state === 'got' && <Check size={14} strokeWidth={3} />}
+      </span>
+    </button>
+  );
+}
+
 const mark =
   'inline-flex items-center gap-1 px-2 py-0.5 border-2 border-black rounded-full text-[10px] font-black uppercase whitespace-nowrap';
-const openLink =
-  'inline-flex items-center gap-1 text-[10px] font-black uppercase text-lego-blue underline whitespace-nowrap';
 
-interface CardProps {
-  card: MagazineCard;
+interface DetailProps {
+  issue: MagazineIssue;
+  isNew: boolean;
   showCover: boolean;
   displayCurrency: string;
   exchangeRates: ExchangeRates;
 }
 
-export function MagazineCardView({ card, showCover, displayCurrency, exchangeRates }: CardProps) {
-  const { issue, isNew } = card;
+function IssueDetail({ issue, isNew, showCover, displayCurrency, exchangeRates }: DetailProps) {
   const cover = useCover(issue.id, showCover);
-  const copies = issue.copies;
-  const wanted = issue.wanted && copies === 0;
-  const price = magazinePrice(issue, displayCurrency, exchangeRates);
-  const euro =
-    displayCurrency !== 'EUR' && issue.priceEur !== null
-      ? magazinePrice(issue, 'EUR', exchangeRates)
-      : null;
-  const number =
-    issue.issueNumber !== null && issue.issueYear !== null
-      ? `${issue.issueNumber}/${issue.issueYear}`
-      : null;
+  const section = sectionOf(issue.sectionKey);
   const name = issueName(issue);
+  const number = issueNumberText(issue);
+  const price = priceLine(issue, displayCurrency, exchangeRates);
+  const seen = firstSeenLine(issue.firstSeenAt);
   const link = brickBudgetLink(issue.id);
-  const border =
-    copies > 0 ? 'border-green-500' : wanted ? 'border-lego-yellow' : 'border-gray-300';
-
+  const wanted = issue.wanted && issue.copies === 0;
   return (
-    <article
-      aria-label={name}
+    <section
+      aria-label={`${name}, details`}
       data-magazine={issue.id}
-      className={`bg-white border-4 ${border} rounded-lg overflow-hidden shadow-xl flex flex-col`}
+      className="flex flex-col sm:flex-row gap-2.5 sm:gap-[18px] p-3 sm:p-4 mb-5 bg-white border-4 border-black rounded-lg shadow-[4px_4px_0_#000] sm:shadow-[6px_6px_0_#000]"
     >
       <div
-        className={`relative h-40 flex items-end p-2.5 ${cover ? 'bg-gray-100' : (COVER_TONE[issue.sectionKey] ?? 'bg-gray-700 text-white')}`}
+        className={`relative flex items-end flex-none w-[100px] h-[130px] sm:w-[130px] sm:h-[174px] p-2.5 border-2 border-black rounded overflow-hidden font-black uppercase text-[11px] sm:text-[13px] leading-[1.1] ${section.darkText ? 'text-gray-900' : 'text-white [text-shadow:0_1px_2px_rgba(0,0,0,.45)]'}`}
+        style={cover ? undefined : { background: section.cover }}
       >
         {cover ? (
           <img
             src={cover}
             alt={`Cover of ${name}`}
-            className="absolute inset-0 w-full h-full object-contain"
+            className="absolute inset-0 w-full h-full object-cover bg-gray-100"
           />
         ) : (
-          <span className="font-black uppercase text-[13px] leading-tight [text-shadow:0_1px_2px_rgba(0,0,0,.35)]">
-            {issue.series || sectionLabel(issue.sectionKey)}
-            {number && (
-              <>
-                <br />
-                {number}
-              </>
-            )}
-          </span>
+          <>
+            <Brick />
+            <span>
+              {issue.series || section.label}
+              {number && (
+                <>
+                  <br />
+                  {number}
+                </>
+              )}
+            </span>
+          </>
         )}
       </div>
-      <div className="p-3 flex flex-col gap-1 flex-1">
-        <h3 className="m-0 text-sm font-black uppercase tracking-tight">
-          {issue.series || issue.title}
+      <div className="flex-1 min-w-0 flex flex-col gap-1.5">
+        <h3 className="m-0 text-base sm:text-xl font-black uppercase leading-tight">
+          {issue.title}
         </h3>
-        <p className="text-xs font-bold text-lego-blue">
-          {number ? `${number} - ` : ''}
-          {sectionLabel(issue.sectionKey)}
-        </p>
-        {price && (
-          <p className="leading-tight">
-            <span className="block text-[10px] uppercase font-black text-gray-400">Price</span>
-            <b className="text-base font-black text-lego-blue">{price}</b>
-            {euro && <span className="ml-1.5 text-[11px] font-bold text-gray-500">{euro}</span>}
-          </p>
-        )}
-        <div className="mt-auto pt-2 flex flex-wrap items-center justify-between gap-2">
-          <span className="flex flex-wrap gap-1.5">
-            {wanted && (
-              <span className={`${mark} bg-lego-yellow`}>
-                <Star size={11} className="fill-black" /> Wanted
-              </span>
-            )}
-            {copies > 0 && (
-              <span className={`${mark} bg-green-500 text-white`}>
-                <Check size={11} /> Bought{copies > 1 ? ` x${copies}` : ''}
-              </span>
-            )}
-            {isNew && <span className={`${mark} bg-red-600 text-white`}>New</span>}
-            {issue.status === 'upcoming' && (
-              <span className={`${mark} bg-blue-100 text-blue-900`}>Coming soon</span>
-            )}
-            {issue.status === 'unavailable' && (
-              <span className={`${mark} bg-gray-200 text-gray-600`}>Sold out</span>
-            )}
-          </span>
-          {link && (
-            <a
-              href={link}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={openLink}
-              title={`Open ${name} in BrickBudget`}
-            >
-              Open in BrickBudget <ExternalLink size={11} />
-            </a>
+        <p className="text-[13px] font-bold text-lego-blue">{issueNumberLine(issue)}</p>
+        <p className="flex flex-wrap gap-1.5">
+          {wanted && (
+            <span className={`${mark} bg-lego-yellow`}>
+              <Star size={11} className="fill-black" /> Wanted
+            </span>
           )}
-        </div>
+          {issue.copies > 0 && (
+            <span className={`${mark} bg-green-500 text-white`}>
+              <Check size={11} strokeWidth={3} /> Bought
+              {issue.copies > 1 ? ` x${issue.copies}` : ''}
+            </span>
+          )}
+          {isNew && <span className={`${mark} bg-red-600 text-white`}>New</span>}
+          {issue.status === 'unavailable' && (
+            <span className={`${mark} bg-gray-200 text-gray-600`}>Sold out</span>
+          )}
+          {issue.status === 'upcoming' && (
+            <span className={`${mark} bg-blue-100 text-blue-900`}>Coming soon</span>
+          )}
+        </p>
+        <dl className="grid grid-cols-[auto_1fr] gap-x-3.5 gap-y-1 mt-1 text-[13px]">
+          {price && (
+            <>
+              <dt className="self-center text-[10px] font-extrabold uppercase text-gray-400">
+                Price
+              </dt>
+              <dd className="m-0 font-bold">{price}</dd>
+            </>
+          )}
+          <dt className="self-center text-[10px] font-extrabold uppercase text-gray-400">
+            Availability
+          </dt>
+          <dd className="m-0 font-bold">{availabilityLabel(issue.status)}</dd>
+          {seen && (
+            <>
+              <dt className="self-center text-[10px] font-extrabold uppercase text-gray-400">
+                First seen
+              </dt>
+              <dd className="m-0 font-bold">{seen}</dd>
+            </>
+          )}
+          <dt className="self-center text-[10px] font-extrabold uppercase text-gray-400">
+            Kept in
+          </dt>
+          <dd className="m-0 font-bold">{keptInLine(issue)}</dd>
+        </dl>
+        {link && (
+          <a
+            href={link}
+            target="_blank"
+            rel="noopener noreferrer"
+            title={`Open ${name} in BrickBudget`}
+            className="inline-flex items-center gap-1.5 self-start mt-auto px-3.5 py-2 bg-white border-2 border-lego-blue rounded-lg shadow-[4px_4px_0_#006cb7] text-lego-blue text-xs font-black uppercase hover:translate-x-px hover:translate-y-px hover:shadow-[3px_3px_0_#006cb7] transition-all"
+          >
+            Open in BrickBudget <ExternalLink size={12} />
+          </a>
+        )}
       </div>
-    </article>
+    </section>
+  );
+}
+
+function ShelfView({
+  shelf,
+  fresh,
+  selectedId,
+  onSelect,
+}: {
+  shelf: Shelf;
+  fresh: Set<string>;
+  selectedId: string | null;
+  onSelect(id: string): void;
+}) {
+  const parts = shelfCountParts(shelf);
+  return (
+    <section
+      aria-label={shelf.title}
+      data-shelf={shelf.section.key || 'other'}
+      className="mb-3.5 sm:mb-5 bg-white border-4 border-black rounded-lg overflow-hidden shadow-[3px_3px_0_#000] sm:shadow-[4px_4px_0_#000]"
+    >
+      <div className="flex items-center gap-2.5 px-3.5 py-2 bg-gray-100 border-b-2 border-black">
+        <i
+          aria-hidden="true"
+          className="w-3.5 h-3.5 border-2 border-black rounded-[3px] flex-none"
+          style={{ background: shelf.section.color }}
+        />
+        <h2 className="m-0 text-sm font-black uppercase">{shelf.title}</h2>
+        <span className="flex-1" />
+        <span className="text-xs font-extrabold uppercase text-gray-500 text-right">
+          <span className="sm:hidden">{parts[0]}</span>
+          <span className="hidden sm:inline">{parts.join(', ')}</span>
+        </span>
+      </div>
+      <div
+        role="group"
+        aria-label={`${shelf.title} issues`}
+        className="flex items-end gap-1.5 sm:gap-2 h-[174px] sm:h-[212px] pt-3.5 px-2.5 sm:pt-4 sm:px-3.5 border-b-[12px] border-[#8b5a2b] bg-gradient-to-b from-white to-gray-50 overflow-x-auto overflow-y-hidden"
+      >
+        {shelf.issues.map((issue) => (
+          <Spine
+            key={issue.id}
+            issue={issue}
+            color={shelf.section.color}
+            isNew={fresh.has(issue.id)}
+            selected={issue.id === selectedId}
+            onSelect={onSelect}
+          />
+        ))}
+      </div>
+    </section>
+  );
+}
+
+const linkText =
+  'inline-flex items-center gap-1 text-[10px] font-black uppercase text-lego-blue underline whitespace-nowrap';
+const plainButton =
+  'inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border-2 border-black rounded-lg shadow-[2px_2px_0_#000] text-[11px] font-black uppercase hover:bg-gray-50 disabled:opacity-60 disabled:cursor-wait';
+
+function Legend() {
+  const key = 'inline-flex items-center gap-1.5';
+  const box = 'relative inline-block flex-none w-[18px] h-[26px] border-2 rounded-[3px]';
+  return (
+    <div
+      aria-label="What the spines show"
+      className="flex flex-wrap items-center gap-2.5 sm:gap-4 mb-4 text-[10px] sm:text-[11px] font-extrabold uppercase text-gray-700"
+    >
+      <span className={key}>
+        <i aria-hidden="true" className={`${box} border-black bg-green-500`} />
+        Bought
+      </span>
+      <span className={key}>
+        <i aria-hidden="true" className={`${box} border-black bg-lego-yellow`} />
+        Wanted
+      </span>
+      <span className={key}>
+        <i aria-hidden="true" className={`${box} border-gray-400 bg-white`} />
+        <span className="sm:hidden">Not owned</span>
+        <span className="hidden sm:inline">Not wanted or bought</span>
+      </span>
+      <span className={key}>
+        <i aria-hidden="true" className={`${box} border-black bg-white`}>
+          <span className={newDot} />
+        </i>
+        New
+      </span>
+      <span className={key}>
+        <i aria-hidden="true" className={`${box} border-black bg-white overflow-hidden`}>
+          <span className="absolute inset-0" style={SOLD_STRIPES} />
+        </i>
+        Sold out
+      </span>
+    </div>
   );
 }
 
@@ -180,20 +350,14 @@ interface ViewProps {
   magazines: MagazinesState;
   displayCurrency: string;
   exchangeRates: ExchangeRates;
-  /** Opened from the bell: start on the new issues. */
-  startFilter?: MagazineFilter;
+  /** Back to the set grid. */
+  onBack(): void;
 }
 
-/** The Magazines view, in place of the set grid while its segment is chosen. */
-export function MagazinesView({
-  magazines,
-  displayCurrency,
-  exchangeRates,
-  startFilter = 'all',
-}: ViewProps) {
-  const { source, issues, unseen, readAt, markSeen } = magazines;
-  const [filter, setFilter] = useState<MagazineFilter>(startFilter);
-  // The new marks this visit showed stay on their cards while it lasts; the service forgets them at once.
+/** The Magazines view, in place of the set grid while it is open. */
+export function MagazinesView({ magazines, displayCurrency, exchangeRates, onBack }: ViewProps) {
+  const { source, issues, unseen, readAt, markSeen, cloud, notices } = magazines;
+  // The new marks this visit showed stay on their spines while it lasts; the bell forgets them at once.
   const [shownNew, setShownNew] = useState<string[]>(unseen);
   useEffect(() => {
     if (unseen.length === 0) return;
@@ -201,136 +365,170 @@ export function MagazinesView({
     markSeen(unseen);
   }, [unseen, markSeen]);
 
+  const shelves = useMemo(() => magazineShelves(issues, shownNew), [issues, shownNew]);
+  const fresh = useMemo(() => new Set(shownNew), [shownNew]);
+  // Opened with new issues, the first of them is selected; a spine selects its issue, selecting it again closes it.
+  const [picked, setPicked] = useState<string | null>(null);
+  const firstNew = shelves.flatMap((s) => s.issues).find((i) => fresh.has(i.id))?.id ?? '';
+  const selectedId = picked ?? firstNew;
+  const selected = issues.find((i) => i.id === selectedId) ?? null;
+  const onSelect = (id: string) => setPicked(id === selectedId ? '' : id);
+
+  const back = (
+    <button
+      type="button"
+      onClick={onBack}
+      className="inline-flex items-center gap-1.5 mb-3.5 text-xs font-black uppercase text-lego-blue underline"
+    >
+      <ArrowLeft size={14} /> Back to my sets
+    </button>
+  );
+  const title = (
+    <div className="flex flex-wrap items-center gap-3 mb-3.5">
+      <h2 className="m-0 text-lg sm:text-2xl font-black uppercase tracking-tight">
+        LEGO magazines
+      </h2>
+      {issues.length > 0 && (
+        <span className="text-xs font-extrabold uppercase text-gray-500">
+          {issues.length} {issues.length === 1 ? 'issue' : 'issues'}
+        </span>
+      )}
+      <span className="flex-1" />
+      {(source === 'service' || source === 'demo') && issues.length > 0 && (
+        <span
+          className="hidden sm:inline text-xs font-extrabold uppercase text-gray-500"
+          data-testid="magazines-read"
+        >
+          {readLine(readAt)}
+          {source === 'demo' && ' (demo: made-up issues)'}
+        </span>
+      )}
+    </div>
+  );
+
   if (source === 'checking') {
     return (
-      <p className="py-16 text-center font-black uppercase text-gray-400 animate-pulse tracking-widest text-sm">
-        Looking for the magazines...
-      </p>
-    );
-  }
-  if (source === 'none' || issues.length === 0) {
-    const all = brickBudgetLink('all');
-    return (
-      <div className="flex flex-col items-center justify-center py-16 px-4 gap-3 bg-gray-50 border-4 border-dashed border-gray-200 rounded-2xl text-center">
-        <p className="text-gray-500 font-black uppercase tracking-wide text-sm max-w-md">
-          {source === 'service'
-            ? 'BrickBudget on this PC has not read the magazines yet.'
-            : 'The magazines are read on your PC, and this device has no copy of them.'}
+      <section aria-label="Magazines" data-magazines-source={source}>
+        {back}
+        {title}
+        <p className="py-16 text-center font-black uppercase text-gray-400 animate-pulse tracking-widest text-sm">
+          Looking for the magazines...
         </p>
-        {source === 'service' ? (
-          <p className="text-gray-400 font-bold text-xs max-w-md">
-            Its first read lists them here.
-          </p>
-        ) : (
-          all && (
-            <a href={all} target="_blank" rel="noopener noreferrer" className={openLink}>
-              Open the magazines in BrickBudget <ExternalLink size={11} />
-            </a>
-          )
-        )}
-      </div>
+      </section>
     );
   }
 
-  const view = magazineView(issues, shownNew, filter);
-  const chips: { key: MagazineFilter; label: string }[] = [
-    { key: 'all', label: `All ${view.total}` },
-    ...MAGAZINE_SECTIONS.filter((s) => view.counts[s.key] > 0).map((s) => ({
-      key: s.key,
-      label: s.label,
-    })),
-    ...(view.counts.new ? [{ key: 'new', label: `New ${view.counts.new}` }] : []),
-    { key: 'wanted', label: `Wanted ${view.counts.wanted}` },
-    { key: 'bought', label: `Bought ${view.counts.bought}` },
-  ];
+  if (source === 'none' || issues.length === 0) {
+    const all = brickBudgetLink('all');
+    const canConnect =
+      source === 'none' && (cloud.state === 'signed-out' || cloud.state === 'connecting');
+    const text =
+      source === 'service'
+        ? 'BrickBudget on this PC has not read the magazines yet. Its first read lists them here.'
+        : source === 'cloud'
+          ? "BrickBudget's synced copy has no magazines yet."
+          : canConnect
+            ? 'The magazines are read on your PC. Connect BrickBudget to see its synced copy here, read-only.'
+            : 'The magazines are read on your PC, and this device has no copy of them.';
+    return (
+      <section aria-label="Magazines" data-magazines-source={source}>
+        {back}
+        {title}
+        <div className="px-4 py-6 sm:py-7 text-center border-4 border-dashed border-gray-300 rounded-lg bg-white/60 text-gray-500 font-extrabold">
+          <p className="m-0 mb-3">{text}</p>
+          <div className="flex flex-wrap items-center justify-center gap-4">
+            {canConnect && (
+              <button
+                type="button"
+                onClick={cloud.connect}
+                disabled={cloud.state === 'connecting'}
+                className={plainButton}
+              >
+                {cloud.state === 'connecting' ? 'Connecting...' : 'Connect BrickBudget'}
+              </button>
+            )}
+            {all && (
+              <a href={all} target="_blank" rel="noopener noreferrer" className={linkText}>
+                Open the magazines in BrickBudget <ExternalLink size={11} />
+              </a>
+            )}
+          </div>
+          {cloud.error && (
+            <p role="alert" className="m-0 mt-3 text-xs font-bold text-lego-red">
+              {cloud.error}
+            </p>
+          )}
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section aria-label="Magazines" data-magazines-source={source}>
-      <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-        <p className="text-xs font-extrabold uppercase text-gray-500" data-testid="magazines-read">
-          {view.total} issues, {readLine(readAt)}
-          {source === 'demo' && ' (demo: made-up issues)'}
-        </p>
-        {source === 'service' && (
-          <button
-            type="button"
-            onClick={magazines.reload}
-            className="inline-flex items-center gap-1 text-[10px] font-black uppercase text-lego-blue"
-            title="Ask the service on this PC again"
-          >
-            <RefreshCcw size={12} /> Check again
-          </button>
-        )}
-      </div>
-
+      {back}
+      {title}
       <div
         role="note"
-        className="flex items-center gap-2.5 px-3 py-2 mb-6 bg-blue-50 border-2 border-lego-blue rounded-lg text-xs font-bold text-blue-900"
+        className="flex items-center gap-2.5 px-2.5 py-1.5 sm:px-3 sm:py-2 mb-3.5 sm:mb-6 bg-blue-50 border-2 border-lego-blue rounded-lg text-[11px] sm:text-xs font-bold text-blue-900"
       >
         <Info size={16} className="shrink-0" />
-        <span>
-          Wanted and bought are kept in BrickBudget. This view only shows them, as BrickBudget last
-          synced them to the service on this PC. To change one, use Open in BrickBudget.
+        <span className="sm:hidden">Read-only. Change one in BrickBudget.</span>
+        <span className="hidden sm:inline">
+          Wanted and bought are kept in BrickBudget. A spine only shows them, as BrickBudget last
+          synced them. Select a spine to see the issue and the link to open it there.
         </span>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 sm:gap-6 mb-6 sm:mb-8">
-        <div className="bg-white border-4 border-lego-yellow p-3 sm:p-4 rounded-lg shadow-xl">
-          <p className="text-xs font-black uppercase opacity-50 mb-1">Wanted</p>
-          <p className="text-xl font-black">
-            {view.wanted}
-            <span className="ml-2 text-xs font-bold text-gray-500">
-              on BrickBudget&apos;s wishlist
-            </span>
-          </p>
-        </div>
-        <div className="bg-white border-4 border-green-500 p-3 sm:p-4 rounded-lg shadow-xl">
-          <p className="text-xs font-black uppercase opacity-50 mb-1">Bought</p>
-          <p className="text-xl font-black">
-            {view.boughtIssues} {view.boughtIssues === 1 ? 'issue' : 'issues'}
-            <span className="ml-2 text-xs font-bold text-gray-500">
-              {view.boughtCopies} {view.boughtCopies === 1 ? 'copy' : 'copies'}, booked in
-              BrickBudget
-            </span>
-          </p>
-        </div>
-      </div>
-
-      <div
-        className="flex gap-2 mb-5 overflow-x-auto sm:overflow-visible sm:flex-wrap -mx-1 px-1 pb-1.5"
-        role="group"
-        aria-label="Show magazines"
-      >
-        {chips.map((c) => (
-          <button
-            key={c.key}
-            type="button"
-            onClick={() => setFilter(c.key)}
-            aria-pressed={filter === c.key}
-            className={chip(filter === c.key)}
-          >
-            {c.label}
+      {source === 'cloud' && (
+        <p className="flex flex-wrap items-center gap-2 mb-3 text-[11px] font-bold text-gray-500">
+          <span>BrickBudget&apos;s synced copy{cloud.account ? `, ${cloud.account}` : ''}.</span>
+          <button type="button" onClick={cloud.disconnect} className={linkText}>
+            Disconnect
           </button>
-        ))}
-      </div>
-
-      {view.cards.length === 0 ? (
-        <p className="py-12 text-center bg-gray-50 border-4 border-dashed border-gray-200 rounded-2xl text-gray-400 font-black uppercase tracking-widest text-sm">
-          No magazines here
         </p>
-      ) : (
-        <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-6">
-          {view.cards.map((card) => (
-            <MagazineCardView
-              key={card.issue.id}
-              card={card}
-              showCover={source === 'service'}
+      )}
+      {cloud.error && source === 'cloud' && (
+        <p role="alert" className="mb-3 text-xs font-bold text-lego-red">
+          {cloud.error}
+        </p>
+      )}
+
+      {source !== 'demo' && notices === 'default' && (
+        <p className="flex flex-wrap items-center gap-2 mb-3 text-[11px] font-bold text-gray-500">
+          <button type="button" onClick={magazines.enableNotices} className={plainButton}>
+            <BellRing size={13} /> Tell me about new issues
+          </button>
+          <span>A notification while this app is in the background.</span>
+        </p>
+      )}
+      {source !== 'demo' && notices === 'denied' && (
+        <p className="mb-3 text-[11px] font-bold text-gray-500">
+          Notifications are blocked for this site, so new issues show on the bell only.
+        </p>
+      )}
+
+      <Legend />
+
+      {shelves.map((shelf) => (
+        <div key={shelf.section.key || 'other'}>
+          <ShelfView
+            shelf={shelf}
+            fresh={fresh}
+            selectedId={selected?.id ?? null}
+            onSelect={onSelect}
+          />
+          {selected && shelf.issues.includes(selected) && (
+            <IssueDetail
+              key={selected.id}
+              issue={selected}
+              isNew={fresh.has(selected.id)}
+              showCover={magazines.covers}
               displayCurrency={displayCurrency}
               exchangeRates={exchangeRates}
             />
-          ))}
+          )}
         </div>
-      )}
+      ))}
     </section>
   );
 }
