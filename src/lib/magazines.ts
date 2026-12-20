@@ -252,7 +252,7 @@ export const BRICKBUDGET_URL = brickBudgetBase(
 );
 
 /** BrickBudget's page of an issue (`?magazine=<id>`), or of all its magazines (`?magazine=all`). */
-export const brickBudgetLink = (id: string | 'all', base: string | null = BRICKBUDGET_URL) =>
+export const brickBudgetLink = (id: string, base: string | null = BRICKBUDGET_URL) =>
   base ? `${base}/?magazine=${encodeURIComponent(id)}` : null;
 
 /** Newest first: release date, then issue year and number, then when first seen. */
