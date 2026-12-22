@@ -90,6 +90,17 @@ describe('the local service refresh job', () => {
 
   const requestPath = `refreshRequests/${dailyRequestId(uid, quotaDay(NOW))}`;
 
+  it("reads all of the account's sets, and only its own, in the daily run (FIX-5 leaves it as it was)", async () => {
+    const { job, queries, gets, docs } = setup({
+      ...sets(3),
+      'sets/other': { userId: 'someone', setNumber: '99999', name: 'Not mine', productImage: null },
+    });
+    expect(await job.runDaily()).toMatchObject({ outcome: 'done', sets: 3, priced: 3 });
+    expect(queries).toEqual([{ collection: 'sets', equals: { userId: uid } }]);
+    expect(gets.filter((p) => /^sets\/[^/]+$/.test(p))).toEqual([]);
+    expect(docs.get('sets/other')!.data.marketPrices).toBeUndefined();
+  });
+
   it("creates the day's request as running, writes prices and history, and finishes it done", async () => {
     const { job, docs } = setup(sets(2));
     const run = await job.runDaily();
@@ -482,7 +493,7 @@ describe('the local service refresh job', () => {
   it('starts one manual refresh at a time', async () => {
     let release!: () => void;
     const gate = new Promise<void>((r) => (release = r));
-    const { job } = setup(sets(1), {
+    const { job, queries } = setup(sets(1), {
       prices: async (setNumbers) => {
         await gate;
         return Object.fromEntries(setNumbers.map((n) => [n, quoteFor(n)]));
@@ -493,6 +504,8 @@ describe('the local service refresh job', () => {
       expect((await job.status()).running).toMatchObject({ kind: 'manual', total: 1 })
     );
     expect(job.refreshNow()).toEqual({ started: false });
+    // Refresh now reads the whole account (one query), as the daily run does
+    expect(queries).toEqual([{ collection: 'sets', equals: { userId: uid } }]);
     release();
     await vi.waitFor(async () =>
       expect((await job.status()).lastRun).toMatchObject({ kind: 'manual', outcome: 'done' })
@@ -798,6 +811,104 @@ describe("the website's refresh requests in the local service", () => {
     expect(docs.get(daily)!.data.status).toBe('done');
     expect(await job.runDaily()).toMatchObject({ outcome: 'skipped' });
     expect(prices).toHaveBeenCalledTimes(1);
+  });
+
+  describe('reads only the sets it names (LT.FIRESTORE-QUOTA.FIX-5)', () => {
+    /** s3 .. s99: 97 more sets of the account beside setup()'s s0 .. s2. */
+    const hundred = Object.fromEntries(
+      Array.from({ length: 97 }, (_, i) => [
+        `sets/s${i + 3}`,
+        { userId: uid, setNumber: `${60000 + i}`, name: `Extra ${i}`, productImage: null },
+      ])
+    );
+    const setReads = (gets: string[]) => gets.filter((p) => /^sets\/[^/]+$/.test(p));
+
+    it('a request naming 1 of 100 sets reads that one set, not the account', async () => {
+      const { job, gets, queries, prices } = setup({ ...hundred, [at]: request() });
+      expect(await job.runRequest('r1')).toMatchObject({ outcome: 'done', sets: 1, priced: 1 });
+      expect(queries).toEqual([]);
+      expect(setReads(gets)).toEqual(['sets/s0']);
+      // the account, the request, the one set and the shops: 4 reads, not 4 + 100
+      expect(gets).toEqual([ACCOUNT_DOC, at, 'sets/s0', `userSettings/${uid}`]);
+      expect(prices.mock.calls.map((c) => c[0])).toEqual([['10305']]);
+    });
+
+    it('reads each named set once and keeps the order named', async () => {
+      const { job, gets, prices } = setup({
+        [at]: request({ setIds: ['s2', 's0', 's2', 's0'] }),
+      });
+      expect(await job.runRequest('r1')).toMatchObject({ outcome: 'done', sets: 2, priced: 2 });
+      expect(setReads(gets)).toEqual(['sets/s2', 'sets/s0']);
+      expect(prices.mock.calls.map((c) => c[0])).toEqual([['42143', '10305']]);
+    });
+
+    it("skips another user's set: it is not priced, read for details or written", async () => {
+      const { job, docs, commits, set, prices } = setup({
+        'sets/x1': { userId: 'someone', setNumber: '75192', name: 'Falcon', productImage: null },
+        [at]: request({ kind: 'all', setIds: ['s0', 'x1'] }),
+      });
+      expect(await job.runRequest('r1')).toMatchObject({ outcome: 'done', sets: 1, priced: 1 });
+      expect(prices.mock.calls.map((c) => c[0])).toEqual([['10305']]);
+      expect(set.mock.calls.map((c) => c[0])).toEqual(['10305']);
+      expect(docs.get('sets/x1')!.data).toEqual({
+        userId: 'someone',
+        setNumber: '75192',
+        name: 'Falcon',
+        productImage: null,
+      });
+      expect(commits.flat().some((w) => w.path.startsWith('sets/x1'))).toBe(false);
+    });
+
+    it("a request that names only another user's set finishes done with nothing to do", async () => {
+      const { job, docs, prices, set } = setup({
+        'sets/x1': { userId: 'someone', setNumber: '75192', name: 'Falcon', productImage: null },
+        [at]: request({ setIds: ['x1'] }),
+      });
+      expect(await job.runRequest('r1')).toMatchObject({ outcome: 'done', sets: 0, priced: 0 });
+      expect(prices).not.toHaveBeenCalled();
+      expect(set).not.toHaveBeenCalled();
+      expect(docs.get(at)!.data.status).toBe('done');
+    });
+
+    it('skips an id that does not exist and runs the rest', async () => {
+      const { job, docs, prices } = setup({ [at]: request({ setIds: ['gone', 's0'] }) });
+      expect(await job.runRequest('r1')).toMatchObject({ outcome: 'done', sets: 1, priced: 1 });
+      expect(prices.mock.calls.map((c) => c[0])).toEqual([['10305']]);
+      expect(docs.get(at)!.data.status).toBe('done');
+      expect(docs.has('sets/gone')).toBe(false);
+    });
+
+    it('a request whose sets are all missing finishes done with nothing to do', async () => {
+      const { job, docs, prices } = setup({ [at]: request({ setIds: ['gone', 'nope'] }) });
+      expect(await job.runRequest('r1')).toMatchObject({ outcome: 'done', sets: 0, priced: 0 });
+      expect(prices).not.toHaveBeenCalled();
+      expect(docs.get(at)!.data.status).toBe('done');
+    });
+
+    it('never builds a path from an id that is not a document id', async () => {
+      const { job, gets, prices } = setup({
+        [at]: request({ setIds: ['../userSettings/user1', 'a/b', '', 's0'] }),
+      });
+      expect(await job.runRequest('r1')).toMatchObject({ outcome: 'done', sets: 1, priced: 1 });
+      expect(setReads(gets)).toEqual(['sets/s0']);
+      expect(gets.filter((p) => p.startsWith('userSettings'))).toEqual([`userSettings/${uid}`]);
+      expect(prices.mock.calls.map((c) => c[0])).toEqual([['10305']]);
+    });
+
+    it("a card refresh's request still leaves a purchased set unpriced", async () => {
+      const { job, prices } = setup({
+        'sets/o0': {
+          userId: uid,
+          setNumber: '20000',
+          name: 'Bought',
+          status: 'ordered',
+          productImage: null,
+        },
+        [at]: request({ setIds: ['o0', 's2'] }),
+      });
+      expect(await job.runRequest('r1')).toMatchObject({ outcome: 'done', sets: 1, priced: 1 });
+      expect(prices.mock.calls.map((c) => c[0])).toEqual([['42143']]);
+    });
   });
 
   describe('purchased sets', () => {

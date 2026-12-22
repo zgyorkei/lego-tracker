@@ -29,6 +29,7 @@ import { newAutoId, isValidDocId } from '../lib/data/ids.js';
 import { isSetUpdatableField } from '../lib/data/setFields.js';
 import { shownPriceSources } from '../lib/priceSources.js';
 import { isScraperUnavailable } from '../lib/scraperErrors.js';
+import { mapWithConcurrency } from '../lib/server-api.js';
 import { SET_NUMBER_RE } from '../lib/setNumber.js';
 import { quotaDay } from '../src/lib/dailyRun';
 import {
@@ -53,7 +54,7 @@ import type {
   MinifigureStatus,
   PriceSource,
 } from '../src/types';
-import type { FirestoreRest, RestWrite } from './firestoreRest';
+import type { FirestoreRest, RestDoc, RestWrite } from './firestoreRest';
 
 export const DAILY_AT = '04:00';
 export const ACCOUNT_DOC = 'localService/lego-tracker';
@@ -63,6 +64,8 @@ export const ACCOUNT_CACHE_MS = 30 * 60_000;
 export const STATUS_FILE = 'status.json';
 /** Sets priced per batch: each batch's results are written before the next starts. */
 export const CHUNK = 10;
+/** Sets of a request read at the same time (one read each, see loadAccountData). */
+const SET_READS_AT_ONCE = 5;
 /** Between two sets' details, as the page's refresh waits. */
 export const SET_GAP_MS = 500;
 export const NO_ACCOUNT =
@@ -231,12 +234,29 @@ export function createRefreshJob(deps: RefreshDeps) {
     }
   };
 
-  /** The account's sets and the shops it prices them from (the page's list, src/hooks/usePriceSources.ts). */
+  /**
+   * The account's sets and the shops it prices them from (the page's list,
+   * src/hooks/usePriceSources.ts). `only` is the ids a request names
+   * (LT.FIRESTORE-QUOTA.FIX-5): each is read by itself (one read per id, whether
+   * or not it exists) instead of the whole list, which costs a read per set the
+   * account has. The service account is not held to the rules, so a set read by
+   * id is kept only when its userId is the account's; another user's set and an
+   * id that is not there (or not an id) are skipped, in the order named.
+   * Without `only` (the daily run, Refresh now) every set of the account is read.
+   */
   const loadAccountData = async (
-    uid: string
+    uid: string,
+    only?: ReadonlySet<string>
   ): Promise<{ sets: SetRow[]; sources: PriceSource[] }> => {
     const db = deps.store();
-    const docs = await db.where('sets', { userId: uid });
+    let docs: RestDoc[];
+    if (only) {
+      const ids = [...only].filter((id) => isValidDocId(id));
+      const read = await mapWithConcurrency(ids, SET_READS_AT_ONCE, (id) => db.get(`sets/${id}`));
+      docs = read.filter((d): d is RestDoc => d !== null && d.data.userId === uid);
+    } else {
+      docs = await db.where('sets', { userId: uid });
+    }
     const sets = docs
       .map(
         (d): SetRow => ({
@@ -507,8 +527,9 @@ export function createRefreshJob(deps: RefreshDeps) {
           }
           running = { kind: shown, done: 0, total: 0 };
         }
-        const account = await loadAccountData(uid);
-        const sets = only ? account.sets.filter((s) => only.has(s.id)) : account.sets;
+        // A request reads only the sets it names (FIX-5); the daily run and Refresh now read all.
+        const account = await loadAccountData(uid, only ?? undefined);
+        const sets = account.sets;
         // A purchased set's market price is not read (needsPriceRefresh): a run that
         // prices counts only the sets it prices, so they show as neither failed nor
         // skipped. Details are not part of that rule and still cover every named set.
