@@ -196,7 +196,10 @@ else the lease's entry for the app, both through `service/firestoreTarget.ts`
 `refreshRequests/daily-<uid>-<day>` first, which keeps a desktop app still
 signed in from running the day again. The account is `BRICK_TRACKER_UID`, else
 the one the website named (POST `/account`, kept at `localService/lego-tracker`,
-which no client rule reaches). The website shows it (`useRefreshService`,
+which no client rule reaches); the job keeps the account it read in memory for
+30 minutes (`ACCOUNT_CACHE_MS`, `service/refresh.ts`), so the 2-minute heartbeat
+and the idle `/status` polls do not read that doc each time (Firestore's free
+50,000 reads a day), while a run and POST `/account` always read afresh. The website shows it (`useRefreshService`,
 `ServiceRefreshPanel`): the progress of a run under way ("Refreshing prices:
 12 of 64") or the last run and how it went, with Refresh now on the lease
 holder. The panel never names the PC that ran or runs the refresh (the user:
