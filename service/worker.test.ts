@@ -154,11 +154,17 @@ describe("the local service's worker for the website", () => {
 
   it('says once, not every poll, that Firestore is out of reach', async () => {
     const { store, log, worker, controller } = setup();
+    let reads = 0;
     store.where = async () => {
+      reads += 1;
       throw new Error('fetch failed');
     };
     await worker.started;
-    await vi.advanceTimersByTimeAsync(POLL_MS * 3);
+    // Past the start, one more poll, still short of the next heartbeat (a
+    // good heartbeat forgets the last warning, so a later one is said again).
+    expect(POLL_MS * 1.5).toBeLessThan(HEARTBEAT_MS);
+    await vi.advanceTimersByTimeAsync(POLL_MS * 1.5);
+    expect(reads).toBeGreaterThan(1);
     expect(log.warn).toHaveBeenCalledTimes(1);
     expect(log.warn.mock.calls[0][0]).toMatch(
       /refresh requests could not be read \(fetch failed\)/
