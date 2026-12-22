@@ -1,0 +1,137 @@
+[
+  {
+    "key": "LT.FIRESTORE-QUOTA.FIX-1",
+    "title": "FIX-1: Slow the lt-prices request poll",
+    "prompt": "In C:\\git_personal\\lego-tracker, slow the lt-prices request poll in service/worker.ts. POLL_MS is 15_000 and the poll (line ~80) reads refreshRequests where userId and status pending, 5,760 reads a day, 11.5% of the free 50,000. Implement the option the user picked on the report page: A = 30_000 ms; B = 60_000 ms plus raising the claim timeout (claimTimeoutMs, 45 s, in desktop-kit jobs; that needs a desktop-kit change and a new vendored vendor/desktop-kit tgz, so only do it if the user chose B and desktop-kit is reachable, else say what is needed); C = A plus 300_000 ms between 00:00 and 07:00 local time (use the service host clock, keep it testable by injecting the clock). Keep POLL_MS overridable by deps.pollMs as today. The website falls back to Gemini when a request is not claimed within 45 s, so with A a request must still be seen within 30 s. Update the worker spec for the new interval and, for C, the night window. This is the Chrome app's own local service; the page is unchanged.\n\nRules: the repository CLAUDE.md applies (no em dash or en dash anywhere you write). Gates before you report: npm run typecheck, npm run lint, npm test (run npm run format before committing; the service code is covered by the root typecheck and tests). Add or adjust specs for the changed behaviour; never change production wording only to make a spec pass. Merge origin/main into the item branch before reporting; never push. Background: the investigation is in docs/reports/firestore-quota.md in this repository (section 8, the card for this fix); the free Firestore limits are 50,000 reads, 20,000 writes and 20,000 deletes a day, reset at midnight Pacific time (about 09:00 central European time). This item starts only after the user's pick on the report page; the user's answer text for this fix (the option and the comment) comes with the unblocking and overrides this prompt where they differ. If the user picked Skip, do nothing and report that.",
+    "complexity": 2,
+    "blockedBy": "the user's pick on the LT.FIRESTORE-QUOTA.CHECK page (docs/reports/firestore-quota.html)",
+    "blockedKind": "user",
+    "needs": [
+      "decision"
+    ],
+    "repos": [
+      "C:\\git_personal\\lego-tracker"
+    ],
+    "worktree": true
+  },
+  {
+    "key": "LT.FIRESTORE-QUOTA.FIX-2",
+    "title": "FIX-2: Remember the account in the lt-prices service",
+    "prompt": "In C:\\git_personal\\lego-tracker, stop the lt-prices service reading the account document on every heartbeat and every idle /status call. Today service/worker.ts (beat, line ~61) calls deps.job.account() each 2-minute heartbeat and service/refresh.ts loadAccount (line ~194) reads localService/lego-tracker, also from status() (line ~576) when idle, which the website polls every 60 s while visible. Cache the loaded account in memory for 30 minutes (inject the clock for tests), clear the cache in setAccount (POST /account) so a new account takes effect at once, and keep BRICK_TRACKER_UID taking precedence as today. A failed read must not poison the cache. Add specs: second beat/status within 30 minutes makes no Firestore read; setAccount clears it; the cache expires. If the user picked \"I will set BRICK_TRACKER_UID myself\", change no code and instead add a short note to docs and CLAUDE.md saying the variable also saves 720 reads a day. This is the Chrome app's own local service; the page is unchanged.\n\nRules: the repository CLAUDE.md applies (no em dash or en dash anywhere you write). Gates before you report: npm run typecheck, npm run lint, npm test (run npm run format before committing; the service code is covered by the root typecheck and tests). Add or adjust specs for the changed behaviour; never change production wording only to make a spec pass. Merge origin/main into the item branch before reporting; never push. Background: the investigation is in docs/reports/firestore-quota.md in this repository (section 8, the card for this fix); the free Firestore limits are 50,000 reads, 20,000 writes and 20,000 deletes a day, reset at midnight Pacific time (about 09:00 central European time). This item starts only after the user's pick on the report page; the user's answer text for this fix (the option and the comment) comes with the unblocking and overrides this prompt where they differ. If the user picked Skip, do nothing and report that.",
+    "complexity": 2,
+    "blockedBy": "the user's pick on the LT.FIRESTORE-QUOTA.CHECK page (docs/reports/firestore-quota.html)",
+    "blockedKind": "user",
+    "needs": [
+      "decision"
+    ],
+    "repos": [
+      "C:\\git_personal\\lego-tracker"
+    ],
+    "worktree": true
+  },
+  {
+    "key": "LT.FIRESTORE-QUOTA.FIX-3",
+    "title": "FIX-3: Replace the live desktopStatus listener with a read on demand",
+    "prompt": "In C:\\git_personal\\lego-tracker, replace the always-on desktopStatus listener in src/hooks/useDesktopWorker.ts (website-role effect, lines ~267-278: refreshJobs(JOBS_API, getDb()).watchDesktop(uid, onSeen)) by on-demand reads. Every open client reads desktopStatus/<uid> once per heartbeat (every 2 minutes, 30 reads an hour, 720 a day per window). Do a single getDoc of desktopStatus/<uid> (a plain read through the same refreshJobs helper or getDb) when the tab becomes visible, immediately before delegate (lines ~283-295, so isDesktopOnline sees a fresh lastSeenAt), and at most every 5 minutes while visible; stop reading while hidden. Keep the delegate fallback to Gemini and the 45 s claim timeout unchanged, and keep the UI that shows whether a PC is online working from the last fetched value. Add specs (fake timers): no listener is opened, one read on visible, one before delegate, none while hidden, no more than one per 5 minutes. If the user also asked for a slower kit heartbeat (4 minutes, online window 10 minutes), say that is a desktop-kit change (heartbeatMs and onlineWindowMs in desktop-kit jobs, plus a new vendored tgz) and queue it rather than doing it here. Shared page code: the website, the installed Chrome app and the phone all change together.\n\nRules: the repository CLAUDE.md applies (no em dash or en dash anywhere you write). Gates before you report: npm run typecheck, npm run lint, npm test (run npm run format before committing; the service code is covered by the root typecheck and tests). Add or adjust specs for the changed behaviour; never change production wording only to make a spec pass. Merge origin/main into the item branch before reporting; never push. Background: the investigation is in docs/reports/firestore-quota.md in this repository (section 8, the card for this fix); the free Firestore limits are 50,000 reads, 20,000 writes and 20,000 deletes a day, reset at midnight Pacific time (about 09:00 central European time). This item starts only after the user's pick on the report page; the user's answer text for this fix (the option and the comment) comes with the unblocking and overrides this prompt where they differ. If the user picked Skip, do nothing and report that.",
+    "complexity": 3,
+    "blockedBy": "the user's pick on the LT.FIRESTORE-QUOTA.CHECK page (docs/reports/firestore-quota.html)",
+    "blockedKind": "user",
+    "needs": [
+      "decision"
+    ],
+    "repos": [
+      "C:\\git_personal\\lego-tracker"
+    ],
+    "worktree": true
+  },
+  {
+    "key": "LT.FIRESTORE-QUOTA.FIX-4",
+    "title": "FIX-4: Cap the lt-backup retry rate and read budget",
+    "prompt": "In C:\\git_personal\\lego-tracker, bound the lt-backup service's Firestore cost. service/backupService.ts startBackup (lines ~131-142) calls desktop-kit's startServiceBackup(ctx, { firestore, account, spec: backupSpec, root, at: BACKUP_AT, noAccount }) with no retryMs or budget, so the kit defaults apply: BACKUP_RETRY_MS 30 minutes (a failed run is retried every 30 minutes from 05:00 until success, about 38 attempts a day, each re-reading everything since the last good copy when it fails after the reads) and BACKUP_READ_BUDGET 10,000 history reads per run (a first or rebuilt copy reads up to the whole price history per PC per day). Both are options of startServiceBackup (o.retryMs, o.budget; check node_modules/desktop-kit/dist/service/index.js around lines 3416-3572 and the type declarations). Pass retryMs = 3 hours and budget = 3_000 as named constants with a comment saying why, and make them overridable from the environment only if that is trivial. Add or adjust specs in service/ (see backupService tests) that the options reach the kit. If the user also asked for the kit change (stop after 3 failed attempts a day, and after RESOURCE_EXHAUSTED wait until 09:05 central European time, the midnight Pacific reset), say that is a desktop-kit change plus a new vendored tgz and queue it rather than doing it here. Healthy-day cost stays about 230 reads per PC; this only caps the failure and first-copy case. This is the Chrome app's own local service.\n\nRules: the repository CLAUDE.md applies (no em dash or en dash anywhere you write). Gates before you report: npm run typecheck, npm run lint, npm test (run npm run format before committing; the service code is covered by the root typecheck and tests). Add or adjust specs for the changed behaviour; never change production wording only to make a spec pass. Merge origin/main into the item branch before reporting; never push. Background: the investigation is in docs/reports/firestore-quota.md in this repository (section 8, the card for this fix); the free Firestore limits are 50,000 reads, 20,000 writes and 20,000 deletes a day, reset at midnight Pacific time (about 09:00 central European time). This item starts only after the user's pick on the report page; the user's answer text for this fix (the option and the comment) comes with the unblocking and overrides this prompt where they differ. If the user picked Skip, do nothing and report that.",
+    "complexity": 2,
+    "blockedBy": "the user's pick on the LT.FIRESTORE-QUOTA.CHECK page (docs/reports/firestore-quota.html)",
+    "blockedKind": "user",
+    "needs": [
+      "decision"
+    ],
+    "repos": [
+      "C:\\git_personal\\lego-tracker"
+    ],
+    "worktree": true
+  },
+  {
+    "key": "LT.FIRESTORE-QUOTA.FIX-5",
+    "title": "FIX-5: Service requests read only the named sets",
+    "prompt": "In C:\\git_personal\\lego-tracker, make lt-prices read only the sets a request names. service/refresh.ts loadAccountData (line ~213) reads all the account's sets with db.where(sets, userId) and run() filters to the requested ids in memory (line ~484: the only filter), costing N+4 reads per request. When a request names ids (website request or card refresh), read those k sets with one get each from sets/<id> (use the existing firestoreRest get; batch only if there is a safe helper), keep each only when its userId equals the account uid (the service account is not held to the rules, so this check is the authorisation), skip ids that do not exist, and still read userSettings. The daily run and Refresh now keep reading all sets. The needsPriceRefresh / setsToPrice / requestTargets rules (src/lib/priceRefresh.ts) must still apply to what is read. Add specs: a request naming 1 of 100 sets makes 1 set read, a set of another user is skipped, a missing id is skipped. This is the Chrome app's own local service; the page is unchanged.\n\nRules: the repository CLAUDE.md applies (no em dash or en dash anywhere you write). Gates before you report: npm run typecheck, npm run lint, npm test (run npm run format before committing; the service code is covered by the root typecheck and tests). Add or adjust specs for the changed behaviour; never change production wording only to make a spec pass. Merge origin/main into the item branch before reporting; never push. Background: the investigation is in docs/reports/firestore-quota.md in this repository (section 8, the card for this fix); the free Firestore limits are 50,000 reads, 20,000 writes and 20,000 deletes a day, reset at midnight Pacific time (about 09:00 central European time). This item starts only after the user's pick on the report page; the user's answer text for this fix (the option and the comment) comes with the unblocking and overrides this prompt where they differ. If the user picked Skip, do nothing and report that.",
+    "complexity": 2,
+    "blockedBy": "the user's pick on the LT.FIRESTORE-QUOTA.CHECK page (docs/reports/firestore-quota.html)",
+    "blockedKind": "user",
+    "needs": [
+      "decision"
+    ],
+    "repos": [
+      "C:\\git_personal\\lego-tracker"
+    ],
+    "worktree": true
+  },
+  {
+    "key": "LT.FIRESTORE-QUOTA.FIX-6",
+    "title": "FIX-6: Do not rewrite a set document when nothing changed",
+    "prompt": "In C:\\git_personal\\lego-tracker, stop rewriting a set document on every price run when nothing it shows changed. priceRefreshWrites (src/lib/priceRefresh.ts, shared with App.tsx handleBatchRefresh lines ~809-833 and service/refresh.ts priceSets) writes sets/<id> with a server time and a priceHistory row for every priced set, 2 writes per set (about 145 a day at 70 planned sets) and one read per open client per changed set. Write the set document only when a price, stock, title or image value differs from the stored one; keep writing the history row each run so the chart and the last check time keep working. First find every reader of the set's own last-checked or updatedAt field (grep the page: SetCard, sort, planned list, retiring) and, where one exists, either move the information to the newest history row or keep a cheap alternative; list what you found in the report. Keep SET_UPDATABLE_FIELDS (lib/data/setFields.ts) and the sets update rule unchanged. Add specs: unchanged quote gives only the history write; changed price gives both; the planned list does not resync on a pure history write. Shared by the service (the Chrome app) and the page (website, installed Chrome app, phone).\n\nRules: the repository CLAUDE.md applies (no em dash or en dash anywhere you write). Gates before you report: npm run typecheck, npm run lint, npm test (run npm run format before committing; the service code is covered by the root typecheck and tests). Add or adjust specs for the changed behaviour; never change production wording only to make a spec pass. Merge origin/main into the item branch before reporting; never push. Background: the investigation is in docs/reports/firestore-quota.md in this repository (section 8, the card for this fix); the free Firestore limits are 50,000 reads, 20,000 writes and 20,000 deletes a day, reset at midnight Pacific time (about 09:00 central European time). This item starts only after the user's pick on the report page; the user's answer text for this fix (the option and the comment) comes with the unblocking and overrides this prompt where they differ. If the user picked Skip, do nothing and report that.",
+    "complexity": 3,
+    "blockedBy": "the user's pick on the LT.FIRESTORE-QUOTA.CHECK page (docs/reports/firestore-quota.html)",
+    "blockedKind": "user",
+    "needs": [
+      "decision"
+    ],
+    "repos": [
+      "C:\\git_personal\\lego-tracker"
+    ],
+    "worktree": true
+  },
+  {
+    "key": "LT.FIRESTORE-QUOTA.FIX-7",
+    "title": "FIX-7: Cache the price-history chart and read only new rows",
+    "prompt": "In C:\\git_personal\\lego-tracker, make the price-history chart read only new rows. src/data/firestoreBackend.ts getPriceHistory (lines ~153-161) does getDocs(query(priceHistory orderBy date asc)) with no limit on every open from SetCard.tsx (effect at lines ~269-285, run each time showHistory turns on), costing H + 2 reads per open (H about 150, +1 a day). Keep the fetched rows per set in a cache (IndexedDB if there is a helper already in src/lib/offlineCopy.ts or similar, else an in-memory map for the session plus localStorage for the last N rows; keep it small), keyed by account uid and set id, cleared on sign-out together with cachedSets (firebaseSession.signOut and googleWebSession.signOut), and on open fetch only rows after the newest cached one (startAfter the last date/createdAt; check firestore.indexes.json and the rules shape in firestore.rules lines ~188-194 so the query is allowed and indexed). Rows are create-only, so appending is safe. If the user picked \"show the last 365 days with load more\", show the newest 365 first and read older ones only on a click. Keep the DriveBackend and LocalBackend getPriceHistory unchanged. Add specs: second open reads only rows newer than the cache; sign-out clears the cache; a new account does not see the old cache. Shared page code: the website, the installed Chrome app and the phone change together.\n\nRules: the repository CLAUDE.md applies (no em dash or en dash anywhere you write). Gates before you report: npm run typecheck, npm run lint, npm test (run npm run format before committing; the service code is covered by the root typecheck and tests). Add or adjust specs for the changed behaviour; never change production wording only to make a spec pass. Merge origin/main into the item branch before reporting; never push. Background: the investigation is in docs/reports/firestore-quota.md in this repository (section 8, the card for this fix); the free Firestore limits are 50,000 reads, 20,000 writes and 20,000 deletes a day, reset at midnight Pacific time (about 09:00 central European time). This item starts only after the user's pick on the report page; the user's answer text for this fix (the option and the comment) comes with the unblocking and overrides this prompt where they differ. If the user picked Skip, do nothing and report that.",
+    "complexity": 3,
+    "blockedBy": "the user's pick on the LT.FIRESTORE-QUOTA.CHECK page (docs/reports/firestore-quota.html)",
+    "blockedKind": "user",
+    "needs": [
+      "decision"
+    ],
+    "repos": [
+      "C:\\git_personal\\lego-tracker"
+    ],
+    "worktree": true
+  },
+  {
+    "key": "LT.FIRESTORE-QUOTA.FIX-8",
+    "title": "FIX-8: Behave well when the quota runs out: back off, retry the missed day, say it plainly",
+    "prompt": "In C:\\git_personal\\lego-tracker, make the app behave well when the free Firestore quota (50,000 reads a day, reset at midnight Pacific time, 09:00 central European time) is used up. Service side (service/): firestoreRest.ts throws refused(...) on 429 / RESOURCE_EXHAUSTED with no memory of it. Remember \"quota out until the next midnight in America/Los_Angeles\" (compute with Intl, never a fixed offset), make worker.ts (poll every 15 s at line ~80, beat at ~61) and the backup skip Firestore calls until then, report it in the services' status (\"Firebase quota used up, resumes about <time>\"), and run the missed 04:00 daily once after the reset: the desktop-kit host (ctx.daily, node_modules/desktop-kit/dist/service/index.js ~2331) writes \"done today\" BEFORE running and never retries a failed job, so use an own ctx.every check in service/pricesService.ts (line ~220) that runs job.runDaily once when the last daily run failed with quota and the reset has passed, still claiming refreshRequests/daily-<uid>-<day> so nothing runs twice. Page side: src/lib/dataErrors.ts handleFirestoreError does not map resource-exhausted (it falls to the generic text); map it. Reword stepsFor(quota-exceeded) in src/lib/dataHealth.ts (lines ~151-157, mentions \"this PC\", desktop-era) for browser use. In App.tsx handleBatchRefresh (lines ~809-833, Promise.allSettled over updateSet and addPriceHistory) show a notice when writes stay pending beyond ~20 s instead of a silent busy state; let the sets listener recover after the reset (reload or a probe, see src/lib/dataSource.ts probeFirestore). Respect the user's option: Service only, Page only, or both. Add specs for the reset-time maths (summer and winter), the one-time catch-up and the messages. Both the Chrome app's local services and the shared page code (website, installed Chrome app, phone) are touched.\n\nRules: the repository CLAUDE.md applies (no em dash or en dash anywhere you write). Gates before you report: npm run typecheck, npm run lint, npm test (run npm run format before committing; the service code is covered by the root typecheck and tests). Add or adjust specs for the changed behaviour; never change production wording only to make a spec pass. Merge origin/main into the item branch before reporting; never push. Background: the investigation is in docs/reports/firestore-quota.md in this repository (section 8, the card for this fix); the free Firestore limits are 50,000 reads, 20,000 writes and 20,000 deletes a day, reset at midnight Pacific time (about 09:00 central European time). This item starts only after the user's pick on the report page; the user's answer text for this fix (the option and the comment) comes with the unblocking and overrides this prompt where they differ. If the user picked Skip, do nothing and report that.",
+    "complexity": 3,
+    "blockedBy": "the user's pick on the LT.FIRESTORE-QUOTA.CHECK page (docs/reports/firestore-quota.html)",
+    "blockedKind": "user",
+    "needs": [
+      "decision"
+    ],
+    "repos": [
+      "C:\\git_personal\\lego-tracker"
+    ],
+    "worktree": true
+  },
+  {
+    "key": "LT.FIRESTORE-QUOTA.FIX-9",
+    "title": "FIX-9: Remove the dead desktop code that could wake up",
+    "prompt": "In C:\\git_personal\\lego-tracker, remove the dead Electron-desktop code that can no longer run (CHROME.RETIRE; CLAUDE.md says the page code that reads window.legoTrackerDesktop and isDesktopApp in src/lib/platform.ts is dead, always false, left for a later removal). Candidates, each to be proven unreachable before removal: the page's 04:00 scheduler in src/App.tsx (checkSchedule, about lines 960-1034, gated on isDesktopApp), scheduleDailyRun / dailyRunAction (src/lib/dailyRun.ts, src/hooks/useDesktopWorker.ts lines ~53-58, a 30-minute retry), firestoreChannel and the run queue it shares with the Drive mailbox, src/data/firestoreSync.ts, useDesktopSync and storeBridge code. Grep every caller; keep anything still used by the website, Drive backend, local-only backend tests or Demo Mode; keep the Drive mailbox if it is still reachable, and say what you kept and why in the report. Delete their specs with them, update CLAUDE.md and CODEBASE_INDEX.md (if the repository has it) and docs/INDEX.md (aao docs index --write), and run the whole spec suite. This does not change what the Chrome app, the website or the phone do; it removes paths that cannot run. Do this after the other FIX items have merged (App.tsx conflicts).\n\nRules: the repository CLAUDE.md applies (no em dash or en dash anywhere you write). Gates before you report: npm run typecheck, npm run lint, npm test (run npm run format before committing; the service code is covered by the root typecheck and tests). Add or adjust specs for the changed behaviour; never change production wording only to make a spec pass. Merge origin/main into the item branch before reporting; never push. Background: the investigation is in docs/reports/firestore-quota.md in this repository (section 8, the card for this fix); the free Firestore limits are 50,000 reads, 20,000 writes and 20,000 deletes a day, reset at midnight Pacific time (about 09:00 central European time). This item starts only after the user's pick on the report page; the user's answer text for this fix (the option and the comment) comes with the unblocking and overrides this prompt where they differ. If the user picked Skip, do nothing and report that.",
+    "complexity": 3,
+    "blockedBy": "the user's pick on the LT.FIRESTORE-QUOTA.CHECK page (docs/reports/firestore-quota.html)",
+    "blockedKind": "user",
+    "needs": [
+      "decision"
+    ],
+    "repos": [
+      "C:\\git_personal\\lego-tracker"
+    ],
+    "worktree": true
+  }
+]

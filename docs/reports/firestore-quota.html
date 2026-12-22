@@ -1,0 +1,403 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LEGO Tracker and the free Firestore quota</title>
+<style>
+:root{--bg:#f6f6f2;--fg:#1c1f1a;--mut:#5b6156;--card:#fff;--line:#d7d9d0;--acc:#2f6b3a;--warn:#8a4b00;--code:#eceee6}
+@media (prefers-color-scheme:dark){:root{--bg:#161a15;--fg:#e6e9e1;--mut:#a3aa9c;--card:#1e231d;--line:#333b31;--acc:#7fc48c;--warn:#e0a35a;--code:#262c24}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+main{max-width:1080px;margin:0 auto;padding:24px 18px 80px}
+h1{font-size:26px;margin:0 0 4px}
+h2{font-size:20px;margin:36px 0 10px;padding-top:6px;border-top:2px solid var(--line)}
+h3{font-size:16px;margin:0 0 4px}
+.sub{color:var(--mut);margin:0 0 18px}
+code{background:var(--code);padding:1px 5px;border-radius:4px;font:12.5px/1.4 ui-monospace,Consolas,monospace;word-break:break-word}
+.tw{overflow-x:auto;margin:10px 0}
+table{border-collapse:collapse;width:100%;background:var(--card);font-size:13.5px}
+th,td{border:1px solid var(--line);padding:6px 9px;text-align:left;vertical-align:top}
+th{background:var(--code);position:sticky;top:0}
+table.wide td:nth-child(2){min-width:170px}
+nav{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 14px;margin:14px 0;font-size:14px}
+nav a{color:var(--acc);margin-right:12px;text-decoration:none;white-space:nowrap}
+nav a:hover{text-decoration:underline}
+.fix{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--acc);border-radius:8px;padding:14px 16px;margin:16px 0}
+.fix dl{margin:8px 0 10px;display:grid;grid-template-columns:110px 1fr;gap:6px 12px}
+.fix dt{font-weight:600;color:var(--mut)}
+.fix dd{margin:0}
+.sugg{color:var(--acc);margin:0 0 4px;font-weight:600}
+fieldset{border:1px solid var(--line);border-radius:6px;margin:6px 0 8px;padding:6px 12px 8px}
+legend{font-weight:600;padding:0 6px}
+.opt{display:block;padding:2px 0;cursor:pointer}
+.cm{display:block;font-weight:600;color:var(--mut)}
+textarea{display:block;width:100%;margin-top:4px;padding:7px 9px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,sans-serif;resize:vertical}
+.answer{background:var(--card);border:2px solid var(--acc);border-radius:10px;padding:14px 16px;margin:26px 0}
+.answer textarea.out{font:12.5px/1.4 ui-monospace,Consolas,monospace;min-height:260px}
+button{background:var(--acc);color:#fff;border:0;border-radius:6px;padding:8px 16px;font:600 14px system-ui,sans-serif;cursor:pointer;margin:8px 8px 0 0}
+button.alt{background:var(--card);color:var(--fg);border:1px solid var(--line)}
+button:hover{filter:brightness(1.1)}
+.status{color:var(--mut);margin-left:6px}
+ul{padding-left:22px}
+li{margin:3px 0}
+</style>
+</head>
+<body>
+<main>
+<h1>LEGO Tracker and the free Firestore quota</h1>
+<p class="sub">Work item LT.FIRESTORE-QUOTA.CHECK, 22 Dec 2026. Investigation only: no app code was changed. Based on origin/main at 3c97f51.</p>
+<nav><a href="#answer">The short answer</a> <a href="#scope">What I did, and what I did not</a> <a href="#limits">The limits, how they are billed, and my assumptions</a> <a href="#users">The biggest users, with file and line</a> <a href="#scenarios">Scenario totals</a> <a href="#quota-out">When the quota runs out</a> <a href="#combined">How much the fixes save together</a> <a href="#fixes">Fix proposals, and your pick</a> <a href="#need">What I need from you</a> <a href="#later">Not worth a fix, and what is left</a></nav>
+<h2 id="answer">1. The short answer</h2>
+<p>The code alone should <strong>not</strong> use up 50,000 reads a day in steady state. By reading it I get about <strong>7,000 reads a day when nobody opens the app</strong>, about <strong>10,000 on a normal day</strong> and about <strong>26,000 on a heavy day</strong> (several always-open windows, many history charts). Writes stay around <strong>900 to 1,600 a day</strong> against 20,000, deletes are a handful, storage is a few tens of MB against 1 GiB, and outbound traffic is about 1-2 GB a month against 10 GiB. Reads are the only limit in play.</p>
+<p>The largest steady cost is a poll that never stops: the price service (lt-prices) asks Firestore every 15 seconds whether the website wants a refresh. That is <strong>5,760 reads a day, 11.5% of the free reads, doing nothing</strong>, on the one PC that holds the lease (<code>service/worker.ts:27,80,105</code>).</p>
+<p>To actually hit 50,000 something must add a spike on top. By the code the likely candidates are: (a) the nightly backup (lt-backup), whose first or rebuilt copy can read up to 10,000 history rows per PC per day and which <strong>retries every 30 minutes until it succeeds</strong>; (b) many always-open windows plus history charts on histories that grow by one row a day; (c) another app in the same Firebase project (the quota is per project, not per app). <strong>I cannot tell which from code alone.</strong> Section 9 says what I need from you: a screenshot of the Firebase console Usage tab.</p>
+<p>When the quota is out nothing is deleted and, by the SDK design, no edit is lost (inferred, untested). But <strong>the 04:00 price run of that day is missed with no retry</strong>, and 04:00 in central Europe is about 19 hours into the quota day (it resets at midnight Pacific time, which is 09:00 local), the time it is most likely to be out. The website then shows a red banner whose text still says "this PC" (desktop-era wording).</p>
+<p>I propose <strong>9 fixes</strong> (section 8), each with its saving and its risk. The three cheapest (FIX-1 option A, FIX-2, FIX-3) take a quiet day from about 7,000 reads to about 3,400, and a normal day from about 9,900 to about 5,800. Adding FIX-7 (chart cache) brings a normal day to about 4,400. Each is queued as a work item that waits for your pick on this page.</p>
+<h2 id="scope">2. What I did, and what I did not</h2>
+<ul>
+<li>Read the code of every Firestore read, write, delete, listener, poll and timer I could find: the page (<code>src/</code>), the shared libraries (<code>lib/</code>), the local services (<code>service/</code>, on desktop-kit), the Vercel routes, <code>firestore.rules</code>, and desktop-kit's service host (the 04:00 scheduler, the backup service). The Electron desktop app is gone (CHROME.RETIRE), so its listeners and loops are not counted; code that still reads its bridge is dead.</li>
+<li>Changed <strong>no app code</strong>. Read <strong>no</strong> credential or key store, ran nothing against Firebase, and have <strong>no live usage figures</strong>: every number below is an estimate from the code with the assumptions in section 3.</li>
+<li>Labels: <strong>[code]</strong> means I read it in the code; <strong>[inferred]</strong> means it follows from how the Firestore SDK or billing works and I did not test it; <strong>[verify]</strong> means check it in the console.</li>
+<li>Not examined: <code>src/hooks/usePriceSources.ts</code>, <code>api/index.ts</code>, <code>src/hooks/useSession.ts</code>, <code>src/data/firestoreSync.ts</code> and <code>useDesktopSync.ts</code> (assumed dead, not confirmed), <code>src/lib/offlineCopy.ts</code>, <code>firestore.indexes.json</code>, <code>service/backup.mjs</code>, <code>service/prices.mjs</code>, and whether lt-backup's status endpoint needs a host token.</li>
+<li>Platform modules: none matched this item (<code>aao modules match</code> found none above the threshold), so the session coded it and the gap is recorded here.</li>
+</ul>
+<h2 id="limits">3. The limits, how they are billed, and my assumptions</h2>
+<div class="tw"><table>
+<thead><tr><th>Free (Spark) limit</th><th>Per day / total</th><th>Where it matters here</th></tr></thead>
+<tbody>
+<tr><td>Document reads</td><td>50,000 a day</td><td>The one in play. Reset at midnight Pacific time (09:00 central European time, summer and winter).</td></tr>
+<tr><td>Document writes</td><td>20,000 a day</td><td>About 900 to 1,600 a day. Far below.</td></tr>
+<tr><td>Document deletes</td><td>20,000 a day</td><td>A few (a cancelled refresh request, a removed set).</td></tr>
+<tr><td>Stored data</td><td>1 GiB</td><td>Price rows are about 25 MB a year at 70 sets. Far below.</td></tr>
+<tr><td>Outbound data</td><td>10 GiB a month</td><td>About 1-2 GB a month at the heavy-day rate. Below.</td></tr>
+</tbody></table></div>
+<p><strong>How reads are counted</strong> (Firestore billing as I know it, <strong>[verify]</strong> against the console):</p>
+<ul>
+<li>A query or listener costs 1 read per document returned, and a query that returns nothing costs 1 read. A listener costs its whole result set when it starts, then 1 read for each document added or changed afterwards, <strong>including changes written by the same client or by the service</strong>. After a listener has been offline for more than about 30 minutes, it re-reads the whole result set.</li>
+<li>A security rule that calls <code>get()</code> or <code>exists()</code> is billed as a read. Here that is <code>isAllowedUser()</code> (<code>firestore.rules:19-24</code>, reads the allowlist document on every request that reaches an owner rule) and <code>ownsParentSet()</code> (<code>firestore.rules:173-176</code>, one <code>get</code> of the parent set on every price-history read query and create).</li>
+<li>The service account (REST) bypasses the rules, so the local services pay no rule reads, but they pay for every document they read.</li>
+</ul>
+<p><strong>Timing:</strong> the quota day ends at midnight Pacific time, which is <strong>09:00 central European time</strong>. The 04:00 price run and the 05:00 backup therefore run about 19 and 20 hours into the quota day, when the day's reads are most likely used up.</p>
+<p><strong>Assumptions for every estimate:</strong> N = 100 sets (P = 70 planned, 30 purchased; the range 60-150 scales the figures linearly), 2 devices or browser profiles in use (a laptop Chrome app and a phone), one PC holding the lt-prices lease, lt-backup running on 2 PCs, <code>BRICK_TRACKER_UID</code> not set (so the service looks the account up in Firestore), a device open about 4 hours a day, price history of about 150 rows per set (5 months), documents of 2-5 KB.</p>
+<h2 id="users">4. The biggest users, with file and line</h2>
+<p>Reads a day at the assumptions above. "Per client" means one open website tab, installed Chrome app or phone app. Lines are from the commit this branch is based on.</p>
+<div class="tw"><table class="wide">
+<thead><tr><th>#</th><th>Where</th><th>What it does</th><th>Reads a day</th><th>Writes a day</th></tr></thead>
+<tbody>
+<tr><td>1</td><td><code>service/worker.ts:27,80,105</code></td><td>lt-prices asks Firestore every 15 s for pending refresh requests (<code>where refreshRequests userId + status</code>). Runs 24 h on the lease PC, no backoff. An empty answer still costs 1 read.</td><td><strong>5,760</strong> (11.5% of the limit; does not depend on N)</td><td>0</td></tr>
+<tr><td>2</td><td><code>service/worker.ts:61,63</code></td><td>Each 2-minute heartbeat first looks the account up (<code>job.account()</code>, 1 read), then writes <code>desktopStatus/&lt;uid&gt;</code>. Not paid when <code>BRICK_TRACKER_UID</code> is set.</td><td><strong>720</strong></td><td><strong>720</strong></td></tr>
+<tr><td>3</td><td><code>service/refresh.ts:576</code>, <code>src/hooks/useRefreshService.ts:13,66</code></td><td>Every idle <code>/status</code> call re-reads the account (<code>loadAccount</code>). The page asks every 60 s while a tab is visible.</td><td>60 per visible hour per tab (1,440 for 24 h)</td><td>0</td></tr>
+<tr><td>4</td><td><code>src/hooks/useDesktopWorker.ts:274</code> (desktop-kit <code>watchDesktop</code>)</td><td>A live listener on <code>desktopStatus/&lt;uid&gt;</code> in every signed-in client. Each heartbeat write (row 2) is one read for every open client.</td><td>30 per hour per client (720 for a client open 24 h)</td><td>0</td></tr>
+<tr><td>5</td><td><code>service/refresh.ts:213,484</code></td><td>Every run (04:00 daily, Refresh now, each website request) reads <strong>all</strong> the account's sets (<code>where sets userId</code>, no limit), then filters in memory.</td><td>N + 4 = about 104 per run</td><td>Daily run: about 2P + 3 = 145 (a set update and a history row per priced set)</td></tr>
+<tr><td>6</td><td><code>service/backupService.ts:76-89</code>, desktop-kit <code>startServiceBackup</code></td><td>05:00 backup on each PC where lt-backup is on: 2 documents, the sets, and one history query per set (new rows only after the first copy). <strong>Retries every 30 min until it succeeds.</strong></td><td>About 200-250 per PC when healthy. First or rebuilt copy: up to 10,000 + N per day per PC. A failed run: see section 6.</td><td>0 (local files)</td></tr>
+<tr><td>7</td><td><code>src/data/firestoreBackend.ts:75-107</code></td><td>The sets listener: N reads at each cold start (new profile, or more than about 30 min offline), then 1 per changed set.</td><td>100 per cold start; a price run of P sets = 70 per open client</td><td>0</td></tr>
+<tr><td>8</td><td><code>src/data/firestoreBackend.ts:153-161</code>, <code>src/components/SetCard.tsx:269-285</code></td><td>The price-history chart reads the <strong>whole</strong> subcollection every time it is opened (<code>orderBy date</code>, no limit, no cache).</td><td>H + 2 per open (H = rows for that set, about 150, +1 a day)</td><td>0</td></tr>
+<tr><td>9</td><td><code>firestore.rules:19-24,173-176</code></td><td>Rule reads: the allowlist document on each request reaching an owner rule, plus the parent set on each price-history request.</td><td>+1 per request, +2 per history request <strong>[verify]</strong></td><td>0</td></tr>
+<tr><td>10</td><td><code>src/App.tsx:809-833</code></td><td>A refresh run from the page itself (only when no local service is used): 2 client writes per set.</td><td>About 3 rule reads per set</td><td>2 per set (P = 70: 140)</td></tr>
+<tr><td>11</td><td><code>src/hooks/usePlannedList.ts:87,136-169</code></td><td>The planned-list snapshot is written 3 s after a change, as 2 writes (list, purchases). The listener delivers it to other devices.</td><td>1 per delivery</td><td>2 per change burst per device</td></tr>
+<tr><td>12</td><td><code>lib/server-api.ts:2386-2411</code></td><td><code>GET /api/planned-sets/:token</code> reads <code>plannedLists/&lt;token&gt;</code> for each outside caller (BrickBudget).</td><td>1 per call</td><td>0</td></tr>
+<tr><td>13</td><td><code>src/App.tsx:281-297</code>, <code>src/lib/dataSource.ts:69</code></td><td>A 5-minute probe, only after the page has switched to the desktop's Drive copy.</td><td>288 (only in that state)</td><td>0</td></tr>
+</tbody></table></div>
+<p><strong>Per open window.</strong> One window costs about 105 reads to start (100 sets, the planned list, the settings document, the status document, plus rule reads), about 30 reads an hour while open (row 4), 70 more each time a price run changes the planned sets while it is open, and H + 2 for each chart. A device open 4 hours with 3 cold starts costs about 300 + 120 = 420 reads plus its charts.</p>
+<p><strong>Per PC.</strong> The lease-holding PC pays rows 1, 2, 5 and (while a page tab is visible) 3. Every PC where lt-backup is on pays row 6. A PC with only lt-lookup pays nothing (it uses no Firestore).</p>
+<h2 id="scenarios">5. Scenario totals</h2>
+<div class="tw"><table>
+<thead><tr><th>Scenario</th><th>What is in it</th><th>Reads</th><th>of 50,000</th><th>Writes</th><th>of 20,000</th></tr></thead>
+<tbody>
+<tr><td>Quiet day</td><td>Nobody opens the app. Rows 1 + 2 + one daily run + 2 healthy backups: 5,760 + 720 + 104 + 2 x 230.</td><td><strong>7,044</strong></td><td>14%</td><td>865</td><td>4%</td></tr>
+<tr><td>Normal day</td><td>Quiet, plus 2 devices open about 4 h with 3 cold starts each (600), the status listener (240), one manual refresh (105 + 140 delivered), 10 chart opens at H = 150 (1,520) and one visible tab for 4 h (240).</td><td><strong>9,889</strong></td><td>20%</td><td>1,050</td><td>5%</td></tr>
+<tr><td>Heavy day</td><td>Quiet, plus 4 always-open clients (listener 2,880, 6 cold starts each 2,400), 5 manual refreshes (525 + 1,400 delivered), the daily run delivered to 4 clients (280), 40 chart opens at H = 250 (10,080), one visible tab all day (1,440).</td><td><strong>26,049</strong></td><td>52%</td><td>1,600</td><td>8%</td></tr>
+<tr><td>Bad day</td><td>Heavy, plus a first or rebuilt backup copy on 2 PCs (up to 10,000 + N each), or a backup that fails after reading and retries.</td><td><strong>46,000 and up</strong></td><td>90% and up</td><td>1,600</td><td>8%</td></tr>
+</tbody></table></div>
+<p><strong>So:</strong> steady state is 7,000-26,000, under the limit. A day over 50,000 needs a spike source (section 6, row "backup") or a source outside this repository. Writes cannot reach their limit in normal use.</p>
+<h2 id="quota-out">6. When the quota runs out</h2>
+<p>The questions of this item: which errors are caught, what the user sees, whether data is lost or a write is silently dropped, and whether a retry loop makes it worse.</p>
+<div class="tw"><table class="wide">
+<thead><tr><th>Who</th><th>What happens</th><th>Lost data?</th><th>Label</th></tr></thead>
+<tbody>
+<tr><td>lt-prices, the 04:00 daily run</td><td><code>service/firestoreRest.ts</code> turns a 429 / RESOURCE_EXHAUSTED into a thrown <code>refused('write', ...)</code> (no retry, 30 s timeout). <code>service/refresh.ts:540-553</code> records the run as failed and rethrows. The desktop-kit host wrote "done today" <strong>before</strong> running the job and does not retry a failed one that day. <strong>The day's prices are missed:</strong> a gap in every set's history and a stale quote until the next run. <strong>No retry loop.</strong></td><td>No data lost; one day of prices missed.</td><td>[code]</td></tr>
+<tr><td>lt-prices, the request worker</td><td><code>service/worker.ts:96-98</code> warns once (deduplicated), but the 15 s poll and the 2-minute heartbeat keep firing against a quota that is out, with no backoff and no use of the quota state. It is wasteful, not harmful: a refused call does no work.</td><td>No.</td><td>[code]</td></tr>
+<tr><td>lt-backup (05:00)</td><td>The only real retry loop. A failed run is tried again every 30 minutes from 05:00 until it succeeds or midnight (desktop-kit <code>BACKUP_RETRY_MS</code>, about 38 attempts a day). While the quota is out each attempt is refused early and costs little, and it heals itself after the 09:00 reset. <strong>It becomes costly when a run fails after it has read a lot</strong> (a late error, an unreadable body, a write failure on the PC): the rows read are thrown away and read again, up to the 10,000-read budget plus N per attempt, which can use the whole day's quota on its own. Both knobs (<code>retryMs</code>, <code>budget</code>) are options this app does not set (<code>service/backupService.ts:131-142</code>).</td><td>No (the older copies stay).</td><td>[code] for the loop, [inferred] for the cost; confirm with the service log ("the backup failed:") and the last run's <code>reads</code>.</td></tr>
+<tr><td>Website, installed Chrome app, phone: the sets listener</td><td><code>classifyFirebaseError</code> (<code>src/lib/dataHealth.ts:65-66</code>) maps resource-exhausted to <code>quota-exceeded</code>. In Auto the page switches to the desktop's Drive copy when a Drive session exists; otherwise it shows the red banner "Firebase's daily free quota is used up" with a "Use my desktop's copy" button. <code>useSets</code> falls back to the cached sets (<code>localStorage cachedSets</code>) and shows a generic error text, because <code>handleFirestoreError</code> (<code>src/lib/dataErrors.ts</code>) does not name resource-exhausted. The SDK ends a listener that errors, so the page recovers by the 5-minute probe (only after a switch) or a reload.</td><td>No. Shows the last cached sets.</td><td>[code] for the page; [inferred] for the SDK ending the listener.</td></tr>
+<tr><td>Edits made while the quota is out</td><td>The SDK keeps unsent writes in its offline queue (IndexedDB on the website and phone) and retries with backoff, so they are not dropped. But an <code>await updateDoc(...)</code> does not finish until the server accepts it, so a batch refresh run from the page (<code>App.tsx:809-833</code>, <code>Promise.allSettled</code>) can stay "busy" until the reset or until the tab is closed, with no message that explains why.</td><td>Not lost. May hang.</td><td>[inferred]</td></tr>
+<tr><td>Sign-in</td><td><code>hasAccess</code> (<code>src/data/firebaseSession.ts:70-77</code>) counts any error except permission-denied as allowed, so a quota error does not sign anyone out. Sign-out keeps the offline copy when edits are unsent.</td><td>No.</td><td>[code]</td></tr>
+<tr><td>Outside callers (BrickBudget)</td><td><code>GET /api/planned-sets/:token</code> (<code>lib/server-api.ts:2386-2430</code>) turns any non-200 from Firestore, including 429, into a 502 "Could not read the planned list". BrickBudget cannot book purchases from the list while the quota is out.</td><td>No.</td><td>[code]</td></tr>
+<tr><td>Dead code</td><td>The page's 04:00 scheduler (<code>App.tsx</code> about 960-1034), <code>firestoreChannel</code> and <code>dailyRunAction</code> (30-minute retry) are gated on <code>isDesktopApp</code>, which is always false now, so they cannot make anything worse.</td><td>-</td><td>[code]</td></tr>
+</tbody></table></div>
+<p><strong>Does a retry loop make it worse?</strong> The daily run does not retry. The request worker polls at a constant rate whatever the quota says (row 1, wasteful but not growing). <strong>Only lt-backup has a real loop</strong>, and it is bounded only by the 30-minute interval, so a failing-after-reading backup is the one thing in the code that can multiply cost.</p>
+<h2 id="combined">7. How much the fixes save together</h2>
+<div class="tw"><table>
+<thead><tr><th>Day</th><th>Today</th><th>After FIX-1 A + FIX-2 + FIX-3</th><th>After FIX-1 B + FIX-2 + FIX-3</th><th>Also with FIX-7</th></tr></thead>
+<tbody>
+<tr><td>Quiet</td><td>7,044</td><td>about 3,400</td><td>about 2,000</td><td>same</td></tr>
+<tr><td>Normal</td><td>9,889</td><td>about 5,800</td><td>about 4,400</td><td>about 4,400 (A) / 3,000 (B)</td></tr>
+<tr><td>Heavy</td><td>26,049</td><td>about 18,100</td><td>about 16,700</td><td>about 9,100 (A) / 7,700 (B)</td></tr>
+</tbody></table></div>
+<p>FIX-4 (backup guard) saves nothing on a healthy day. It caps the one case that can cost tens of thousands, so it is insurance, not a saving. The savings of FIX-5 and FIX-6 are small per day and are listed in the cards.</p>
+<h2 id="fixes">8. Fix proposals, and your pick</h2>
+<p>Pick one option per fix and add a comment if you want (every comment is optional). Each fix is queued as a work item <code>LT.FIRESTORE-QUOTA.FIX-&lt;n&gt;</code> that <strong>waits for your pick on this page</strong> (it needs a decision). "Chrome app" says whether the fix reaches the installed Chrome app (the website installed from Chrome, plus its local services), as your rule requires the Chrome app to act like the old desktop app. The suggested order is FIX-2, FIX-1, FIX-4, FIX-3, FIX-8, FIX-7, FIX-5, FIX-6, FIX-9.</p>
+<section class="fix" id="FIX-1">
+<h3>FIX-1: Slow the lt-prices request poll</h3>
+<p class="sugg">Cheap and safe: do option A at least.</p>
+<dl>
+<dt>What</dt><dd>The price service polls Firestore for pending refresh requests every 15 s all day (<code>POLL_MS</code> in <code>service/worker.ts:27</code>; the query at line 80, the timer at line 105). <strong>A:</strong> poll every 30 s (still under the website's 45 s claim timeout, so no kit change). <strong>B:</strong> poll every 60 s and raise the claim timeout in desktop-kit's jobs (<code>claimTimeoutMs</code>, 45 s) to 90 s, which needs a desktop-kit release and a new vendored tgz. <strong>C:</strong> A, plus a 5-minute poll between 00:00 and 07:00 local, when nobody asks.</dd>
+<dt>Saves</dt><dd>A: <strong>2,880 reads a day</strong>. B: <strong>4,320</strong>. C: A plus about <strong>750</strong>. The saving does not depend on N and is paid every day on the lease PC.</dd>
+<dt>Risk</dt><dd>Low. A hand-off waits up to 30 s (A) or 60 s (B) to be noticed. A request not claimed within the website's 45 s window falls back to Gemini, as it already does when the service is busy. Under C a request at night may wait up to 5 minutes and fall back.</dd>
+<dt>Chrome app</dt><dd>Yes: this is the Chrome app's own local service (lt-prices), which serves the website, the installed Chrome app and the phone alike. No page change.</dd>
+</dl>
+<fieldset><legend>Your pick for FIX-1</legend>
+<label class="opt"><input type="radio" name="pick-FIX-1" value="A: poll every 30 s" data-q="LT.FIRESTORE-QUOTA.FIX-1"> A: poll every 30 s</label>
+<label class="opt"><input type="radio" name="pick-FIX-1" value="B: poll every 60 s and raise the kit claim timeout to 90 s" data-q="LT.FIRESTORE-QUOTA.FIX-1"> B: poll every 60 s and raise the kit claim timeout to 90 s</label>
+<label class="opt"><input type="radio" name="pick-FIX-1" value="C: A, and 5 minutes between 00:00 and 07:00" data-q="LT.FIRESTORE-QUOTA.FIX-1"> C: A, and 5 minutes between 00:00 and 07:00</label>
+<label class="opt"><input type="radio" name="pick-FIX-1" value="Later" data-q="LT.FIRESTORE-QUOTA.FIX-1"> Later</label>
+<label class="opt"><input type="radio" name="pick-FIX-1" value="Skip" data-q="LT.FIRESTORE-QUOTA.FIX-1"> Skip</label>
+</fieldset>
+<label class="cm">Comment on FIX-1 (optional)
+<textarea data-c="LT.FIRESTORE-QUOTA.FIX-1" rows="2" placeholder="Anything you want me to know about FIX-1"></textarea></label>
+</section>
+<section class="fix" id="FIX-2">
+<h3>FIX-2: Remember the account in the lt-prices service</h3>
+<p class="sugg">Cheap, low risk. Do it.</p>
+<dl>
+<dt>What</dt><dd>Each heartbeat (<code>service/worker.ts:61</code>) and each idle <code>/status</code> call (<code>service/refresh.ts:194,576</code>, <code>loadAccount</code>) reads <code>localService/lego-tracker</code> to find the account. Keep the account in memory for 30 minutes, refresh it when the website names an account (POST <code>/account</code>, <code>setAccount</code>) and when it is missing. <strong>No-code alternative today:</strong> set the non-secret environment variable <code>BRICK_TRACKER_UID</code> on the lease PC; the service already prefers it and then makes no such read.</dd>
+<dt>Saves</dt><dd><strong>720 reads a day</strong> (the heartbeat) plus <strong>60 per visible tab-hour</strong> (up to 1,440 for a tab visible 24 h). Nothing else changes.</dd>
+<dt>Risk</dt><dd>Low. The uid can be up to 30 minutes stale after the user switches account, unless <code>setAccount</code> clears it (it must).</dd>
+<dt>Chrome app</dt><dd>Yes: the Chrome app's own local service (lt-prices). No page change.</dd>
+</dl>
+<fieldset><legend>Your pick for FIX-2</legend>
+<label class="opt"><input type="radio" name="pick-FIX-2" value="Do it in code" data-q="LT.FIRESTORE-QUOTA.FIX-2"> Do it in code</label>
+<label class="opt"><input type="radio" name="pick-FIX-2" value="I will set BRICK_TRACKER_UID myself (no code)" data-q="LT.FIRESTORE-QUOTA.FIX-2"> I will set BRICK_TRACKER_UID myself (no code)</label>
+<label class="opt"><input type="radio" name="pick-FIX-2" value="Later" data-q="LT.FIRESTORE-QUOTA.FIX-2"> Later</label>
+<label class="opt"><input type="radio" name="pick-FIX-2" value="Skip" data-q="LT.FIRESTORE-QUOTA.FIX-2"> Skip</label>
+</fieldset>
+<label class="cm">Comment on FIX-2 (optional)
+<textarea data-c="LT.FIRESTORE-QUOTA.FIX-2" rows="2" placeholder="Anything you want me to know about FIX-2"></textarea></label>
+</section>
+<section class="fix" id="FIX-3">
+<h3>FIX-3: Replace the live desktopStatus listener with a read on demand</h3>
+<p class="sugg">Do it after FIX-1 and FIX-2.</p>
+<dl>
+<dt>What</dt><dd><code>src/hooks/useDesktopWorker.ts:267-278</code> opens <code>watchDesktop(uid, ...)</code>, a live listener on <code>desktopStatus/&lt;uid&gt;</code>, in every signed-in client. The service writes that document every 2 minutes, so each open client reads it 30 times an hour. Replace the listener by a single <code>getDoc</code> when the tab becomes visible, right before a hand-off (<code>delegate</code>, so the answer is exact when it matters), and at most every 5 minutes while visible. <strong>Alternative or addition (kit-owned):</strong> a 4-minute heartbeat and a 10-minute online window halve both the writes and the fan-out.</dd>
+<dt>Saves</dt><dd>Up to <strong>720 reads a day per window open 24 h</strong> (30 an hour; a 4-hour window saves 120). With 4 always-open windows, 2,880 a day.</dd>
+<dt>Risk</dt><dd>Low to medium. The "PC online" indication can lag up to 5 minutes unless it is read at the click; the exact read before a hand-off keeps delegating correct. A missed "online" falls back to Gemini as today.</dd>
+<dt>Chrome app</dt><dd>Yes: shared page code, so the website, the installed Chrome app and the phone change together.</dd>
+</dl>
+<fieldset><legend>Your pick for FIX-3</legend>
+<label class="opt"><input type="radio" name="pick-FIX-3" value="Do it (on-demand read)" data-q="LT.FIRESTORE-QUOTA.FIX-3"> Do it (on-demand read)</label>
+<label class="opt"><input type="radio" name="pick-FIX-3" value="Do it and also ask for the slower kit heartbeat" data-q="LT.FIRESTORE-QUOTA.FIX-3"> Do it and also ask for the slower kit heartbeat</label>
+<label class="opt"><input type="radio" name="pick-FIX-3" value="Later" data-q="LT.FIRESTORE-QUOTA.FIX-3"> Later</label>
+<label class="opt"><input type="radio" name="pick-FIX-3" value="Skip" data-q="LT.FIRESTORE-QUOTA.FIX-3"> Skip</label>
+</fieldset>
+<label class="cm">Comment on FIX-3 (optional)
+<textarea data-c="LT.FIRESTORE-QUOTA.FIX-3" rows="2" placeholder="Anything you want me to know about FIX-3"></textarea></label>
+</section>
+<section class="fix" id="FIX-4">
+<h3>FIX-4: Cap the lt-backup retry rate and read budget</h3>
+<p class="sugg">Insurance against the one loop that can multiply cost. Do it.</p>
+<dl>
+<dt>What</dt><dd>desktop-kit's <code>startServiceBackup</code> retries a failed backup every 30 minutes until it succeeds (<code>retryMs</code> default 30 min, about 38 attempts a day from 05:00) and reads up to 10,000 history rows plus N per run (<code>budget</code>). <code>service/backupService.ts:131-142</code> sets neither. Set <code>retryMs</code> to 3 hours (at most 7 attempts a day) and <code>budget</code> to 3,000, so a first or rebuilt copy fills over several days instead of one. <strong>Optional kit change:</strong> stop after 3 failed attempts a day, and after a quota error wait until 09:05 central time.</dd>
+<dt>Saves</dt><dd><strong>Nothing on a healthy day (about 230 reads either way).</strong> The point: a backup that fails after reading can use the whole 50,000 on its own (38 attempts x up to 10,100 reads); with this fix the worst case per PC is about 21,700 (7 x 3,100), and about 9,300 with the 3-attempt kit change. A first copy no longer reads 10,000+ in one day.</dd>
+<dt>Risk</dt><dd>Low. The first full backup takes several days longer, and a failing backup is retried less often. The older copies stay either way.</dd>
+<dt>Chrome app</dt><dd>Yes: the Chrome app's own local service (lt-backup, one per PC). Nothing on the website or phone.</dd>
+</dl>
+<fieldset><legend>Your pick for FIX-4</legend>
+<label class="opt"><input type="radio" name="pick-FIX-4" value="Do it: retry every 3 h, budget 3,000" data-q="LT.FIRESTORE-QUOTA.FIX-4"> Do it: retry every 3 h, budget 3,000</label>
+<label class="opt"><input type="radio" name="pick-FIX-4" value="Do it and ask for the kit change (3 attempts a day, wait after a quota error)" data-q="LT.FIRESTORE-QUOTA.FIX-4"> Do it and ask for the kit change (3 attempts a day, wait after a quota error)</label>
+<label class="opt"><input type="radio" name="pick-FIX-4" value="Later" data-q="LT.FIRESTORE-QUOTA.FIX-4"> Later</label>
+<label class="opt"><input type="radio" name="pick-FIX-4" value="Skip" data-q="LT.FIRESTORE-QUOTA.FIX-4"> Skip</label>
+</fieldset>
+<label class="cm">Comment on FIX-4 (optional)
+<textarea data-c="LT.FIRESTORE-QUOTA.FIX-4" rows="2" placeholder="Anything you want me to know about FIX-4"></textarea></label>
+</section>
+<section class="fix" id="FIX-5">
+<h3>FIX-5: Service requests read only the named sets</h3>
+<p class="sugg">Small saving, low risk.</p>
+<dl>
+<dt>What</dt><dd><code>loadAccountData</code> (<code>service/refresh.ts:213</code>) reads every set of the account, and the run filters to the requested ids in memory (line 484). For a website request or a single card refresh that names k sets, read just those k with one <code>get</code> each and check that each belongs to the account (<code>userId</code>), because the service account is not held to the rules. The daily run and Refresh now still read all sets.</dd>
+<dt>Saves</dt><dd>About <strong>N - k reads per request</strong> (95 at N = 100 with one set named). Ten card refreshes a day: about 950 reads.</dd>
+<dt>Risk</dt><dd>Low. The <code>userId</code> check must stay (the service account bypasses the rules). A named id that is not found must be skipped, not fail the run.</dd>
+<dt>Chrome app</dt><dd>Yes: the Chrome app's own local service (lt-prices). No page change.</dd>
+</dl>
+<fieldset><legend>Your pick for FIX-5</legend>
+<label class="opt"><input type="radio" name="pick-FIX-5" value="Do it" data-q="LT.FIRESTORE-QUOTA.FIX-5"> Do it</label>
+<label class="opt"><input type="radio" name="pick-FIX-5" value="Later" data-q="LT.FIRESTORE-QUOTA.FIX-5"> Later</label>
+<label class="opt"><input type="radio" name="pick-FIX-5" value="Skip" data-q="LT.FIRESTORE-QUOTA.FIX-5"> Skip</label>
+</fieldset>
+<label class="cm">Comment on FIX-5 (optional)
+<textarea data-c="LT.FIRESTORE-QUOTA.FIX-5" rows="2" placeholder="Anything you want me to know about FIX-5"></textarea></label>
+</section>
+<section class="fix" id="FIX-6">
+<h3>FIX-6: Do not rewrite a set document when nothing changed</h3>
+<p class="sugg">Medium risk, medium saving: decide after the console numbers.</p>
+<dl>
+<dt>What</dt><dd>A priced set gets two writes every run: its <code>sets/{id}</code> document (with the server time) and a <code>priceHistory</code> row (<code>service/refresh.ts</code> priceSets, <code>priceRefreshWrites</code> in <code>src/lib/priceRefresh.ts</code>, shared with the page's own run at <code>App.tsx:809-833</code>). Write the set document only when something it shows changed (price, stock, title, image) and keep the history row every run (it carries the "checked at" time). Today every open client also reads each changed set document, and the planned list is rewritten after it.</dd>
+<dt>Saves</dt><dd>Up to <strong>P = 70 writes</strong> a run, <strong>70 reads per open client</strong> per run, <strong>70 rule reads</strong> if the page does the run, and 2 planned-list writes per open client. About 140-300 operations a day on a quiet day, up to 1,000+ on a heavy day.</dd>
+<dt>Risk</dt><dd>Medium. Check what reads the set's own "last checked" or <code>updatedAt</code> field in the UI before dropping the write (move it to the history row if so), and the <code>lastSynced</code> signature of the planned list.</dd>
+<dt>Chrome app</dt><dd>Yes: <code>priceRefreshWrites</code> is shared by the service (Chrome app) and the page (website, installed Chrome app, phone).</dd>
+</dl>
+<fieldset><legend>Your pick for FIX-6</legend>
+<label class="opt"><input type="radio" name="pick-FIX-6" value="Do it" data-q="LT.FIRESTORE-QUOTA.FIX-6"> Do it</label>
+<label class="opt"><input type="radio" name="pick-FIX-6" value="Later" data-q="LT.FIRESTORE-QUOTA.FIX-6"> Later</label>
+<label class="opt"><input type="radio" name="pick-FIX-6" value="Skip" data-q="LT.FIRESTORE-QUOTA.FIX-6"> Skip</label>
+</fieldset>
+<label class="cm">Comment on FIX-6 (optional)
+<textarea data-c="LT.FIRESTORE-QUOTA.FIX-6" rows="2" placeholder="Anything you want me to know about FIX-6"></textarea></label>
+</section>
+<section class="fix" id="FIX-7">
+<h3>FIX-7: Cache the price-history chart and read only new rows</h3>
+<p class="sugg">The best page-side saving; grows in value every day.</p>
+<dl>
+<dt>What</dt><dd><code>getPriceHistory</code> (<code>src/data/firestoreBackend.ts:153-161</code>) reads the whole history subcollection every time a chart is opened (<code>SetCard.tsx:269-285</code>), so a set with 150 rows costs 150 reads (plus 2 rule reads) per open, and the cost grows by 1 a day. Keep the rows per set in IndexedDB (or at least in memory for the session), and on open read only the rows newer than the newest cached one. Rows are create-only, so appending is sound. Optionally show the last 365 days first with a "load more".</dd>
+<dt>Saves</dt><dd><strong>150 to 365+ reads per chart open.</strong> Ten opens a day: 1,500 to 3,650 reads a day. Larger every day.</dd>
+<dt>Risk</dt><dd>Low to medium. The cache must be keyed by account and cleared on sign-out (as <code>cachedSets</code> is), and the query needs an index on the ordering field (check <code>firestore.indexes.json</code>).</dd>
+<dt>Chrome app</dt><dd>Yes: shared page code, so the website, the installed Chrome app and the phone change together.</dd>
+</dl>
+<fieldset><legend>Your pick for FIX-7</legend>
+<label class="opt"><input type="radio" name="pick-FIX-7" value="Do it (cache + new rows only)" data-q="LT.FIRESTORE-QUOTA.FIX-7"> Do it (cache + new rows only)</label>
+<label class="opt"><input type="radio" name="pick-FIX-7" value="Do it, and show the last 365 days with "load more"" data-q="LT.FIRESTORE-QUOTA.FIX-7"> Do it, and show the last 365 days with "load more"</label>
+<label class="opt"><input type="radio" name="pick-FIX-7" value="Later" data-q="LT.FIRESTORE-QUOTA.FIX-7"> Later</label>
+<label class="opt"><input type="radio" name="pick-FIX-7" value="Skip" data-q="LT.FIRESTORE-QUOTA.FIX-7"> Skip</label>
+</fieldset>
+<label class="cm">Comment on FIX-7 (optional)
+<textarea data-c="LT.FIRESTORE-QUOTA.FIX-7" rows="2" placeholder="Anything you want me to know about FIX-7"></textarea></label>
+</section>
+<section class="fix" id="FIX-8">
+<h3>FIX-8: Behave well when the quota runs out: back off, retry the missed day, say it plainly</h3>
+<p class="sugg">No saving, but it turns a silent miss into a clear state.</p>
+<dl>
+<dt>What</dt><dd><strong>Service (lt-prices):</strong> on a 429 / RESOURCE_EXHAUSTED from <code>service/firestoreRest.ts</code>, remember "quota out until the next midnight Pacific time" (09:00 central European time), skip the poll and the heartbeat until then, show it in <code>/status</code>, and run the missed 04:00 daily <strong>once</strong> after the reset (the host marks the day done before running and never retries, so this needs its own <code>ctx.every</code> check). <strong>Page:</strong> map <code>resource-exhausted</code> in <code>handleFirestoreError</code> (<code>src/lib/dataErrors.ts</code>) to a clear sentence; reword the <code>quota-exceeded</code> steps in <code>src/lib/dataHealth.ts:151-157</code> (drop "this PC": say changes made here are kept in this browser and sent after the reset, about 09:00 central European time); show a notice when a page-side refresh stays pending; let the listener recover after the reset.</dd>
+<dt>Saves</dt><dd>No direct read saving (a refused call does no work). It stops a missed day of prices from staying missed and replaces the generic "Something went wrong" and the stuck "busy" refresh with a clear message.</dd>
+<dt>Risk</dt><dd>Low. The timezone maths (midnight in America/Los_Angeles) must be done with <code>Intl</code>, not a fixed offset.</dd>
+<dt>Chrome app</dt><dd>Yes: both the Chrome app's local services (lt-prices, lt-backup) and the shared page code (website, installed Chrome app, phone).</dd>
+</dl>
+<fieldset><legend>Your pick for FIX-8</legend>
+<label class="opt"><input type="radio" name="pick-FIX-8" value="Do it (service and page)" data-q="LT.FIRESTORE-QUOTA.FIX-8"> Do it (service and page)</label>
+<label class="opt"><input type="radio" name="pick-FIX-8" value="Service part only" data-q="LT.FIRESTORE-QUOTA.FIX-8"> Service part only</label>
+<label class="opt"><input type="radio" name="pick-FIX-8" value="Page part only" data-q="LT.FIRESTORE-QUOTA.FIX-8"> Page part only</label>
+<label class="opt"><input type="radio" name="pick-FIX-8" value="Later" data-q="LT.FIRESTORE-QUOTA.FIX-8"> Later</label>
+<label class="opt"><input type="radio" name="pick-FIX-8" value="Skip" data-q="LT.FIRESTORE-QUOTA.FIX-8"> Skip</label>
+</fieldset>
+<label class="cm">Comment on FIX-8 (optional)
+<textarea data-c="LT.FIRESTORE-QUOTA.FIX-8" rows="2" placeholder="Anything you want me to know about FIX-8"></textarea></label>
+</section>
+<section class="fix" id="FIX-9">
+<h3>FIX-9: Remove the dead desktop code that could wake up</h3>
+<p class="sugg">Low priority housekeeping; no saving.</p>
+<dl>
+<dt>What</dt><dd>After CHROME.RETIRE the Electron bridge is dead (<code>isDesktopApp</code> is always false), but code that reads it is still there: the page's 04:00 scheduler (<code>App.tsx</code> about 960-1034), <code>firestoreChannel</code>, <code>scheduleDailyRun</code> / <code>dailyRunAction</code> (a 30-minute retry), and likely <code>src/data/firestoreSync.ts</code> and <code>useDesktopSync</code>. Confirm each is unreachable, then remove it, with its specs.</dd>
+<dt>Saves</dt><dd>Nothing today. It removes code that would start a retry loop and local-copy sync if the flag were ever true by accident.</dd>
+<dt>Risk</dt><dd>Low, but it touches <code>App.tsx</code> widely (merge conflicts with other fixes). Do it last.</dd>
+<dt>Chrome app</dt><dd>Does not change the Chrome app's behaviour: it removes only paths that cannot run there.</dd>
+</dl>
+<fieldset><legend>Your pick for FIX-9</legend>
+<label class="opt"><input type="radio" name="pick-FIX-9" value="Do it" data-q="LT.FIRESTORE-QUOTA.FIX-9"> Do it</label>
+<label class="opt"><input type="radio" name="pick-FIX-9" value="Later" data-q="LT.FIRESTORE-QUOTA.FIX-9"> Later</label>
+<label class="opt"><input type="radio" name="pick-FIX-9" value="Skip" data-q="LT.FIRESTORE-QUOTA.FIX-9"> Skip</label>
+</fieldset>
+<label class="cm">Comment on FIX-9 (optional)
+<textarea data-c="LT.FIRESTORE-QUOTA.FIX-9" rows="2" placeholder="Anything you want me to know about FIX-9"></textarea></label>
+</section>
+<h2 id="need">9. What I need from you</h2>
+<ul>
+<li><strong>A screenshot of the Firebase console usage tab</strong> (Firestore, the database the app uses, "Usage": reads, writes and deletes a day for the last 7 to 30 days). It settles whether the app, the backup or something else is the spike, and whether FIX-4 is urgent. I did not read any key or credential for this and will not.</li>
+<li>If you can see it, the <strong>lt-backup last run</strong> on each PC where it runs (its status text or log: "the backup failed:", the run's reads and note). A first copy or a failing run shows up there.</li>
+<li>Whether <strong>another app uses the same Firebase project</strong> (the quota is per project; BrickBudget has its own, read in <code>src/lib/brickBudgetCloud.ts</code>).</li>
+<li>If a day in the console is far above 10,000: that date, and whether a new PC, a new browser profile or a backup rebuild happened then.</li>
+</ul>
+<h2 id="later">10. Not worth a fix, and what is left</h2>
+<ul>
+<li>Merging the planned list's two writes into one (<code>usePlannedList.ts:136-169</code>): 1-2 writes a burst, negligible against 20,000.</li>
+<li>The allowlist rule read (<code>firestore.rules:19-24</code>): it costs 1 read per request, but removing it needs custom claims or an Admin SDK, and this app has neither by design. Accepted.</li>
+<li>Everything under "not examined" in section 2.</li>
+<li>The numbers are estimates. The console screenshot turns them into facts and may reorder the picks above.</li>
+</ul>
+<div class="answer" id="your-answer">
+<h2 style="border:0;margin-top:0">Your answer</h2>
+<p>The text below updates as you pick. It holds every pick and every comment, each labelled by its question. Copy it into the chat, or save it as a file.</p>
+<label class="cm">Additional comments (optional)
+<textarea id="additional" rows="4" placeholder="Anything else, for any fix or for the whole report"></textarea></label>
+<textarea id="answer-out" class="out" readonly aria-label="Your answer as text"></textarea>
+<button id="copy" type="button">Copy answer</button><button id="save" type="button" class="alt">Save answer as a file</button><span class="status" id="save-status"></span>
+</div>
+</main>
+<script>
+(function(){
+  var QUESTIONS = [{"id":"LT.FIRESTORE-QUOTA.FIX-1","title":"Slow the lt-prices request poll","options":["A: poll every 30 s","B: poll every 60 s and raise the kit claim timeout to 90 s","C: A, and 5 minutes between 00:00 and 07:00","Later","Skip"]},{"id":"LT.FIRESTORE-QUOTA.FIX-2","title":"Remember the account in the lt-prices service","options":["Do it in code","I will set BRICK_TRACKER_UID myself (no code)","Later","Skip"]},{"id":"LT.FIRESTORE-QUOTA.FIX-3","title":"Replace the live desktopStatus listener with a read on demand","options":["Do it (on-demand read)","Do it and also ask for the slower kit heartbeat","Later","Skip"]},{"id":"LT.FIRESTORE-QUOTA.FIX-4","title":"Cap the lt-backup retry rate and read budget","options":["Do it: retry every 3 h, budget 3,000","Do it and ask for the kit change (3 attempts a day, wait after a quota error)","Later","Skip"]},{"id":"LT.FIRESTORE-QUOTA.FIX-5","title":"Service requests read only the named sets","options":["Do it","Later","Skip"]},{"id":"LT.FIRESTORE-QUOTA.FIX-6","title":"Do not rewrite a set document when nothing changed","options":["Do it","Later","Skip"]},{"id":"LT.FIRESTORE-QUOTA.FIX-7","title":"Cache the price-history chart and read only new rows","options":["Do it (cache + new rows only)","Do it, and show the last 365 days with \"load more\"","Later","Skip"]},{"id":"LT.FIRESTORE-QUOTA.FIX-8","title":"Behave well when the quota runs out: back off, retry the missed day, say it plainly","options":["Do it (service and page)","Service part only","Page part only","Later","Skip"]},{"id":"LT.FIRESTORE-QUOTA.FIX-9","title":"Remove the dead desktop code that could wake up","options":["Do it","Later","Skip"]}];
+  var KEY = 'lt-firestore-quota-answer-v1';
+  var out = document.getElementById('answer-out');
+  var extra = document.getElementById('additional');
+  var status = document.getElementById('save-status');
+  function pickOf(id){
+    var r = document.querySelector('input[type=radio][data-q="'+id+'"]:checked');
+    return r ? r.value : '(no pick)';
+  }
+  function commentOf(id){
+    var t = document.querySelector('textarea[data-c="'+id+'"]');
+    return t && t.value.trim() ? t.value.trim() : '(none)';
+  }
+  function build(){
+    var lines = [];
+    lines.push('Answer to LT.FIRESTORE-QUOTA.CHECK (docs/reports/firestore-quota.html)');
+    lines.push('Date: ' + new Date().toISOString());
+    lines.push('');
+    QUESTIONS.forEach(function(q){
+      lines.push(q.id + ' - ' + q.title);
+      lines.push('  Pick: ' + pickOf(q.id));
+      lines.push('  Comment: ' + commentOf(q.id));
+      lines.push('');
+    });
+    lines.push('Additional comments:');
+    lines.push(extra.value.trim() ? extra.value.trim() : '(none)');
+    return lines.join('\n');
+  }
+  function saveLocal(){
+    var state = {picks:{},comments:{},extra:extra.value};
+    QUESTIONS.forEach(function(q){
+      var r = document.querySelector('input[type=radio][data-q="'+q.id+'"]:checked');
+      if(r) state.picks[q.id] = r.value;
+      var t = document.querySelector('textarea[data-c="'+q.id+'"]');
+      if(t) state.comments[q.id] = t.value;
+    });
+    try{ localStorage.setItem(KEY, JSON.stringify(state)); }catch(e){}
+  }
+  function refresh(){ out.value = build(); saveLocal(); }
+  function restore(){
+    var raw; try{ raw = localStorage.getItem(KEY); }catch(e){ raw = null; }
+    if(!raw) return;
+    var s; try{ s = JSON.parse(raw); }catch(e){ return; }
+    QUESTIONS.forEach(function(q){
+      var v = s.picks && s.picks[q.id];
+      if(v){
+        var rs = document.querySelectorAll('input[type=radio][data-q="'+q.id+'"]');
+        for(var i=0;i<rs.length;i++){ if(rs[i].value===v) rs[i].checked = true; }
+      }
+      var t = document.querySelector('textarea[data-c="'+q.id+'"]');
+      if(t && s.comments && s.comments[q.id]) t.value = s.comments[q.id];
+    });
+    if(s.extra) extra.value = s.extra;
+  }
+  document.addEventListener('input', refresh);
+  document.addEventListener('change', refresh);
+  document.getElementById('copy').addEventListener('click', function(){
+    refresh();
+    var done = function(){ status.textContent = 'Copied.'; };
+    if(navigator.clipboard && navigator.clipboard.writeText){
+      navigator.clipboard.writeText(out.value).then(done, function(){ out.select(); document.execCommand('copy'); done(); });
+    } else { out.select(); document.execCommand('copy'); done(); }
+  });
+  document.getElementById('save').addEventListener('click', function(){
+    refresh();
+    var blob = new Blob([out.value], {type:'text/plain'});
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'firestore-quota-answer.txt';
+    document.body.appendChild(a); a.click(); a.remove();
+    status.textContent = 'Saved as firestore-quota-answer.txt.';
+  });
+  restore();
+  refresh();
+})();
+</script>
+</body>
+</html>
