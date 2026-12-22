@@ -26,16 +26,16 @@ with the orchestrator, `aao docs find <words>`, then `aao docs get <id>#<section
   - [Making the icons again](design/logo-minifigs/README.md#making-the-icons-again) 210
   - [What is where](design/logo-minifigs/README.md#what-is-where) 120
   - [The darker shade](design/logo-minifigs/README.md#the-darker-shade) 120
-- [docs/reports/firestore-quota.md](reports/firestore-quota.md) (7.4k): Work item LT.FIRESTORE-QUOTA.CHECK, 22 Dec 2026.
-  - [1. The short answer](reports/firestore-quota.md#1-the-short-answer) 540
-  - [2. What I did, and what I did not](reports/firestore-quota.md#2-what-i-did-and-what-i-did-not) 340
-  - [3. The limits, how they are billed, and my assumptions](reports/firestore-quota.md#3-the-limits-how-they-are-billed-and-my-assumptions) 560
-  - [4. The biggest users, with file and line](reports/firestore-quota.md#4-the-biggest-users-with-file-and-line) 1k
-  - [5. Scenario totals](reports/firestore-quota.md#5-scenario-totals) 300
-  - [6. When the quota runs out](reports/firestore-quota.md#6-when-the-quota-runs-out) 1.1k
-  - [7. How much the fixes save together](reports/firestore-quota.md#7-how-much-the-fixes-save-together) 150
-  - [8. Fix proposals, and your pick](reports/firestore-quota.md#8-fix-proposals-and-your-pick) 3k
-  - [9. What I need from you](reports/firestore-quota.md#9-what-i-need-from-you) 210
+- [docs/reports/firestore-quota.md](reports/firestore-quota.md) (10k): Work item LT.FIRESTORE-QUOTA.CHECK, 22 Dec 2026.
+  - [1. The short answer](reports/firestore-quota.md#1-the-short-answer) 900
+  - [2. What I did, and what I did not](reports/firestore-quota.md#2-what-i-did-and-what-i-did-not) 850
+  - [3. The limits, how they are billed, and my assumptions](reports/firestore-quota.md#3-the-limits-how-they-are-billed-and-my-assumptions) 740
+  - [4. The biggest users, with file and line](reports/firestore-quota.md#4-the-biggest-users-with-file-and-line) 1.4k
+  - [5. Scenario totals](reports/firestore-quota.md#5-scenario-totals) 420
+  - [6. When the quota runs out](reports/firestore-quota.md#6-when-the-quota-runs-out) 1.6k
+  - [7. How much the fixes save together](reports/firestore-quota.md#7-how-much-the-fixes-save-together) 430
+  - [8. Fix proposals, and your pick](reports/firestore-quota.md#8-fix-proposals-and-your-pick) 3.7k
+  - [9. What I need from you](reports/firestore-quota.md#9-what-i-need-from-you) 270
   - [10. Not worth a fix, and what is left](reports/firestore-quota.md#10-not-worth-a-fix-and-what-is-left) 130
 - [security_spec.md](../security_spec.md) (2.1k): A Lego set document must have a userId that matches the authenticated user.
   - [Data Invariants](../security_spec.md#data-invariants) 540
