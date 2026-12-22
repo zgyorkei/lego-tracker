@@ -560,7 +560,12 @@ exclusive.
   the account's documents (its sets with their price history, settings,
   planned list, registries with reservations). Price rows are create-only with
   the server's `createdAt`, so a set's history is read whole once and then only
-  its new rows, within a 10,000-read budget a run. The account is
+  its new rows, within a 3,000-read budget a run (`BACKUP_READ_BUDGET`; a
+  first or rebuilt copy takes a few days, the rest waits for the next run) and
+  a failed run is tried again every 3 hours (`BACKUP_RETRY_MS`), both given to
+  the kit's `startServiceBackup` in `startBackup` and tighter than its
+  defaults (10,000 reads, 30 minutes), so a failing day costs a bounded part
+  of Firestore's free 50,000 reads. The account is
   `BRICK_TRACKER_UID`, else `localService/lego-tracker`'s uid (what the
   Chrome app named to `lt-prices`); the folder is `BRICK_TRACKER_BACKUP_DIR`,
   else the service's own. A mass drop keeps the copy before it for good.

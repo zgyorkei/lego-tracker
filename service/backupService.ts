@@ -56,6 +56,27 @@ export const DATABASE_UNUSABLE = `${DATABASE_VARIABLE} is set, but it is not a F
 export const NO_ACCOUNT =
   'No account to back up yet: set BRICK_TRACKER_UID on this PC, or open Brick Tracker on a PC where the price refresh service runs';
 
+/**
+ * How soon a failed run is tried again, 3 hours (LT.FIRESTORE-QUOTA.FIX-4).
+ * desktop-kit's own default is 30 minutes, which from 05:00 means about 38
+ * attempts a day while it keeps failing, and a run that fails after its reads
+ * has already spent them: each attempt would read everything since the last
+ * good copy again, against Firestore's free 50,000 reads a day (reset at
+ * midnight Pacific time). 3 hours leaves 7 attempts from 05:00 to midnight,
+ * still enough to catch up once Firestore or the network is back.
+ */
+export const BACKUP_RETRY_MS = 3 * 60 * 60 * 1000;
+/**
+ * The most history reads one run makes, 3,000 (LT.FIRESTORE-QUOTA.FIX-4;
+ * desktop-kit's default is 10,000). A first or rebuilt copy reads each set's
+ * price history whole, which can be most of a day's free reads on every PC
+ * running the service. The kit stops reading when the budget is spent and
+ * carries the rest to the next day's run ("subcollections for a later run"),
+ * so a first copy takes a few days instead of one big day. A healthy day only
+ * reads each set's new rows (about 230 reads), far below it.
+ */
+export const BACKUP_READ_BUDGET = 3_000;
+
 /** What the backup says when there is no way to Firestore (the resolver's words are the services' own). */
 export const BACKUP_MESSAGES: TargetMessages = {
   notSetUp: NOT_SET_UP,
@@ -136,6 +157,8 @@ export function startBackup(ctx: ServiceContext, env: Env = process.env) {
     spec: backupSpec,
     root: backupRoot(env),
     at: BACKUP_AT,
+    retryMs: BACKUP_RETRY_MS,
+    budget: BACKUP_READ_BUDGET,
     noAccount: NO_ACCOUNT,
   });
   return { stop: backup.stop, http: backup.http };
