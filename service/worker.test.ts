@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { HEARTBEAT_MS } from '../src/lib/desktopWorker';
+import { CLAIM_TIMEOUT_MS, HEARTBEAT_MS, STALE_PENDING_MS } from '../src/lib/desktopWorker';
 import type { LastRun } from './refresh';
 import { memoryStore } from './testStore';
 import { POLL_MS, startRequestWorker } from './worker';
@@ -24,7 +24,11 @@ describe("the local service's worker for the website", () => {
     requestedAt: new Date(Date.now() - secondsAgo * 1000).toISOString(),
   });
 
-  function setup(seed: Record<string, Record<string, unknown>> = {}, account: string | null = uid) {
+  function setup(
+    seed: Record<string, Record<string, unknown>> = {},
+    account: string | null = uid,
+    pollMs?: number
+  ) {
     const mem = memoryStore(seed);
     const controller = new AbortController();
     let finish: (() => void) | null = null;
@@ -45,6 +49,7 @@ describe("the local service's worker for the website", () => {
       log,
       signal: controller.signal,
       now: () => new Date(),
+      pollMs,
     });
     return { ...mem, controller, job, runRequest, log, worker, finish: () => finish?.() };
   }
@@ -106,7 +111,48 @@ describe("the local service's worker for the website", () => {
     expect(queries).toHaveLength(polls);
   });
 
-  it('says once, not every 15 s, that Firestore is out of reach', async () => {
+  it("reads the pending requests once a minute, inside the website's claim wait (LT.FIRESTORE-QUOTA.FIX-1)", async () => {
+    expect(POLL_MS).toBe(60_000);
+    // a request made just after a poll is seen by the next one, before the website gives up on it
+    expect(POLL_MS).toBeLessThan(CLAIM_TIMEOUT_MS);
+    const { queries, worker, controller } = setup();
+    await worker.started;
+    expect(queries).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(POLL_MS - 1);
+    expect(queries).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(queries).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(POLL_MS);
+    expect(queries).toHaveLength(3);
+    controller.abort();
+  });
+
+  it('still hands over a request that waited out a whole poll, but not one the website has given up on', async () => {
+    // seen by the next poll at up to POLL_MS old, inside the 90 s claim wait and the 105 s stale window
+    const waited = Math.round(POLL_MS / 1000) + 30;
+    const gone = Math.round(STALE_PENDING_MS / 1000) + 5;
+    const { runRequest, worker, controller, finish } = setup({
+      'refreshRequests/waited': pending(waited),
+      'refreshRequests/gone': pending(gone),
+    });
+    await worker.started;
+    expect(runRequest.mock.calls.map((c) => c[0])).toEqual(['waited']);
+    finish();
+    controller.abort();
+  });
+
+  it('polls as often as the caller says (the default is only the default)', async () => {
+    const { queries, worker, controller } = setup({}, uid, 5_000);
+    await worker.started;
+    expect(queries).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(queries).toHaveLength(2);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(queries).toHaveLength(4);
+    controller.abort();
+  });
+
+  it('says once, not every poll, that Firestore is out of reach', async () => {
     const { store, log, worker, controller } = setup();
     store.where = async () => {
       throw new Error('fetch failed');

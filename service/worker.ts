@@ -5,8 +5,8 @@
 //
 //   - desktopStatus/{uid} { lastSeenAt } every 2 minutes, so the website hands
 //     its refreshes over instead of asking Gemini;
-//   - the account's pending refreshRequests, read every 15 s (REST has no
-//     listener; the website waits 45 s for a claim), each handed to the job,
+//   - the account's pending refreshRequests, read every 60 s (REST has no
+//     listener; the website waits 90 s for a claim), each handed to the job,
 //     which claims it when its turn comes and runs it with the service's
 //     browser (service/refresh.ts). A desktop app's fixed-id 04:00 request is
 //     one of them.
@@ -24,7 +24,12 @@ import {
 import type { FirestoreRest } from './firestoreRest';
 import type { RefreshJob } from './refresh';
 
-export const POLL_MS = 15_000;
+/**
+ * How often the pending requests are read (LT.FIRESTORE-QUOTA.FIX-1: 15 s was 5,760 reads a day, 11.5% of the free
+ * 50,000; a minute is 1,440). It must stay below the website's claim wait (CLAIM_TIMEOUT_MS, 90 s in
+ * src/lib/desktopWorker.ts), or a request would be cancelled before the next poll could see it.
+ */
+export const POLL_MS = 60_000;
 
 export interface WorkerDeps {
   store: () => FirestoreRest;
@@ -45,7 +50,7 @@ export function startRequestWorker(deps: WorkerDeps) {
   let uid: string | null = null;
   // Handed to the job and not settled yet: a later poll leaves them alone.
   const handed = new Set<string>();
-  // Said once until it changes, not every 15 s while Firestore is out of reach.
+  // Said once until it changes, not every poll while Firestore is out of reach.
   let lastWarning = '';
   const warn = (what: string, e: unknown) => {
     const line = `${what} (${firstLine(e)})`;

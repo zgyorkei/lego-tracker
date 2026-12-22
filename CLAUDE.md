@@ -415,8 +415,11 @@ exclusive.
   website's hand-off and the daily request. The desktop's claim stays in
   `firestoreChannel`, at the head of the run queue it shares with the Drive
   mailbox (the kit's `serve` claims in a queue of its own). Change the protocol
-  in the kit. The website falls back to Gemini when the desktop
-  is offline, does not claim within 45 s, or fails. Through Drive the
+  in the kit, except the claim timeout: this app waits 90 s for a claim, not
+  the kit's 45 s (`TIMING` in `desktopWorker.ts`, given to every helper and to
+  `createJobs`, because the service polls once a minute and a 45 s wait would
+  cancel requests it had not yet seen). The website falls back to Gemini when
+  the desktop is offline, does not claim within 90 s, or fails. Through Drive the
   request is a `refresh` op (`DriveBackend.delegateRefresh`): replies polled
   every 5 s, the ops file removed if the desktop has not started in 60 s,
   and the Gemini run's writes held (`hold()`) and sent as one batch. `handleBatchRefresh`
@@ -427,11 +430,13 @@ exclusive.
 - **The local service is the website's scraper too** (CHROME.LT.WORKER,
   Firestore only, no Drive): `service/worker.ts` writes the same heartbeat
   every 2 minutes and reads the account's pending `refreshRequests` every
-  15 s (REST has no listener; userId and status, equality only, so no
-  composite index). `RefreshJob.runRequest` claims one only when its turn
+  60 s (`POLL_MS`; REST has no listener; userId and status, equality only, so no
+  composite index; 15 s was 5,760 reads a day, 11.5% of Firestore's free
+  50,000, so the poll stays below the 90 s claim wait and no faster).
+  `RefreshJob.runRequest` claims one only when its turn
   in the one-browser queue comes (a single write on the version it read,
   the REST form of the transaction), so a busy service lets the website
-  fall back at 45 s like a busy desktop. Details go through
+  fall back at 90 s like a busy desktop. Details go through
   `setDetailsViaBrowser` / `minifiguresViaBrowser` / `scrapeSetImages`
   (the routes' browser path) and `detailsRefreshWrites`
   (`src/lib/detailsRefresh.ts`, shared with App), and set writes keep to

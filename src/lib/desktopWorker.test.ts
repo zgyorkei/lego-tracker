@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import type { Firestore } from 'firebase/firestore';
 import type { JobsApi } from 'desktop-kit/sync/jobs';
 import {
@@ -77,6 +77,12 @@ describe('shouldClaim', () => {
       false
     );
   });
+  it('still claims a request the service has not polled for yet: it polls once a minute, the website waits 90 s', () => {
+    // up to a minute old when a poll first sees it, and the website has not given up before 90 s
+    expect(shouldClaim({ status: 'pending', requestedAt: ago(60_000) }, now)).toBe(true);
+    expect(shouldClaim({ status: 'pending', requestedAt: ago(100_000) }, now)).toBe(true);
+    expect(shouldClaim({ status: 'pending', requestedAt: ago(110_000) }, now)).toBe(false);
+  });
 });
 
 describe('dailyRunAction', () => {
@@ -148,7 +154,7 @@ describe('request lifecycle', () => {
 });
 
 describe("the protocol is desktop-kit's, with this app's numbers and names", () => {
-  it('keeps the timings and the daily id as they were', () => {
+  it("keeps the kit's timings and the daily id, but waits 90 s for a claim (the service polls every minute)", () => {
     expect([
       HEARTBEAT_MS,
       ONLINE_WINDOW_MS,
@@ -156,7 +162,7 @@ describe("the protocol is desktop-kit's, with this app's numbers and names", () 
       RUN_TIMEOUT_MS,
       STALE_PENDING_MS,
       DAILY_RETRY_MS,
-    ]).toEqual([120_000, 300_000, 45_000, 2_700_000, 60_000, 1_800_000]);
+    ]).toEqual([120_000, 300_000, 90_000, 2_700_000, 105_000, 1_800_000]);
     expect(dailyRequestId('AbC123xyz', '2026-10-26')).toBe('daily-AbC123xyz-2026-10-26');
     expect(requestSetIds(['a', 'b', 'a'])).toEqual(['a', 'b']);
   });
@@ -271,6 +277,35 @@ describe('refreshJobs: desktop-kit jobs on refreshRequests and desktopStatus', (
     f.update(path, { status: 'done', finishedAt: new Date().toISOString() });
     expect(await outcome).toBe('done');
     expect(f.writes.at(-1)).toEqual({ op: 'delete', path });
+  });
+
+  it('gives the jobs this app timing and waits the whole 90 s for a claim before it cancels', async () => {
+    const f = fakeFirestore();
+    expect(refreshJobs(f.api, db).timing).toMatchObject({
+      claimTimeoutMs: 90_000,
+      runTimeoutMs: RUN_TIMEOUT_MS,
+      heartbeatMs: HEARTBEAT_MS,
+    });
+    vi.useFakeTimers();
+    try {
+      const jobs = refreshJobs(f.api, db);
+      let outcome: string | undefined;
+      const done = jobs
+        .delegate('uid', 'prices', { setIds: ['a'] }, new Date().toISOString())
+        .then((o) => {
+          outcome = o;
+        });
+      // the kit's own 45 s has gone by: a service that polls once a minute may still claim it
+      await vi.advanceTimersByTimeAsync(CLAIM_TIMEOUT_MS - 1);
+      expect(f.writes.map((w) => w.op)).toEqual(['set']);
+      expect(outcome).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(1);
+      await done;
+      expect(outcome).toBe('unavailable');
+      expect(f.writes.some((w) => w.op === 'update' && w.data?.status === 'cancelled')).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('writes nothing for a desktop not seen lately, and reads the heartbeat from desktopStatus', async () => {

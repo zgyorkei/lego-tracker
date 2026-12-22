@@ -434,7 +434,7 @@ export function createRefreshJob(deps: RefreshDeps) {
   /**
    * One run, after the one before it (a refresh drives one browser). Rejects
    * when it failed. A website's request (`requestId`) is claimed only when its
-   * turn comes, so a website waiting on a busy service gives up after 45 s and
+   * turn comes, so a website waiting on a busy service gives up after 90 s and
    * uses its own path, as with a busy desktop app; one it could not claim ends
    * as skipped and is not recorded.
    */

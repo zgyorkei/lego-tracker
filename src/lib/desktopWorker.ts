@@ -36,6 +36,7 @@ import {
   type DailyJobAction,
   type JobOutcome,
   type JobStatus,
+  type JobTiming,
   type JobsApi,
 } from 'desktop-kit/sync/jobs';
 import { SCRAPER_UNAVAILABLE_STATUS } from '../../lib/scraperErrors';
@@ -43,16 +44,25 @@ import { SCRAPER_UNAVAILABLE_STATUS } from '../../lib/scraperErrors';
 export const DESKTOP_STATUS_COLLECTION = 'desktopStatus';
 export const REFRESH_REQUESTS_COLLECTION = 'refreshRequests';
 
+/**
+ * desktop-kit's timing with this app's claim timeout (LT.FIRESTORE-QUOTA.FIX-1): the price service reads the
+ * pending requests once a minute (service/worker.ts POLL_MS, REST has no listener), so the website waits 90 s for
+ * a claim, not the kit's 45 s, which suits a listener that sees a request at once. The kit's default stays as it is
+ * for the other apps; every helper and `createJobs` below is given this timing, so the page's wait, the daily
+ * run's stale window and the service's claim rule agree.
+ */
+const TIMING: JobTiming = { ...JOB_TIMING, claimTimeoutMs: 90 * 1000 };
+
 /** How often the desktop app says it is alive. */
-export const HEARTBEAT_MS = JOB_TIMING.heartbeatMs;
+export const HEARTBEAT_MS = TIMING.heartbeatMs;
 /** A desktop not seen for this long is treated as offline. */
-export const ONLINE_WINDOW_MS = JOB_TIMING.onlineWindowMs;
+export const ONLINE_WINDOW_MS = TIMING.onlineWindowMs;
 /** How long the website waits for the desktop to claim a request. */
-export const CLAIM_TIMEOUT_MS = JOB_TIMING.claimTimeoutMs;
+export const CLAIM_TIMEOUT_MS = TIMING.claimTimeoutMs;
 /** How long the website waits for a claimed request to finish. */
-export const RUN_TIMEOUT_MS = JOB_TIMING.runTimeoutMs;
+export const RUN_TIMEOUT_MS = TIMING.runTimeoutMs;
 /** Pending requests older than this are never picked up (the website gave up). */
-export const STALE_PENDING_MS = stalePendingMs();
+export const STALE_PENDING_MS = stalePendingMs(TIMING);
 
 /** Matches the refreshRequests rule's cap. */
 export const MAX_REQUEST_SETS = 500;
@@ -84,13 +94,13 @@ export type DelegateOutcome = JobOutcome;
 
 /** Whether a desktop heartbeat is recent enough to hand it work (a clock slightly ahead still counts). */
 export const isDesktopOnline = (lastSeenAt: string | null | undefined, now = Date.now()): boolean =>
-  jobDesktopOnline(lastSeenAt, now);
+  jobDesktopOnline(lastSeenAt, now, TIMING);
 
 /** Whether the desktop should claim this request now. */
 export const shouldClaim = (
   req: Pick<RefreshRequest, 'status' | 'requestedAt'> | undefined,
   now = Date.now()
-): boolean => jobShouldClaim(req, now);
+): boolean => jobShouldClaim(req, now, TIMING);
 
 /** Whether a website that stopped waiting may cancel the request. */
 export const canCancel = (req: Pick<RefreshRequest, 'status'> | undefined): boolean =>
@@ -122,6 +132,7 @@ export const refreshJobs = (api: JobsApi, db: Firestore) =>
   createJobs<{ setIds: string[] }>(api, db, {
     statusCollection: DESKTOP_STATUS_COLLECTION,
     jobsCollection: REFRESH_REQUESTS_COLLECTION,
+    timing: TIMING,
     warn: (message, err) => console.warn(message, err),
   });
 
@@ -134,7 +145,7 @@ export const refreshJobs = (api: JobsApi, db: Firestore) =>
 // exactly one desktop run it, and every desktop sees when it is done.
 
 /** After a failed daily run, wait this long before trying again. */
-export const DAILY_RETRY_MS = JOB_TIMING.dailyRetryMs;
+export const DAILY_RETRY_MS = TIMING.dailyRetryMs;
 
 /** The day's request id; satisfies isValidId (Firebase uids are alphanumeric). */
 export const dailyRequestId = (uid: string, day: string) => dailyJobId(uid, day);
@@ -151,7 +162,7 @@ export type DailyRunAction = DailyJobAction;
 export const dailyRunAction = (
   existing: Pick<RefreshRequest, 'status' | 'requestedAt' | 'claimedAt' | 'finishedAt'> | undefined,
   now = Date.now()
-): DailyRunAction => dailyJobAction(existing, now);
+): DailyRunAction => dailyJobAction(existing, now, TIMING);
 
 /** Random request id (24 hex digits) that satisfies the rules' isValidId. */
 export const newRequestId = (): string => newJobId();
