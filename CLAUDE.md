@@ -411,7 +411,20 @@ exclusive.
   writes a heartbeat (`desktopStatus/{uid}`); the website hands "Update all"
   and card refreshes to it as `refreshRequests` docs, and the desktop claims
   and runs them with the normal refresh (`useDesktopWorker`,
-  `src/lib/desktopWorker.ts`). Claim and cancel are transactions, so only one
+  `src/lib/desktopWorker.ts`). **The website never watches the heartbeat**
+  (LT.FIRESTORE-QUOTA.FIX-3): a live listener on `desktopStatus/{uid}` cost
+  every open window one read per heartbeat (720 a day, of Firestore's free
+  50,000). `watchDesktopSeen` (`useDesktopWorker.ts`, logic in
+  `src/lib/desktopSeen.ts`) reads it with a plain `getDoc` when the page
+  becomes visible (not again within 60 s of the last read, against tab
+  flipping), then at most every 5 minutes while visible, never while hidden,
+  and `readNow` reads once more right before a hand-off (`delegate`) and
+  before `handleBatchRefresh`'s gate (`checkDesktop`, Firestore only), reusing
+  a read under 10 s old, so a PC that came online since is not missed. The "a
+  PC is online" state is the last value read, so it can lag up to 5 minutes;
+  a missed "online" falls back to Gemini as before. Do not put an `onSnapshot`
+  or the kit's `watchDesktop` on `desktopStatus` in page code
+  (`useDesktopWorker.test.ts` reads the hook's source for it). Claim and cancel are transactions, so only one
   side acts on a request. The protocol is desktop-kit's `desktop-kit/sync/jobs`
   (vendored as `vendor/desktop-kit-0.1.0.tgz`): `desktopWorker.ts` keeps this
   app's names, collections and payload over it, and `refreshJobs` gives the

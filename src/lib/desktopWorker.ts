@@ -125,8 +125,10 @@ export function newRequest(
 }
 
 /**
- * desktop-kit's jobs on this app's collections: the website's hand-off (watchDesktop, delegate) and the daily
- * request (scheduleDaily). Pass the set ids through requestSetIds.
+ * desktop-kit's jobs on this app's collections: the website's hand-off (delegate) and the daily request
+ * (scheduleDaily). The page does not use the kit's watchDesktop (a live listener, one read per heartbeat for every
+ * open window): it reads the heartbeat on demand, see watchDesktopSeen in hooks/useDesktopWorker.ts.
+ * Pass the set ids through requestSetIds.
  */
 export const refreshJobs = (api: JobsApi, db: Firestore) =>
   createJobs<{ setIds: string[] }>(api, db, {
