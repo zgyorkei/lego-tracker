@@ -281,6 +281,28 @@ exclusive.
   rules pin `createdAt` to `request.time`, so a set uploaded from a local copy
   would otherwise lose its date added. Keep it on every create path
   (`FirestoreBackend.addSet`, the store reducer, Drive ops).
+- **The price-history chart reads from a copy, then only new rows**
+  (LT.FIRESTORE-QUOTA.FIX-7, `src/lib/priceHistoryCache.ts`). Opening a card's
+  chart used to read the whole `priceHistory` subcollection each time (about 150
+  reads a set). `FirestoreBackend.getPriceHistory` now goes through
+  `priceHistoryCache.read`: the first open reads everything (`orderBy('date')`),
+  keeps it in IndexedDB (memory when that is unavailable) under `uid/setId`, and
+  later opens read `orderBy('createdAt') startAt(newest cached createdAt)` and
+  merge by id (the cursor is inclusive, so a quiet day costs one read and a row
+  sharing the newest time is not missed). Rows are create-only with the server's
+  `createdAt`, the same rule `service/backupService.ts` relies on, so both
+  orderings are single fields that Firestore indexes by itself and
+  `firestore.rules` is unchanged. Only a server-confirmed, settled snapshot is
+  remembered (`fetchedRows`: not `fromCache`, not `hasPendingWrites`). A copy over
+  7 days old (`FULL_REREAD_MS`) is read in full again, which catches a row deleted
+  in the console or one with no `createdAt`. `firebaseSession.signOut` and
+  `googleWebSession.signOut` clear every account's copy (awaited, never rejects,
+  capped at 2 s, and a read in flight cannot write after the clear), together
+  with `cachedSets`. Never add a writer of history rows that sets its own
+  `createdAt` in the past, or the incremental read will miss it until the next
+  full read. `DriveBackend` and `LocalBackend` keep their own history.
+  `scripts/price-history-cache-check.cjs` checks the IndexedDB adapter in Edge
+  (not in CI).
 - **Website session settings:** `VITE_GOOGLE_CLIENT_ID` (one setting, read
   by the page and the server), and server-only `GOOGLE_CLIENT_SECRET` and
   `SESSION_SECRET` (32+ characters; changing it signs everyone out). Never
