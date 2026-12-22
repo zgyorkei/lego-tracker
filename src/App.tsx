@@ -605,7 +605,7 @@ export default function App() {
 
   // The desktop app as the website's scraper: on the website `delegate` hands a
   // refresh to it, in the desktop app this works through those requests.
-  const { desktopOnline, delegate } = useDesktopWorker(
+  const { desktopOnline, checkDesktop, delegate } = useDesktopWorker(
     firebaseUser,
     isDemoMode,
     isDesktopApp ? runDesktopRequest : undefined,
@@ -655,7 +655,13 @@ export default function App() {
       // reads the shops in its own browser, so no AI is spent, and the results
       // arrive through the live sets subscription. Gemini only if it can't.
       // With this PC's lookup service up, the page reads them itself through it.
-      if (!opts.targets && !localReader && desktopReachable) {
+      // `desktopReachable` is the heartbeat last read (at most 5 minutes old), so a "no" is read again at the click
+      // (checkDesktop, Firestore only: Drive's status is its own): a PC that came online since is not missed.
+      if (
+        !opts.targets &&
+        !localReader &&
+        (desktopReachable || (!driveBackend && (await checkDesktop())))
+      ) {
         // A prices-only hand-off names just the sets it prices.
         const handedOver = skipLegoInfo ? priceTargets : targets;
         setActiveOperation({

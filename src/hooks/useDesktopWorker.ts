@@ -3,6 +3,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDoc,
   onSnapshot,
   query,
   runTransaction,
@@ -27,6 +28,12 @@ import {
   type RefreshKind,
   type RefreshRequest,
 } from '../lib/desktopWorker';
+import {
+  browserPageVisibility,
+  startDesktopSeenReader,
+  type DesktopSeenReader,
+  type PageVisibility,
+} from '../lib/desktopSeen';
 
 /** Runs one claimed request on the desktop. Resolves when the refresh has finished. */
 export type RunRefresh = (kind: RefreshKind, setIds: string[]) => Promise<void>;
@@ -43,6 +50,45 @@ const JOBS_API = {
   updateDoc,
   where,
 };
+
+/**
+ * One plain read of the desktop's heartbeat, `desktopStatus/<uid>.lastSeenAt` (no listener: a live one cost every
+ * open client a read per heartbeat). A missing document, a missing rule or being offline reads as no desktop (null).
+ */
+async function readDesktopSeen(uid: string): Promise<string | null> {
+  try {
+    const snap = await getDoc(doc(getDb(), DESKTOP_STATUS_COLLECTION, uid));
+    const seen = snap.data()?.lastSeenAt;
+    return typeof seen === 'string' ? seen : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The website's view of the desktop's heartbeat, read on demand (src/lib/desktopSeen.ts): when the page is shown,
+ * every 5 minutes while it stays shown, and through the returned `readNow` right before a hand-off. `page` is the
+ * browser's unless a test passes its own.
+ */
+export function watchDesktopSeen(
+  uid: string,
+  onSeen: (lastSeenAt: string | null) => void,
+  page: PageVisibility | null = browserPageVisibility()
+): DesktopSeenReader {
+  return startDesktopSeenReader({ read: () => readDesktopSeen(uid), onSeen, page });
+}
+
+/**
+ * The hand-off's check: reads the desktop's heartbeat now, and only a desktop seen recently gets the request
+ * ("unavailable" otherwise: the caller goes its own way and no request is written). `hand` gets the heartbeat read.
+ */
+export async function delegateWhenOnline(
+  readSeen: () => Promise<string | null>,
+  hand: (lastSeenAt: string | null) => Promise<DelegateOutcome>
+): Promise<DelegateOutcome> {
+  const seen = await readSeen();
+  return isDesktopOnline(seen) ? hand(seen) : 'unavailable';
+}
 
 /**
  * Desktop scheduler: makes sure today's 4AM refresh exists as a request (see
@@ -229,6 +275,7 @@ function driveChannel(drive: DesktopDriveBridge): WorkerChannel {
  * whether the desktop is online and offers `delegate`, which hands a refresh
  * to it and resolves "done" when the desktop did the work, or "failed" /
  * "unavailable" when the caller should fall back to its own (Gemini) path.
+ * The desktop's heartbeat is read on demand (see watchDesktopSeen), never watched.
  *
  * Inert in Demo Mode and when signed out.
  */
@@ -263,40 +310,59 @@ export function useDesktopWorker(
 
   const [lastSeenAt, setLastSeenAt] = useState<string | null>(null);
   const lastSeenRef = useRef<string | null>(null);
+  const readerRef = useRef<DesktopSeenReader | null>(null);
 
+  // No listener (LT.FIRESTORE-QUOTA.FIX-3): the heartbeat is read when the page is shown, at most every 5 minutes
+  // while it stays shown, and right before a hand-off; `lastSeenAt` is the last value read.
   useEffect(() => {
     if (!active || isDesktopApp || !uid) {
       setLastSeenAt(null);
       lastSeenRef.current = null;
       return;
     }
-    // A missing rule or being offline reads as no desktop (null).
-    return refreshJobs(JOBS_API, getDb()).watchDesktop(uid, (seen) => {
+    const reader = watchDesktopSeen(uid, (seen) => {
       lastSeenRef.current = seen;
       setLastSeenAt(seen);
     });
+    readerRef.current = reader;
+    return () => {
+      reader.stop();
+      if (readerRef.current === reader) readerRef.current = null;
+    };
   }, [active, uid]);
 
-  // Stable identity: SetCard is memoised and receives this as a prop. desktop-kit's delegate writes the request,
-  // waits CLAIM_TIMEOUT_MS for a claim (then cancels it in a transaction) and RUN_TIMEOUT_MS for the run, and deletes
-  // the request once it has served its purpose (the results are in the sets).
-  const delegate = useCallback(
-    async (kind: RefreshKind, setIds: string[]): Promise<DelegateOutcome> => {
-      if (!uid || isDesktopApp || setIds.length === 0 || !isDesktopOnline(lastSeenRef.current))
-        return 'unavailable';
-      return refreshJobs(JOBS_API, getDb()).delegate(
-        uid,
-        kind,
-        { setIds: requestSetIds(setIds) },
-        lastSeenRef.current
-      );
-    },
-    [uid]
+  // The desktop's heartbeat, read now (so the state is fresh too), or the last one when no reader runs (Demo Mode).
+  const seenNow = useCallback(
+    (): Promise<string | null> =>
+      readerRef.current ? readerRef.current.readNow() : Promise.resolve(lastSeenRef.current),
+    []
   );
 
+  // Stable identity: SetCard is memoised and receives this as a prop. The heartbeat is read right before the hand-off,
+  // so a PC that came online (or went away) since the last read is judged on its current heartbeat. desktop-kit's
+  // delegate writes the request, waits CLAIM_TIMEOUT_MS for a claim (then cancels it in a transaction) and
+  // RUN_TIMEOUT_MS for the run, and deletes the request once it has served its purpose (the results are in the sets).
+  const delegate = useCallback(
+    async (kind: RefreshKind, setIds: string[]): Promise<DelegateOutcome> => {
+      if (!uid || isDesktopApp || setIds.length === 0) return 'unavailable';
+      return delegateWhenOnline(seenNow, (seen) =>
+        refreshJobs(JOBS_API, getDb()).delegate(uid, kind, { setIds: requestSetIds(setIds) }, seen)
+      );
+    },
+    [uid, seenNow]
+  );
+
+  // Website only: whether the desktop is online on its heartbeat read just now, for a click that decides where
+  // a refresh goes (the shown `desktopOnline` can be 5 minutes old). Reads once at most 10 s apart.
+  const checkDesktop = useCallback(async (): Promise<boolean> => {
+    if (!uid || isDesktopApp) return false;
+    return isDesktopOnline(await seenNow());
+  }, [uid, seenNow]);
+
   return {
-    /** Website only: whether a refresh would currently go to the desktop app. */
+    /** Website only: whether a refresh would go to the desktop app, on the heartbeat last read. */
     desktopOnline: !isDesktopApp && isDesktopOnline(lastSeenAt),
+    checkDesktop,
     delegate,
   };
 }
