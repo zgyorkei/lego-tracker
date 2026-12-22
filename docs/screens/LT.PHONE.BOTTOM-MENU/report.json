@@ -1,0 +1,145 @@
+{
+  "base": "http://localhost:3142",
+  "at": "2026-12-22T12:17:50.392Z",
+  "checks": [
+    {
+      "name": "the phone shows the bottom bar",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "the toolbar switch is hidden on the phone",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "the bar is fixed to the foot of the window",
+      "ok": true,
+      "detail": "{\"x\":0,\"y\":772,\"width\":390,\"height\":72}"
+    },
+    {
+      "name": "and spans its full width",
+      "ok": true,
+      "detail": "{\"x\":0,\"y\":772,\"width\":390,\"height\":72}"
+    },
+    {
+      "name": "three cells: All, Planned, Purchased",
+      "ok": true,
+      "detail": "All|Planned|Purchased"
+    },
+    {
+      "name": "each cell is at least 44 px tall",
+      "ok": true,
+      "detail": "50,50,50"
+    },
+    {
+      "name": "each cell has an icon over its word",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "All is active at the start",
+      "ok": true,
+      "detail": "All"
+    },
+    {
+      "name": "Demo Mode has sets to filter",
+      "ok": true,
+      "detail": "7"
+    },
+    {
+      "name": "Planned is the active cell",
+      "ok": true,
+      "detail": "Planned"
+    },
+    {
+      "name": "Planned shows fewer sets than All",
+      "ok": true,
+      "detail": "6 of 7"
+    },
+    {
+      "name": "Purchased is the active cell",
+      "ok": true,
+      "detail": "Purchased"
+    },
+    {
+      "name": "Purchased and Planned together are All",
+      "ok": true,
+      "detail": "1 + 6 = 7"
+    },
+    {
+      "name": "All brings every set back",
+      "ok": true,
+      "detail": "7"
+    },
+    {
+      "name": "scrolled to the end, the last card is clear of the bar",
+      "ok": true,
+      "detail": "{\"lastBottom\":644,\"barTop\":772}"
+    },
+    {
+      "name": "the Add New Set button sits above the bar",
+      "ok": true,
+      "detail": "{\"x\":318,\"y\":708,\"width\":48,\"height\":48}"
+    },
+    {
+      "name": "nothing wider than the phone",
+      "ok": true,
+      "detail": "{\"scroll\":390,\"width\":390}"
+    },
+    {
+      "name": "no page errors on the phone",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "at 767 px the bar shows and the switch does not",
+      "ok": true,
+      "detail": "{\"bar\":true,\"sw\":false}"
+    },
+    {
+      "name": "at 768 px the switch shows and the bar does not",
+      "ok": true,
+      "detail": "{\"bar\":false,\"sw\":true}"
+    },
+    {
+      "name": "the PC shows no bottom bar",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "the PC keeps the toolbar switch",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "with its three buttons",
+      "ok": true,
+      "detail": "All|Planned|Purchased"
+    },
+    {
+      "name": "the PC page keeps its own bottom padding (no room reserved for the bar)",
+      "ok": true,
+      "detail": "32px"
+    },
+    {
+      "name": "the PC switch still filters",
+      "ok": true,
+      "detail": "6 of 7"
+    },
+    {
+      "name": "no page errors on the PC",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "nothing else left the dev server",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "offsite": [
+    "https://accounts.google.com/gsi/client",
+    "http://127.0.0.1:47380/health"
+  ]
+}

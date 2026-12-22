@@ -552,6 +552,18 @@ exclusive.
   The header logo is Glim the Ghost (`AppLogo`, the app icon's artwork from
   `public/icons/`, 40px in the header, 80px on the sign-in card), not the old
   astronaut.
+- **The All / Planned / Purchased filter has two shapes on one state**
+  (LT.PHONE.BOTTOM-MENU, `src/components/StatusFilterBar.tsx`, words and
+  `filterSetsByStatus` in `src/lib/statusFilter.ts`). Below 768 px (Tailwind
+  `md`, SmakMal's line too) it is `StatusFilterBottomBar`, a `nav` fixed to the
+  foot of the window (icon over the word, `max(0.875rem, safe-area-inset-bottom)`
+  padding, z-40 under the modals); from 768 px up it is the toolbar's
+  `StatusFilterSwitch`, so the desktop layout and the Chrome app in a PC-sized
+  window are unchanged. `App` reserves 5.5 rem plus the inset at the foot of
+  the page and lifts every bottom-fixed button and toast (`max-md:bottom-[calc(...)]`)
+  above the bar; the Magazines view has no filter and no bar. A new bottom-fixed
+  element needs the same lift. `scripts/phone-bottom-menu-check.cjs` checks both
+  widths in Edge (Demo Mode, not in CI).
 - **Retiring sets come from LEGO.com's last-chance page.** `GET /api/last-chance`
   (`lib/server-api.ts`, logic in `lib/lastChance.ts`) reads robots.txt, then
   every page of `/hu-hu/categories/last-chance-to-buy` one at a time (1.5 s

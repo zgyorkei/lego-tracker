@@ -32,6 +32,8 @@ import { usePriceDrops } from './hooks/usePriceDrops';
 import { useOnline } from './hooks/useOnline';
 import { RetiringBell, RetiringToast, type MagazineBellEntry } from './components/RetiringNotices';
 import { MagazinesView } from './components/MagazinesView';
+import { StatusFilterBottomBar, StatusFilterSwitch } from './components/StatusFilterBar';
+import { filterSetsByStatus, type StatusFilter } from './lib/statusFilter';
 import { useMagazines } from './hooks/useMagazines';
 import { issueName } from './lib/magazines';
 import { disconnectBrickBudget } from './lib/brickBudgetCloud';
@@ -89,7 +91,6 @@ import { useLocalBrowser, useServiceGemini } from './hooks/useLocalBrowser';
 import { withUrlTemplate } from './lib/priceSources';
 import { Modal } from './components/Modal';
 import {
-  Status,
   Priority,
   DEFAULT_PRICE_SOURCES,
   PERMANENT_SOURCE_IDS,
@@ -340,7 +341,7 @@ export default function App() {
       writeStored('cachedSets', sets);
     }
   }, [sets]);
-  const [filter, setFilter] = useState<Status | 'all'>('all');
+  const [filter, setFilter] = useState<StatusFilter>('all');
   // LT.MAGAZINES.MAKE (design D): the magazines are a view of their own, opened from the header's Magazines
   // button, the bell or the open=magazines quick action; it shows in place of the sets, filter and stats.
   const [view, setView] = useState<'sets' | 'magazines'>('sets');
@@ -510,8 +511,7 @@ export default function App() {
   );
 
   const filteredSets = useMemo(() => {
-    const result = filter === 'all' ? activeSets : activeSets.filter((s) => s.status === filter);
-    return [...result].sort(compareSets(sortBy));
+    return filterSetsByStatus(activeSets, filter).sort(compareSets(sortBy));
   }, [activeSets, filter, sortBy]);
 
   // The header set search (docs/proposals/lt-set-search, choice A). It searches
@@ -1343,7 +1343,11 @@ export default function App() {
         />
       )}
 
-      <main className="max-w-6xl mx-auto p-4 sm:p-6 lg:p-8">
+      {/* Below 768 px the bottom filter bar covers the foot of the window (the Magazines view has
+          no filter, so no bar): the last card stays clear of it. */}
+      <main
+        className={`max-w-6xl mx-auto p-4 sm:p-6 lg:p-8 ${showMagazines ? '' : 'max-md:pb-[calc(6rem+env(safe-area-inset-bottom))]'}`}
+      >
         {isDemoMode && (
           <div
             role="status"
@@ -1373,26 +1377,9 @@ export default function App() {
           <>
             <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-4">
               <div className="flex flex-wrap items-center gap-4">
-                <div className="flex items-center gap-2 p-1 bg-white border-2 border-black rounded-lg shadow-[4px_4px_0px_0px_rgba(0,0,0,1)]">
-                  <button
-                    onClick={() => setFilter('all')}
-                    className={`px-4 py-1.5 text-xs font-black uppercase rounded ${filter === 'all' ? 'bg-lego-blue text-white' : 'text-gray-500 hover:bg-gray-100'}`}
-                  >
-                    All
-                  </button>
-                  <button
-                    onClick={() => setFilter('planned')}
-                    className={`px-4 py-1.5 text-xs font-black uppercase rounded ${filter === 'planned' ? 'bg-lego-yellow text-black' : 'text-gray-500 hover:bg-gray-100'}`}
-                  >
-                    Planned
-                  </button>
-                  <button
-                    onClick={() => setFilter('ordered')}
-                    className={`px-4 py-1.5 text-xs font-black uppercase rounded ${filter === 'ordered' ? 'bg-green-500 text-white' : 'text-gray-500 hover:bg-gray-100'}`}
-                  >
-                    Purchased
-                  </button>
-                </div>
+                {/* On a phone (below 768 px) the filter is the bar fixed to the foot of the
+                    window instead (StatusFilterBottomBar, below); here only from md up. */}
+                <StatusFilterSwitch filter={filter} onChange={setFilter} />
 
                 <select
                   aria-label="Sort sets by"
@@ -1599,7 +1586,7 @@ export default function App() {
             initial={{ opacity: 0, y: 50, scale: 0.9 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 50, scale: 0.9 }}
-            className="fixed bottom-24 left-1/2 -translate-x-1/2 bg-red-600 text-white px-6 py-4 rounded-xl shadow-2xl z-50 flex items-center gap-4 min-w-[320px] max-w-[90vw]"
+            className="fixed bottom-24 max-md:bottom-[calc(9rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 bg-red-600 text-white px-6 py-4 rounded-xl shadow-2xl z-50 flex items-center gap-4 min-w-[320px] max-w-[90vw]"
           >
             <AlertTriangle className="shrink-0" size={24} />
             <p className="flex-1 font-bold text-sm leading-tight">{actionError}</p>
@@ -1621,7 +1608,7 @@ export default function App() {
             initial={{ opacity: 0, y: 50, scale: 0.9 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 50, scale: 0.9 }}
-            className="fixed bottom-6 left-1/2 -translate-x-1/2 bg-black/90 text-white px-6 py-4 rounded-xl shadow-2xl z-50 flex items-center gap-4 min-w-[320px] max-w-[90vw]"
+            className="fixed bottom-6 max-md:bottom-[calc(5.5rem+env(safe-area-inset-bottom))] left-1/2 -translate-x-1/2 bg-black/90 text-white px-6 py-4 rounded-xl shadow-2xl z-50 flex items-center gap-4 min-w-[320px] max-w-[90vw]"
           >
             <RefreshCw className="animate-spin text-lego-blue shrink-0" size={24} />
             <div className="flex-1 min-w-0">
@@ -1636,12 +1623,16 @@ export default function App() {
         )}
       </AnimatePresence>
 
+      {/* The All / Planned / Purchased filter as a bar fixed to the foot of the window, on a phone
+          only (below 768 px, like SmakMal's tab bar); the Magazines view has no filter. */}
+      {!showMagazines && <StatusFilterBottomBar filter={filter} onChange={setFilter} />}
+
       <button
         onClick={() => {
           setAddHint(null);
           setIsAdding(true);
         }}
-        className="fixed bottom-6 right-6 z-50 w-12 h-12 bg-lego-red text-white border-2 border-black rounded-full shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] flex items-center justify-center hover:bg-red-600 hover:-translate-y-1 hover:shadow-[4px_6px_0px_0px_rgba(0,0,0,1)] active:shadow-[1px_1px_0px_0px_rgba(0,0,0,1)] active:translate-x-[2px] active:translate-y-[2px] transition-all"
+        className="fixed bottom-6 max-md:bottom-[calc(5.5rem+env(safe-area-inset-bottom))] right-6 z-50 w-12 h-12 bg-lego-red text-white border-2 border-black rounded-full shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] flex items-center justify-center hover:bg-red-600 hover:-translate-y-1 hover:shadow-[4px_6px_0px_0px_rgba(0,0,0,1)] active:shadow-[1px_1px_0px_0px_rgba(0,0,0,1)] active:translate-x-[2px] active:translate-y-[2px] transition-all"
         title="Add New Set"
         aria-label="Add New Set"
       >
@@ -2101,7 +2092,7 @@ export default function App() {
             initial={{ opacity: 0, scale: 0.9, y: 20 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.9, y: 20 }}
-            className="fixed bottom-40 right-6 bg-white p-4 rounded-xl shadow-2xl border-4 border-black z-50 flex flex-col gap-2 min-w-[200px]"
+            className="fixed bottom-40 max-md:bottom-[calc(12.5rem+env(safe-area-inset-bottom))] right-6 bg-white p-4 rounded-xl shadow-2xl border-4 border-black z-50 flex flex-col gap-2 min-w-[200px]"
           >
             <div className="flex justify-between items-center mb-2 border-b-2 border-gray-100 pb-2">
               <span className="font-black uppercase text-sm">Select Theme</span>
@@ -2132,7 +2123,7 @@ export default function App() {
 
       <button
         onClick={() => setShowThemeSelector(!showThemeSelector)}
-        className="fixed bottom-24 right-6 bg-white text-lego-blue w-12 h-12 flex items-center justify-center shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] border-2 border-black transition-transform hover:scale-110 hover:-rotate-12 z-40 rounded-full"
+        className="fixed bottom-24 max-md:bottom-[calc(9rem+env(safe-area-inset-bottom))] right-6 bg-white text-lego-blue w-12 h-12 flex items-center justify-center shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] border-2 border-black transition-transform hover:scale-110 hover:-rotate-12 z-40 rounded-full"
         title="Change Theme"
         aria-label="Change Theme"
       >
