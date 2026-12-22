@@ -171,7 +171,7 @@ export function RetiringToast({ toasts, onDismiss, onOpen }: ToastProps) {
   return (
     <div
       role="status"
-      className="fixed right-5 bottom-5 w-[min(360px,calc(100vw-2.5rem))] bg-[#2b2b2b] text-white rounded-lg shadow-[0_8px_28px_rgba(0,0,0,0.45)] p-3.5 z-[90] font-[Segoe_UI,system-ui,sans-serif]"
+      className="fixed right-5 bottom-5 max-md:bottom-[calc(5.5rem+env(safe-area-inset-bottom))] w-[min(360px,calc(100vw-2.5rem))] bg-[#2b2b2b] text-white rounded-lg shadow-[0_8px_28px_rgba(0,0,0,0.45)] p-3.5 z-[90] font-[Segoe_UI,system-ui,sans-serif]"
     >
       <div className="flex justify-between text-[11px] text-[#bdbdbd] mb-2">
         <span>Brick Tracker</span>
