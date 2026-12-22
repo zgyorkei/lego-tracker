@@ -200,7 +200,14 @@ the one the website named (POST `/account`, kept at `localService/lego-tracker`,
 which no client rule reaches); the job keeps the account it read in memory for
 30 minutes (`ACCOUNT_CACHE_MS`, `service/refresh.ts`), so the 4-minute heartbeat
 and the idle `/status` polls do not read that doc each time (Firestore's free
-50,000 reads a day), while a run and POST `/account` always read afresh. The website shows it (`useRefreshService`,
+50,000 reads a day), while a run and POST `/account` always read afresh. A request
+(a website refresh or a card's, or a desktop app's 04:00 one) reads only the sets it
+names (LT.FIRESTORE-QUOTA.FIX-5, `loadAccountData(uid, only)` in `service/refresh.ts`):
+one `get` of `sets/<id>` each (ids deduped and checked with `isValidDocId`, five at a
+time), kept only when its `userId` is the account's, because the service account is
+not held to the rules and that check is the authorisation; an id that does not exist
+is skipped, not a failure. The daily run and Refresh now still read all the account's
+sets with one query. The website shows it (`useRefreshService`,
 `ServiceRefreshPanel`): the progress of a run under way ("Refreshing prices:
 12 of 64") or the last run and how it went, with Refresh now on the lease
 holder. The panel never names the PC that ran or runs the refresh (the user:
