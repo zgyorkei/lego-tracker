@@ -8,6 +8,7 @@ import { quotaDay } from '../src/lib/dailyRun';
 import { dailyRequestId, type RefreshRequest } from '../src/lib/desktopWorker';
 import type { MarketPrices, PriceSource } from '../src/types';
 import {
+  ACCOUNT_CACHE_MS,
   ACCOUNT_DOC,
   CHUNK,
   createRefreshJob,
@@ -305,6 +306,177 @@ describe('the local service refresh job', () => {
     expect(await job.setAccount('second')).toBe('kept');
     expect(await job.setAccount('second', true)).toBe('set');
     expect((await job.status()).account).toEqual({ uid: 'second', from: 'app' });
+  });
+
+  describe('the account is read from Firestore at most every 30 minutes (LT.FIRESTORE-QUOTA.FIX-2)', () => {
+    function cached(
+      seed: Record<string, Record<string, unknown>> = { [ACCOUNT_DOC]: { uid } },
+      env: Record<string, string> = {}
+    ) {
+      const mem = memoryStore(seed);
+      const clock = { at: NOW.getTime() };
+      const job = createRefreshJob({
+        store: () => mem.store,
+        prices: vi.fn(async (numbers: string[]) =>
+          Object.fromEntries(numbers.map((n) => [n, quoteFor(n)]))
+        ),
+        machine: { id: 'm1', name: 'PC' },
+        dataDir,
+        log: { info: vi.fn(), warn: vi.fn() },
+        env,
+        now: () => new Date(clock.at),
+      });
+      const reads = () => mem.gets.filter((p) => p === ACCOUNT_DOC).length;
+      return { ...mem, job, clock, reads };
+    }
+
+    it('keeps the cache for 30 minutes, for the heartbeat and the idle status alike', async () => {
+      expect(ACCOUNT_CACHE_MS).toBe(30 * 60_000);
+      const { job, clock, reads } = cached();
+      expect(await job.account()).toEqual({ uid, from: 'app' });
+      expect(reads()).toBe(1);
+
+      // the 2-minute heartbeat and the page's 60 s status polls, for just under 30 minutes
+      for (let minute = 1; minute < 30; minute++) {
+        clock.at = NOW.getTime() + minute * 60_000;
+        expect(await job.account()).toEqual({ uid, from: 'app' });
+        expect((await job.status()).account).toEqual({ uid, from: 'app' });
+      }
+      expect(reads()).toBe(1);
+    });
+
+    it('asks again once the 30 minutes are over, and keeps the new answer for 30 more', async () => {
+      const { job, clock, docs, reads } = cached();
+      await job.account();
+      docs.set(ACCOUNT_DOC, { data: { uid: 'moved' }, version: 99 });
+
+      clock.at = NOW.getTime() + ACCOUNT_CACHE_MS - 1;
+      expect(await job.account()).toEqual({ uid, from: 'app' });
+      expect(reads()).toBe(1);
+
+      clock.at = NOW.getTime() + ACCOUNT_CACHE_MS;
+      expect(await job.account()).toEqual({ uid: 'moved', from: 'app' });
+      expect(reads()).toBe(2);
+
+      clock.at += ACCOUNT_CACHE_MS - 1;
+      await job.account();
+      expect((await job.status()).account).toEqual({ uid: 'moved', from: 'app' });
+      expect(reads()).toBe(2);
+    });
+
+    it('is cleared by setAccount, so a new account takes effect at once', async () => {
+      const { job, docs, reads } = cached();
+      await job.account();
+      expect(reads()).toBe(1);
+
+      expect(await job.setAccount('second', true)).toBe('set');
+      expect(docs.get(ACCOUNT_DOC)!.data).toMatchObject({ uid: 'second' });
+      const afterSet = reads();
+
+      // the next look reads Firestore again and sees the new account, no 30 minutes later
+      expect(await job.account()).toEqual({ uid: 'second', from: 'app' });
+      expect(reads()).toBe(afterSet + 1);
+      // and that read is kept in turn
+      await job.account();
+      expect(reads()).toBe(afterSet + 1);
+    });
+
+    it('is not used to decide what setAccount does', async () => {
+      const { job, docs } = cached();
+      await job.account();
+      // another PC's service names a different account behind this one's back
+      docs.set(ACCOUNT_DOC, { data: { uid: 'elsewhere' }, version: 99 });
+      expect(await job.setAccount('elsewhere')).toBe('kept');
+      expect(await job.setAccount('mine')).toBe('kept');
+      expect(docs.get(ACCOUNT_DOC)!.data).toMatchObject({ uid: 'elsewhere' });
+    });
+
+    it('has a run read the account afresh', async () => {
+      const { job, docs, reads } = cached({
+        [ACCOUNT_DOC]: { uid },
+        ...sets(1),
+        'sets/o0': { userId: 'moved', setNumber: '20000', name: 'Other', productImage: null },
+        [`userSettings/${uid}`]: { priceSources: SOURCES },
+        'userSettings/moved': { priceSources: SOURCES },
+      });
+      await job.account();
+      docs.set(ACCOUNT_DOC, { data: { uid: 'moved' }, version: 99 });
+      const before = reads();
+      const run = await job.runDaily();
+      expect(reads()).toBe(before + 1);
+      expect(run).toMatchObject({ outcome: 'done', sets: 1 });
+      expect(docs.has(`refreshRequests/${dailyRequestId('moved', quotaDay(NOW))}`)).toBe(true);
+    });
+
+    it('does not cache a failed read, nor lose the account it had', async () => {
+      const mem = memoryStore({ [ACCOUNT_DOC]: { uid } });
+      let down = false;
+      let gets = 0;
+      const clock = { at: NOW.getTime() };
+      const job = createRefreshJob({
+        store: () => ({
+          ...mem.store,
+          get: (p: string) => {
+            gets++;
+            return down ? Promise.reject(new Error('quota exceeded')) : mem.store.get(p);
+          },
+        }),
+        prices: vi.fn(),
+        machine: { id: 'm1', name: 'PC' },
+        dataDir,
+        log: { info: vi.fn(), warn: vi.fn() },
+        env: {},
+        now: () => new Date(clock.at),
+      });
+      await job.account();
+      expect(gets).toBe(1);
+
+      // expired, and Firestore refuses: the error comes out, nothing is cached from it
+      down = true;
+      clock.at = NOW.getTime() + ACCOUNT_CACHE_MS;
+      await expect(job.account()).rejects.toThrow('quota exceeded');
+      await expect(job.account()).rejects.toThrow('quota exceeded');
+      expect(gets).toBe(3);
+
+      // Firestore answers again: read at once, not waited out
+      down = false;
+      expect(await job.account()).toEqual({ uid, from: 'app' });
+      expect(gets).toBe(4);
+    });
+
+    it('does not keep "no account yet", so a newly named one is seen at the next look', async () => {
+      const { job, docs, reads } = cached({});
+      expect(await job.account()).toBeNull();
+      expect(await job.account()).toBeNull();
+      expect(reads()).toBe(2);
+      docs.set(ACCOUNT_DOC, { data: { uid: 'named' }, version: 1 });
+      expect(await job.account()).toEqual({ uid: 'named', from: 'app' });
+      expect(reads()).toBe(3);
+    });
+
+    it('lets BRICK_TRACKER_UID win, with no read at all', async () => {
+      const { job, reads } = cached(undefined, { [UID_VARIABLE]: 'fromEnv' });
+      expect(await job.account()).toEqual({ uid: 'fromEnv', from: 'environment' });
+      expect((await job.status()).account).toEqual({ uid: 'fromEnv', from: 'environment' });
+      expect(reads()).toBe(0);
+    });
+
+    it('takes BRICK_TRACKER_UID over an account it had cached', async () => {
+      const env: Record<string, string> = {};
+      const mem = memoryStore({ [ACCOUNT_DOC]: { uid } });
+      const job = createRefreshJob({
+        store: () => mem.store,
+        prices: vi.fn(),
+        machine: { id: 'm1', name: 'PC' },
+        dataDir,
+        log: { info: vi.fn(), warn: vi.fn() },
+        env,
+        now: () => NOW,
+      });
+      expect(await job.account()).toEqual({ uid, from: 'app' });
+      env[UID_VARIABLE] = 'fromEnv';
+      expect(await job.account()).toEqual({ uid: 'fromEnv', from: 'environment' });
+    });
   });
 
   it('starts one manual refresh at a time', async () => {

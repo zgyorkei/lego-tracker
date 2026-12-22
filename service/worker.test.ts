@@ -1,6 +1,9 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CLAIM_TIMEOUT_MS, HEARTBEAT_MS, STALE_PENDING_MS } from '../src/lib/desktopWorker';
-import type { LastRun } from './refresh';
+import { ACCOUNT_CACHE_MS, ACCOUNT_DOC, createRefreshJob, type LastRun } from './refresh';
 import { memoryStore } from './testStore';
 import { POLL_MS, startRequestWorker } from './worker';
 
@@ -170,5 +173,47 @@ describe("the local service's worker for the website", () => {
       /refresh requests could not be read \(fetch failed\)/
     );
     controller.abort();
+  });
+
+  it('looks the account up through the real job once in 30 minutes, not at every heartbeat (LT.FIRESTORE-QUOTA.FIX-2)', async () => {
+    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lt-worker-'));
+    try {
+      const mem = memoryStore({ [ACCOUNT_DOC]: { uid } });
+      const controller = new AbortController();
+      const job = createRefreshJob({
+        store: () => mem.store,
+        prices: vi.fn(),
+        machine: { id: 'm1', name: 'PC' },
+        dataDir,
+        log: { info: vi.fn(), warn: vi.fn() },
+        env: {},
+      });
+      const worker = startRequestWorker({
+        store: () => mem.store,
+        job,
+        log: { warn: vi.fn() },
+        signal: controller.signal,
+      });
+      const accountReads = () => mem.gets.filter((p) => p === ACCOUNT_DOC).length;
+      await worker.started;
+      expect(accountReads()).toBe(1);
+
+      // beats at 2, 4, ... 28 minutes (and a status poll each minute) read nothing
+      await vi.advanceTimersByTimeAsync(ACCOUNT_CACHE_MS - 2 * 60_000);
+      expect(mem.docs.get(`desktopStatus/${uid}`)!.data.lastSeenAt).toBe(
+        new Date(T0.getTime() + ACCOUNT_CACHE_MS - 2 * 60_000).toISOString()
+      );
+      expect((await job.status()).account).toEqual({ uid, from: 'app' });
+      expect(accountReads()).toBe(1);
+
+      // the beat at 30 minutes asks again, and keeps the answer
+      await vi.advanceTimersByTimeAsync(2 * 60_000);
+      expect(accountReads()).toBe(2);
+      await vi.advanceTimersByTimeAsync(2 * 60_000);
+      expect(accountReads()).toBe(2);
+      controller.abort();
+    } finally {
+      fs.rmSync(dataDir, { recursive: true, force: true });
+    }
   });
 });

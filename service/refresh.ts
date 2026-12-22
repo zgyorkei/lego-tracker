@@ -58,6 +58,8 @@ import type { FirestoreRest, RestWrite } from './firestoreRest';
 export const DAILY_AT = '04:00';
 export const ACCOUNT_DOC = 'localService/lego-tracker';
 export const UID_VARIABLE = 'BRICK_TRACKER_UID';
+/** How long the account the app named is kept before Firestore is asked again (see loadAccount). */
+export const ACCOUNT_CACHE_MS = 30 * 60_000;
 export const STATUS_FILE = 'status.json';
 /** Sets priced per batch: each batch's results are written before the next starts. */
 export const CHUNK = 10;
@@ -181,19 +183,43 @@ export function createRefreshJob(deps: RefreshDeps) {
   const statusFile = path.join(deps.dataDir, STATUS_FILE);
   let lastRun: LastRun | null = readSavedRun(statusFile);
   let account: RefreshStatus['account'] = null;
+  // When the app-named account was last read from Firestore (ms), or null when
+  // there is nothing to reuse. Only a found account is kept: "none yet" is asked
+  // again, so a newly named one is seen as soon as it exists.
+  let accountReadAt: number | null = null;
+  // Bumped by setAccount, so a read that began before it cannot put the old account back.
+  let accountEpoch = 0;
   let running: RefreshStatus['running'] = null;
   let queue: Promise<unknown> = Promise.resolve();
 
-  /** The account: the environment's, else the one the app named (read from Firestore). */
-  const loadAccount = async (): Promise<RefreshStatus['account']> => {
+  /**
+   * The account: the environment's (no read), else the one the app named. That
+   * one is read from Firestore at most every ACCOUNT_CACHE_MS (LT.FIRESTORE-QUOTA.FIX-2:
+   * the 2-minute heartbeat and the page's idle /status polls each read it, 720 and up
+   * to 1,440 reads a day of the free 50,000); `fresh` reads it again whatever the
+   * cache holds. A failed read throws and leaves the cache as it was.
+   */
+  const loadAccount = async (fresh = false): Promise<RefreshStatus['account']> => {
     const fromEnv = env()[UID_VARIABLE]?.trim();
     if (fromEnv) {
       if (isValidDocId(fromEnv)) return (account = { uid: fromEnv, from: 'environment' });
       deps.log.warn(`${UID_VARIABLE} is not a Firebase user id; it is ignored`);
     }
+    if (
+      !fresh &&
+      account?.from === 'app' &&
+      accountReadAt !== null &&
+      now().getTime() - accountReadAt < ACCOUNT_CACHE_MS
+    )
+      return account;
+    const epoch = accountEpoch;
     const doc = await deps.store().get(ACCOUNT_DOC);
     const uid = doc?.data.uid;
-    return (account = isValidDocId(uid) ? { uid, from: 'app' } : null);
+    const loaded: RefreshStatus['account'] = isValidDocId(uid) ? { uid, from: 'app' } : null;
+    // setAccount named another account while this read was out: that one stands.
+    if (epoch !== accountEpoch) return account;
+    accountReadAt = loaded ? now().getTime() : null;
+    return (account = loaded);
   };
 
   const record = (run: LastRun) => {
@@ -455,7 +481,8 @@ export function createRefreshJob(deps: RefreshDeps) {
       let claimed: string | null = null;
       if (!requestId) running = { kind, done: 0, total: 0 };
       try {
-        const acct = await loadAccount();
+        // A run writes to the account, and costs thousands of reads anyway: ask afresh.
+        const acct = await loadAccount(true);
         if (!acct) throw new Error(NO_ACCOUNT);
         uid = acct.uid;
         let what: RefreshKind = 'prices';
@@ -564,7 +591,7 @@ export function createRefreshJob(deps: RefreshDeps) {
     runDaily: (signal?: AbortSignal) => run('daily', signal),
     /** A refresh the website asked for (refreshRequests/{id}), claimed when its turn comes. */
     runRequest: (id: string, signal?: AbortSignal) => run('request', signal, id),
-    /** The account to refresh: the environment's, else the one the app named (one read). */
+    /** The account to refresh: the environment's, else the one the app named (read at most every ACCOUNT_CACHE_MS). */
     account: () => loadAccount(),
     /** "Refresh now": starts a run unless one is on; the page follows it through status(). */
     refreshNow(signal?: AbortSignal): { started: boolean } {
@@ -581,7 +608,8 @@ export function createRefreshJob(deps: RefreshDeps) {
      * or with `replace`. Refused while the environment names one.
      */
     async setAccount(uid: string, replace = false): Promise<'set' | 'kept' | 'environment'> {
-      const current = await loadAccount();
+      // Decided on what Firestore holds now, not on a copy up to 30 minutes old.
+      const current = await loadAccount(true);
       if (current?.from === 'environment') return current.uid === uid ? 'kept' : 'environment';
       if (current && (current.uid === uid || !replace)) return 'kept';
       await deps.store().commit([
@@ -590,6 +618,9 @@ export function createRefreshJob(deps: RefreshDeps) {
           fields: { uid, setAt: now().toISOString(), setOn: deps.machine.name },
         },
       ]);
+      // The new account takes effect at once; the next look reads it back.
+      accountEpoch++;
+      accountReadAt = null;
       account = { uid, from: 'app' };
       deps.log.info('prices: the Chrome app named the account to refresh');
       return 'set';

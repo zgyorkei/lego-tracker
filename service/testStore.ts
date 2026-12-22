@@ -11,8 +11,11 @@ export function memoryStore(seed: Record<string, Record<string, unknown>> = {}) 
   for (const [p, data] of Object.entries(seed)) docs.set(p, { data, version: ++clock });
   const commits: RestWrite[][] = [];
   const queries: { collection: string; equals: Record<string, string> }[] = [];
+  /** The path of every single-document read, in order. */
+  const gets: string[] = [];
   const store: FirestoreRest = {
     get(p) {
+      gets.push(p);
       const d = docs.get(p);
       return Promise.resolve(
         d
@@ -55,5 +58,5 @@ export function memoryStore(seed: Record<string, Record<string, unknown>> = {}) 
       return Promise.resolve(true);
     },
   };
-  return { store, docs, commits, queries };
+  return { store, docs, commits, queries, gets };
 }
