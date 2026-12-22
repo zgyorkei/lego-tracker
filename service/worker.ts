@@ -3,8 +3,8 @@
 // in src/lib/desktopWorker.ts), with no window open, on the machine that holds
 // the app's lease.
 //
-//   - desktopStatus/{uid} { lastSeenAt } every 2 minutes, so the website hands
-//     its refreshes over instead of asking Gemini;
+//   - desktopStatus/{uid} { lastSeenAt } every 4 minutes (HEARTBEAT_MS), so the
+//     website hands its refreshes over instead of asking Gemini;
 //   - the account's pending refreshRequests, read every 60 s (REST has no
 //     listener; the website waits 90 s for a claim), each handed to the job,
 //     which claims it when its turn comes and runs it with the service's

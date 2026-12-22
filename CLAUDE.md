@@ -180,7 +180,8 @@ the sign-in click; `probeFirestore` every 5 min offers "Switch back".
 once per machine with `desktop-kit-service services add`), runs on the
 machine holding lego-tracker's lease (the mini PC when the laptop is off).
 It is its own npm package (desktop-kit from `vendor/desktop-kit-0.1.0.tgz`,
-packed from desktop-kit f8c76b0, and playwright-core), so Playwright never
+packed from desktop-kit item/CHROME.LT.BACKUP.FIX1 merged with its origin/main 9f81982,
+and playwright-core), so Playwright never
 reaches the Vercel install; the root typecheck and tests cover it, CI
 installs it first. It reads shops with `desktop-kit/scraper` (Playwright over
 its pipe; Playwright's Chromium, then the installed Edge, then Chrome; en-US,
@@ -197,7 +198,7 @@ else the lease's entry for the app, both through `service/firestoreTarget.ts`
 signed in from running the day again. The account is `BRICK_TRACKER_UID`, else
 the one the website named (POST `/account`, kept at `localService/lego-tracker`,
 which no client rule reaches); the job keeps the account it read in memory for
-30 minutes (`ACCOUNT_CACHE_MS`, `service/refresh.ts`), so the 2-minute heartbeat
+30 minutes (`ACCOUNT_CACHE_MS`, `service/refresh.ts`), so the 4-minute heartbeat
 and the idle `/status` polls do not read that doc each time (Firestore's free
 50,000 reads a day), while a run and POST `/account` always read afresh. The website shows it (`useRefreshService`,
 `ServiceRefreshPanel`): the progress of a run under way ("Refreshing prices:
@@ -421,7 +422,12 @@ exclusive.
   and `readNow` reads once more right before a hand-off (`delegate`) and
   before `handleBatchRefresh`'s gate (`checkDesktop`, Firestore only), reusing
   a read under 10 s old, so a PC that came online since is not missed. The "a
-  PC is online" state is the last value read, so it can lag up to 5 minutes;
+  PC is online" state is the last value read, so it can lag up to 5 minutes
+  on top of a 4-minute heartbeat (LT.FIRESTORE-QUOTA.KIT-HEARTBEAT: the
+  desktop and the service beat every 4 minutes, 360 writes a day, and a
+  desktop counts as online for 10 minutes; the window must stay above the
+  heartbeat plus the 5-minute read, 4 + 5 < 10, which `desktopWorker.test.ts`
+  checks);
   a missed "online" falls back to Gemini as before. Do not put an `onSnapshot`
   or the kit's `watchDesktop` on `desktopStatus` in page code
   (`useDesktopWorker.test.ts` reads the hook's source for it). Claim and cancel are transactions, so only one
@@ -434,7 +440,11 @@ exclusive.
   in the kit, except the claim timeout: this app waits 90 s for a claim, not
   the kit's 45 s (`TIMING` in `desktopWorker.ts`, given to every helper and to
   `createJobs`, because the service polls once a minute and a 45 s wait would
-  cancel requests it had not yet seen). The website falls back to Gemini when
+  cancel requests it had not yet seen). `TIMING` also sets the 4-minute
+  heartbeat and the 10-minute window itself: they are the kit's defaults since
+  desktop-kit 0f22529, but the vendored tgz is older, so they are repeated
+  there until it is refreshed (do not re-vendor only for this: the kit's main
+  has moved on). The website falls back to Gemini when
   the desktop is offline, does not claim within 90 s, or fails. Through Drive the
   request is a `refresh` op (`DriveBackend.delegateRefresh`): replies polled
   every 5 s, the ops file removed if the desktop has not started in 60 s,
@@ -445,7 +455,7 @@ exclusive.
   one account run it once, not once each.
 - **The local service is the website's scraper too** (CHROME.LT.WORKER,
   Firestore only, no Drive): `service/worker.ts` writes the same heartbeat
-  every 2 minutes and reads the account's pending `refreshRequests` every
+  every 4 minutes (`HEARTBEAT_MS`) and reads the account's pending `refreshRequests` every
   60 s (`POLL_MS`; REST has no listener; userId and status, equality only, so no
   composite index; 15 s was 5,760 reads a day, 11.5% of Firestore's free
   50,000, so the poll stays below the 90 s claim wait and no faster).

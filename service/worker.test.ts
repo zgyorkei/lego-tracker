@@ -60,7 +60,7 @@ describe("the local service's worker for the website", () => {
   const beats = (docs: Map<string, { data: Record<string, unknown> }>) =>
     docs.get(`desktopStatus/${uid}`)?.data;
 
-  it('says it is alive at once and every 2 minutes, as the desktop app does', async () => {
+  it('says it is alive at once and every 4 minutes, as the desktop app does', async () => {
     const { docs, commits, worker, controller } = setup();
     await worker.started;
     expect(beats(docs)).toEqual({ lastSeenAt: T0.toISOString() });
@@ -198,18 +198,20 @@ describe("the local service's worker for the website", () => {
       await worker.started;
       expect(accountReads()).toBe(1);
 
-      // beats at 2, 4, ... 28 minutes (and a status poll each minute) read nothing
-      await vi.advanceTimersByTimeAsync(ACCOUNT_CACHE_MS - 2 * 60_000);
+      // the beats up to the last one before the cache runs out (at 4, 8, ... 28 minutes with a
+      // 4-minute heartbeat; a status poll each minute too) read nothing
+      const lastBeatInCache = Math.floor((ACCOUNT_CACHE_MS - 1) / HEARTBEAT_MS) * HEARTBEAT_MS;
+      await vi.advanceTimersByTimeAsync(lastBeatInCache);
       expect(mem.docs.get(`desktopStatus/${uid}`)!.data.lastSeenAt).toBe(
-        new Date(T0.getTime() + ACCOUNT_CACHE_MS - 2 * 60_000).toISOString()
+        new Date(T0.getTime() + lastBeatInCache).toISOString()
       );
       expect((await job.status()).account).toEqual({ uid, from: 'app' });
       expect(accountReads()).toBe(1);
 
-      // the beat at 30 minutes asks again, and keeps the answer
-      await vi.advanceTimersByTimeAsync(2 * 60_000);
+      // the first beat after the 30 minutes asks again, and keeps the answer
+      await vi.advanceTimersByTimeAsync(HEARTBEAT_MS);
       expect(accountReads()).toBe(2);
-      await vi.advanceTimersByTimeAsync(2 * 60_000);
+      await vi.advanceTimersByTimeAsync(HEARTBEAT_MS);
       expect(accountReads()).toBe(2);
       controller.abort();
     } finally {

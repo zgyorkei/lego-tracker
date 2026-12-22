@@ -336,7 +336,7 @@ describe('the local service refresh job', () => {
       expect(await job.account()).toEqual({ uid, from: 'app' });
       expect(reads()).toBe(1);
 
-      // the 2-minute heartbeat and the page's 60 s status polls, for just under 30 minutes
+      // the 4-minute heartbeat and the page's 60 s status polls, for just under 30 minutes
       for (let minute = 1; minute < 30; minute++) {
         clock.at = NOW.getTime() + minute * 60_000;
         expect(await job.account()).toEqual({ uid, from: 'app' });

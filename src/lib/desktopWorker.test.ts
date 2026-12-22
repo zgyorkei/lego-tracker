@@ -21,6 +21,7 @@ import {
   scraperFailureOf,
   shouldClaim,
 } from './desktopWorker';
+import { SEEN_REFRESH_MS } from './desktopSeen';
 
 describe('scraperFailureOf', () => {
   const answer = (status: number, body: unknown) => ({
@@ -154,7 +155,7 @@ describe('request lifecycle', () => {
 });
 
 describe("the protocol is desktop-kit's, with this app's numbers and names", () => {
-  it("keeps the kit's timings and the daily id, but waits 90 s for a claim (the service polls every minute)", () => {
+  it("keeps the kit's timings and the daily id, but waits 90 s for a claim (the service polls every minute) and beats every 4 minutes", () => {
     expect([
       HEARTBEAT_MS,
       ONLINE_WINDOW_MS,
@@ -162,9 +163,29 @@ describe("the protocol is desktop-kit's, with this app's numbers and names", () 
       RUN_TIMEOUT_MS,
       STALE_PENDING_MS,
       DAILY_RETRY_MS,
-    ]).toEqual([120_000, 300_000, 90_000, 2_700_000, 105_000, 1_800_000]);
+    ]).toEqual([240_000, 600_000, 90_000, 2_700_000, 105_000, 1_800_000]);
     expect(dailyRequestId('AbC123xyz', '2026-10-26')).toBe('daily-AbC123xyz-2026-10-26');
     expect(requestSetIds(['a', 'b', 'a'])).toEqual(['a', 'b']);
+  });
+});
+
+describe('the heartbeat and the online window (LT.FIRESTORE-QUOTA.KIT-HEARTBEAT)', () => {
+  it('beats every 4 minutes and counts a desktop as online for 10', () => {
+    expect(HEARTBEAT_MS).toBe(4 * 60 * 1000);
+    expect(ONLINE_WINDOW_MS).toBe(10 * 60 * 1000);
+  });
+
+  it("keeps the window above the heartbeat plus the page's read cadence", () => {
+    // A beat up to HEARTBEAT_MS old, read by the page up to SEEN_REFRESH_MS ago, is still inside the window.
+    expect(ONLINE_WINDOW_MS).toBeGreaterThan(HEARTBEAT_MS + SEEN_REFRESH_MS);
+  });
+
+  it('still shows a running desktop as online in the worst case of beat and read timing', () => {
+    // The page's last read found a beat nearly HEARTBEAT_MS old, and its value is judged again nearly
+    // SEEN_REFRESH_MS later, just before the next read: the beat is then nearly the sum old.
+    const worstAge = HEARTBEAT_MS + SEEN_REFRESH_MS - 1;
+    expect(isDesktopOnline(ago(worstAge), now)).toBe(true);
+    expect(isDesktopOnline(ago(ONLINE_WINDOW_MS + 1), now)).toBe(false);
   });
 });
 

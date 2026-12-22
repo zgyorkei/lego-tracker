@@ -2,9 +2,10 @@
 // When the page last saw the desktop's heartbeat (LT.FIRESTORE-QUOTA.FIX-3).
 //
 // The desktop app and the local price service write `desktopStatus/<uid>`
-// every 2 minutes. A live listener on that document made every open client pay
-// one read per heartbeat (30 an hour, 720 a day for a window left open), a
-// share of Firestore's free 50,000 reads a day. This reads it on demand
+// every 4 minutes (every 2 until LT.FIRESTORE-QUOTA.KIT-HEARTBEAT). A live
+// listener on that document made every open client pay one read per heartbeat
+// (30 an hour, 720 a day at 2 minutes, for a window left open), a share of
+// Firestore's free 50,000 reads a day. This reads it on demand
 // instead, one plain `read()` at a time:
 //
 //   - when the page becomes visible (and when it starts visible),

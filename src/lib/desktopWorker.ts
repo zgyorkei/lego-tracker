@@ -50,8 +50,20 @@ export const REFRESH_REQUESTS_COLLECTION = 'refreshRequests';
  * a claim, not the kit's 45 s, which suits a listener that sees a request at once. The kit's default stays as it is
  * for the other apps; every helper and `createJobs` below is given this timing, so the page's wait, the daily
  * run's stale window and the service's claim rule agree.
+ *
+ * The heartbeat is 4 minutes and the online window 10 (LT.FIRESTORE-QUOTA.KIT-HEARTBEAT): the desktop app and the
+ * price service write `desktopStatus/<uid>` half as often (360 writes a day, not 720). These are the kit's own
+ * defaults since desktop-kit 0f22529, set here as well until the vendored copy (vendor/desktop-kit-0.1.0.tgz, older
+ * than that commit) is refreshed. The window must stay above the heartbeat plus SEEN_REFRESH_MS, the page's read
+ * cadence (src/lib/desktopSeen.ts): a beat up to 4 minutes old that the page read up to 5 minutes ago (4 + 5 = 9) is
+ * still inside 10, so the page does not show a running desktop as offline; desktopWorker.test.ts holds that.
  */
-const TIMING: JobTiming = { ...JOB_TIMING, claimTimeoutMs: 90 * 1000 };
+const TIMING: JobTiming = {
+  ...JOB_TIMING,
+  claimTimeoutMs: 90 * 1000,
+  heartbeatMs: 4 * 60 * 1000,
+  onlineWindowMs: 10 * 60 * 1000,
+};
 
 /** How often the desktop app says it is alive. */
 export const HEARTBEAT_MS = TIMING.heartbeatMs;

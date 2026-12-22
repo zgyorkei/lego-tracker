@@ -240,7 +240,7 @@ describe('the website reads the desktop heartbeat on demand, with no listener', 
     const reader = watchDesktopSeen(UID, vi.fn(), pageOf(true).page);
     await vi.advanceTimersByTimeAsync(60 * 60_000);
 
-    // The first read and one every 5 minutes: 13 in an hour, not a read per 2-minute heartbeat (30).
+    // The first read and one every 5 minutes: 13 in an hour, not a read per 4-minute heartbeat (15; 30 at the old 2 minutes).
     expect(fake.readOnce).toHaveLength(13);
     expect(fake.listened).toEqual([]);
     reader.stop();

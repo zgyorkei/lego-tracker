@@ -195,8 +195,8 @@ export function createRefreshJob(deps: RefreshDeps) {
   /**
    * The account: the environment's (no read), else the one the app named. That
    * one is read from Firestore at most every ACCOUNT_CACHE_MS (LT.FIRESTORE-QUOTA.FIX-2:
-   * the 2-minute heartbeat and the page's idle /status polls each read it, 720 and up
-   * to 1,440 reads a day of the free 50,000); `fresh` reads it again whatever the
+   * the 4-minute heartbeat and the page's idle /status polls each read it, 360 (720 at the
+   * old 2 minutes) and up to 1,440 reads a day of the free 50,000); `fresh` reads it again whatever the
    * cache holds. A failed read throws and leaves the cache as it was.
    */
   const loadAccount = async (fresh = false): Promise<RefreshStatus['account']> => {
