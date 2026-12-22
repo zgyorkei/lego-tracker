@@ -8,6 +8,7 @@ import {
 } from '../../lib/sessionProtocol';
 import type { TokenSource } from '../../lib/drive/client';
 import { googleClientId } from '../lib/googleConfig';
+import { clearPriceHistoryCache } from '../lib/priceHistoryCache';
 import { removeStored } from '../lib/storage';
 import type { AuthUser, SessionProvider } from './types';
 
@@ -234,6 +235,8 @@ export const googleWebSession: SessionProvider = {
     signOutHooks.forEach((hook) => hook());
     // Shared with Demo Mode (App writes it for every source): keep it per person.
     removeStored('cachedSets');
+    // The chart's copy of the price history (never rejects, never waits long).
+    await clearPriceHistoryCache();
     // Never revoked (the API only forgets the cookie): Google ties the grant to
     // the project, so a revoke would also cut the desktop's Drive access.
     await api('/api/session/logout', { method: 'POST' }).catch(() => {});

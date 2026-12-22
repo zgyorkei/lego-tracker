@@ -20,6 +20,7 @@ vi.mock('firebase/firestore', () => ({
   doc: (_db: unknown, ...path: string[]) => ({ path: path.join('/') }),
   query: (ref: unknown, ...constraints: unknown[]) => ({ ref, constraints }),
   orderBy: (...args: unknown[]) => ({ orderBy: args }),
+  startAt: (...args: unknown[]) => ({ startAt: args }),
   serverTimestamp: () => 'SERVER_TIMESTAMP',
 }));
 vi.mock('../lib/firebase', () => ({ getDb: () => ({}) }));
@@ -34,13 +35,32 @@ vi.mock('../lib/firestoreLog', () => ({
 }));
 
 const { createFirestoreBackend } = await import('./firestoreBackend');
+const { clearPriceHistoryCache } = await import('../lib/priceHistoryCache');
 
 const denied = () => Object.assign(new Error('denied'), { code: 'permission-denied' });
 const ACCESS = 'You do not have access to this data. Try signing out and back in.';
 
-beforeEach(() => {
+/** A history snapshot as the SDK gives it: `createdAt` is a Timestamp, `hasPendingWrites` per document. */
+const historyDoc = (id: string, date: string, createdAtSeconds?: number, pending = false) => ({
+  id,
+  data: () => ({
+    date,
+    ...(createdAtSeconds === undefined
+      ? {}
+      : { createdAt: { seconds: createdAtSeconds, nanoseconds: 0 } }),
+  }),
+  metadata: { hasPendingWrites: pending },
+});
+const historySnapshot = (docs: ReturnType<typeof historyDoc>[], fromCache = false) => ({
+  docs,
+  metadata: { fromCache },
+});
+
+beforeEach(async () => {
   vi.clearAllMocks();
+  fs.getDocs.mockReset();
   vi.spyOn(console, 'error').mockImplementation(() => {});
+  await clearPriceHistoryCache();
 });
 
 describe('createFirestoreBackend', () => {
@@ -149,18 +169,124 @@ describe('createFirestoreBackend', () => {
       { date: '2026-01-01', exchangeRate: 400, createdAt: 'SERVER_TIMESTAMP' }
     );
 
-    fs.getDocs.mockResolvedValueOnce({
-      docs: [
-        {
-          id: 'h1',
-          data: () => ({ date: '2026-01-01', createdAt: { seconds: 1730000000, nanoseconds: 0 } }),
-        },
-      ],
-    });
+    fs.getDocs.mockResolvedValueOnce(historySnapshot([historyDoc('h1', '2026-01-01', 1730000000)]));
     expect(await backend.getPriceHistory('s1')).toEqual([
       { id: 'h1', date: '2026-01-01', createdAt: '2024-10-27T03:33:20.000Z' },
     ]);
-    expect(fs.getDocs.mock.calls[0][0].constraints).toContainEqual({ orderBy: ['date', 'asc'] });
+    expect(fs.getDocs.mock.calls[0][0].ref.path).toBe('sets/s1/priceHistory');
+    expect(fs.getDocs.mock.calls[0][0].constraints).toEqual([{ orderBy: ['date', 'asc'] }]);
+  });
+
+  describe('price history cache', () => {
+    const first = historyDoc('h1', '2026-12-01', 1_700_000_000);
+    const second = historyDoc('h2', '2026-12-02', 1_700_086_400);
+    const third = historyDoc('h3', '2026-12-03', 1_700_172_800);
+
+    it('reads only the rows created after the newest cached one the second time', async () => {
+      const backend = createFirestoreBackend('uid-1');
+      fs.getDocs.mockResolvedValueOnce(historySnapshot([first, second]));
+      expect((await backend.getPriceHistory('s1')).map((r) => r.id)).toEqual(['h1', 'h2']);
+
+      // The second open: the server returns the newest cached row again (the
+      // cursor is inclusive) and the one created since.
+      fs.getDocs.mockResolvedValueOnce(historySnapshot([second, third]));
+      const rows = await backend.getPriceHistory('s1');
+
+      expect(rows.map((r) => r.id)).toEqual(['h1', 'h2', 'h3']);
+      expect(fs.getDocs).toHaveBeenCalledTimes(2);
+      const q = fs.getDocs.mock.calls[1][0];
+      expect(q.ref.path).toBe('sets/s1/priceHistory');
+      expect(q.constraints).toEqual([
+        { orderBy: ['createdAt', 'asc'] },
+        // The newest cached row's createdAt (h2's), as a Date.
+        { startAt: [new Date(1_700_086_400 * 1000)] },
+      ]);
+    });
+
+    it('reads again from the same cursor while nothing new arrives', async () => {
+      const backend = createFirestoreBackend('uid-1');
+      fs.getDocs.mockResolvedValueOnce(historySnapshot([first, second]));
+      await backend.getPriceHistory('s1');
+      fs.getDocs.mockResolvedValue(historySnapshot([second]));
+      await backend.getPriceHistory('s1');
+      await backend.getPriceHistory('s1');
+
+      const cursors = fs.getDocs.mock.calls.slice(1).map((c) => c[0].constraints[1]);
+      expect(cursors).toEqual([cursors[0], cursors[0]]);
+      expect(cursors[0].startAt[0]).toEqual(new Date(1_700_086_400 * 1000));
+    });
+
+    it('keeps one set apart from another', async () => {
+      const backend = createFirestoreBackend('uid-1');
+      fs.getDocs.mockResolvedValue(historySnapshot([first]));
+      await backend.getPriceHistory('s1');
+      await backend.getPriceHistory('s2');
+
+      expect(fs.getDocs.mock.calls.map((c) => c[0].constraints)).toEqual([
+        [{ orderBy: ['date', 'asc'] }],
+        [{ orderBy: ['date', 'asc'] }],
+      ]);
+    });
+
+    it('does not give a new account the previous account’s rows', async () => {
+      fs.getDocs.mockResolvedValueOnce(historySnapshot([first, second]));
+      await createFirestoreBackend('uid-1').getPriceHistory('s1');
+
+      // Same browser, same set id, another account (the sign-out clear did not run).
+      fs.getDocs.mockResolvedValueOnce(historySnapshot([third]));
+      const rows = await createFirestoreBackend('uid-2').getPriceHistory('s1');
+
+      expect(rows.map((r) => r.id)).toEqual(['h3']);
+      expect(fs.getDocs.mock.calls[1][0].constraints).toEqual([{ orderBy: ['date', 'asc'] }]);
+    });
+
+    it('reads everything again after the copy is cleared (sign-out)', async () => {
+      const backend = createFirestoreBackend('uid-1');
+      fs.getDocs.mockResolvedValueOnce(historySnapshot([first, second]));
+      await backend.getPriceHistory('s1');
+
+      await clearPriceHistoryCache();
+      fs.getDocs.mockResolvedValueOnce(historySnapshot([first, second]));
+      await backend.getPriceHistory('s1');
+
+      expect(fs.getDocs.mock.calls[1][0].constraints).toEqual([{ orderBy: ['date', 'asc'] }]);
+    });
+
+    it('does not remember rows the SDK served from its offline copy or a write not yet sent', async () => {
+      const backend = createFirestoreBackend('uid-1');
+      const waiting = historyDoc('h9', '2026-12-04', undefined, true);
+      fs.getDocs.mockResolvedValueOnce(historySnapshot([first, waiting]));
+      expect((await backend.getPriceHistory('s1')).map((r) => r.id)).toEqual(['h1', 'h9']);
+
+      // The cursor comes from h1 alone, and h9 is not in the copy.
+      fs.getDocs.mockResolvedValueOnce(historySnapshot([first, second], true));
+      expect((await backend.getPriceHistory('s1')).map((r) => r.id)).toEqual(['h1', 'h2']);
+      expect(fs.getDocs.mock.calls[1][0].constraints[1].startAt[0]).toEqual(
+        new Date(1_700_000_000 * 1000)
+      );
+
+      // The offline answer was not kept, so the cursor is still h1's.
+      fs.getDocs.mockResolvedValueOnce(historySnapshot([first, second]));
+      await backend.getPriceHistory('s1');
+      expect(fs.getDocs.mock.calls[2][0].constraints[1].startAt[0]).toEqual(
+        new Date(1_700_000_000 * 1000)
+      );
+    });
+
+    it('turns a failed incremental read into a DataError and keeps the copy', async () => {
+      const backend = createFirestoreBackend('uid-1');
+      fs.getDocs.mockResolvedValueOnce(historySnapshot([first]));
+      await backend.getPriceHistory('s1');
+
+      fs.getDocs.mockRejectedValueOnce(denied());
+      await expect(backend.getPriceHistory('s1')).rejects.toMatchObject({
+        name: 'DataError',
+        message: ACCESS,
+      });
+      fs.getDocs.mockResolvedValueOnce(historySnapshot([first, second]));
+      expect((await backend.getPriceHistory('s1')).map((r) => r.id)).toEqual(['h1', 'h2']);
+      expect(fs.getDocs.mock.calls[2][0].constraints[0]).toEqual({ orderBy: ['createdAt', 'asc'] });
+    });
   });
 
   it('reads the stored price sources, null when none, with fromCache passed on', () => {
