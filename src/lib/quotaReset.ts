@@ -168,7 +168,7 @@ export function isQuotaAnswer(
  * Only for Firestore's own calls.
  */
 export function quotaAwareFetch(quota: QuotaMemory, f: typeof fetch = fetch): typeof fetch {
-  return (async (input: RequestInfo | URL, init?: RequestInit) => {
+  return async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     quota.guard();
     const res = await f(input, init);
     // Firestore's REST API answers RESOURCE_EXHAUSTED with HTTP 429.
@@ -182,7 +182,7 @@ export function quotaAwareFetch(quota: QuotaMemory, f: typeof fetch = fetch): ty
       if (isQuotaAnswer(res.status, errorStatus, message)) throw quota.markOut();
     }
     return res;
-  }) as typeof fetch;
+  };
 }
 
 export interface QuotaMemory {
