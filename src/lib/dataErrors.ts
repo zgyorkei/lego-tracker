@@ -1,4 +1,9 @@
 import { DataError } from '../data/types';
+import { describeResumeForPage } from './quotaReset';
+
+/** The reader's language for a time of day ("09:02"), or a 24-hour default where there is no browser. */
+const browserLocale = (): string =>
+  (typeof navigator !== 'undefined' && navigator.language) || 'en-GB';
 
 export enum OperationType {
   CREATE = 'create',
@@ -33,6 +38,11 @@ export function handleFirestoreError(
   }
   if (code === 'unavailable' || code === 'deadline-exceeded') {
     return 'Cannot reach the database right now. Showing cached data if available.';
+  }
+  // The free quota is used up (LT.FIRESTORE-QUOTA.FIX-8): said plainly, with when it is back,
+  // not as "something went wrong".
+  if (code === 'resource-exhausted') {
+    return describeResumeForPage(new Date(), browserLocale());
   }
   return `Something went wrong while trying to ${operationType} data. Please try again.`;
 }

@@ -30,6 +30,7 @@ import {
   type HtmlFetcher,
 } from '../lib/server-api.js';
 import { isValidDocId } from '../lib/data/ids.js';
+import { createQuotaMemory, type QuotaMemory } from '../src/lib/quotaReset';
 import type { MarketPrices } from '../src/types';
 import { createFirestoreRest, type FirestoreRest } from './firestoreRest';
 import {
@@ -74,14 +75,32 @@ export const pricesFirestore = (
   tokenOptions: TargetTokenOptions = {}
 ): FirestoreTarget | null => resolveFirestoreTarget(ctx, PRICES_MESSAGES, env, warn, tokenOptions);
 
-/** The REST store over a found target (the kit signs in; only its tokens come here). */
-export const openPricesStore = (target: FirestoreTarget, fetchImpl?: typeof fetch): FirestoreRest =>
+/**
+ * The REST store over a found target (the kit signs in; only its tokens come here).
+ * `quota` is the service's memory of the free quota being used up: while it is out
+ * the store sends nothing.
+ */
+export const openPricesStore = (
+  target: FirestoreTarget,
+  fetchImpl?: typeof fetch,
+  quota?: QuotaMemory
+): FirestoreRest =>
   createFirestoreRest({
     projectId: target.projectId,
     databaseId: target.databaseId,
     token: target.token,
     ...(fetchImpl ? { fetch: fetchImpl } : {}),
+    ...(quota ? { quota } : {}),
   });
+
+/**
+ * How often the service looks whether the quota is back and a stopped daily run is due
+ * (LT.FIRESTORE-QUOTA.FIX-8). It reads nothing from Firestore: the check is the quota
+ * memory and the saved last run, so it costs nothing while the quota is out and is why
+ * it is its own timer, not the host's `every()` (on a leased service each of those is
+ * claimed through the lease, which reads and writes Firestore, and fails just then).
+ */
+export const CATCH_UP_CHECK_MS = 60_000;
 
 function sendJson(res: http.ServerResponse, status: number, body: unknown): void {
   const text = JSON.stringify(body);
@@ -179,11 +198,24 @@ export function startPrices(ctx: ServiceContext, env: Env = process.env, fetchIm
     },
     fetchImpl ? { fetch: fetchImpl } : {}
   );
+  // The free quota being used up: one memory for the store, the worker and the job, said once in the
+  // log and in the status line when it changes (the host shows the line beside the service).
+  const quota = createQuotaMemory({
+    onChange: (state) => {
+      if (state) {
+        ctx.log.warn(`prices: ${state.text}; nothing is read or written until then`);
+        ctx.status(state.text);
+      } else {
+        ctx.log.info('prices: the Firebase quota is back');
+        ctx.status();
+      }
+    },
+  });
   let store: FirestoreRest | null = null;
   const storeOf = (): FirestoreRest => {
     if (!target) throw new Error(problem);
     // The key file's or the lease's service account: only the kit reads the key file, to sign in.
-    store ??= openPricesStore(target, fetchImpl);
+    store ??= openPricesStore(target, fetchImpl, quota);
     return store;
   };
 
@@ -199,6 +231,7 @@ export function startPrices(ctx: ServiceContext, env: Env = process.env, fetchIm
   );
   const job = createRefreshJob({
     store: storeOf,
+    quota,
     prices: async (setNumbers, sources) =>
       (await batchMarketPrices(setNumbers, sources, { scraper, alzaMemory })) as Record<
         string,
@@ -219,10 +252,27 @@ export function startPrices(ctx: ServiceContext, env: Env = process.env, fetchIm
 
   ctx.daily(DAILY_AT, (signal) => job.runDaily(signal), { name: 'prices' });
   // The heartbeat makes websites hand their refreshes here, so only with a project to serve them from.
-  if (target) startRequestWorker({ store: storeOf, job, log: ctx.log, signal: ctx.signal });
+  if (target)
+    startRequestWorker({ store: storeOf, job, log: ctx.log, signal: ctx.signal, quota });
+
+  // The host marks the day's 04:00 run done before it runs it and never tries a failed one again, so
+  // a run the quota stopped is made up once here, after the reset (still claiming the day's request,
+  // so a desktop app that ran it meanwhile is not run again). Its own timer, see CATCH_UP_CHECK_MS.
+  // One thing it does not honour is the tray's Pause, which holds the host's timed jobs.
+  const catchUpTimer = setInterval(() => {
+    if (ctx.signal.aborted) return;
+    // Lets the memory expire (and the status line clear) once the time has passed, run or not.
+    quota.out();
+    void job.catchUpDaily(ctx.signal);
+  }, CATCH_UP_CHECK_MS);
+  catchUpTimer.unref();
+  ctx.signal.addEventListener('abort', () => clearInterval(catchUpTimer), { once: true });
 
   return {
-    stop: () => scraper.close(),
+    stop: () => {
+      clearInterval(catchUpTimer);
+      scraper.close();
+    },
     http: pricesRoutes(job, ctx.signal),
   };
 }

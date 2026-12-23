@@ -47,6 +47,7 @@ import {
   type RefreshRequest,
 } from '../src/lib/desktopWorker';
 import { priceRefreshWrites, setsToPrice } from '../src/lib/priceRefresh';
+import { isFirestoreQuotaError, type QuotaMemory } from '../src/lib/quotaReset';
 import type {
   LegoSet,
   MarketPrices,
@@ -104,17 +105,41 @@ export interface DetailsReader {
   images(setNumbers: string[], found: Record<string, string>): Promise<void>;
 }
 
+/**
+ * A daily run that Firestore's free quota stopped (LT.FIRESTORE-QUOTA.FIX-8),
+ * kept in the status file beside the last run (a later manual or website run
+ * replaces `lastRun`, not this): the one catch-up after the reset runs it, once,
+ * while the refresh day it belongs to is still today.
+ */
+export interface MissedDaily {
+  day: string;
+  /** When the quota is back (the reset and a little), ISO. */
+  until: string;
+  /** The stopped run's own window: a request it left behind with a claim inside it is its own. */
+  startedAt: string;
+  finishedAt: string;
+}
+
 export interface RefreshStatus {
   machine: string;
   dailyAt: string;
   account: { uid: string; from: 'environment' | 'app' } | null;
   running: { kind: RunKind; done: number; total: number } | null;
   lastRun: LastRun | null;
+  /** Set while Firestore's free quota is used up: until when, and the sentence for it. */
+  quota: { until: string; text: string } | null;
+  /** The day's run the quota stopped, which runs once after the reset. */
+  missedDaily: { day: string; until: string } | null;
 }
 
 export interface RefreshDeps {
   /** Firestore as the lease's service account; throws (in words) when it is not set up on this machine. */
   store: () => FirestoreRest;
+  /**
+   * What the service remembers of the free quota being used up (shared with the
+   * Firestore store, service/firestoreRest.ts). Without it a quota failure is any other.
+   */
+  quota?: QuotaMemory;
   /** The sets' market prices from the sources, as POST /api/prices-batch answers (lib/server-api.ts). */
   prices: (setNumbers: string[], sources: PriceSource[]) => Promise<Record<string, MarketPrices>>;
   /** For the website's requests that ask for set details. */
@@ -164,12 +189,24 @@ function setWrite(id: string, update: Partial<LegoSet>): RestWrite {
 const firstLine = (e: unknown) =>
   (e instanceof Error ? e.message : String(e)).split('\n')[0].slice(0, 300);
 
-function readSavedRun(file: string): LastRun | null {
+/** Whether a claim's time lies in a run's own window (both ends included). */
+function claimedWithin(
+  claimedAt: string | undefined,
+  run: Pick<MissedDaily, 'startedAt' | 'finishedAt'>
+): boolean {
+  const t = claimedAt ? Date.parse(claimedAt) : NaN;
+  return t >= Date.parse(run.startedAt) && t <= Date.parse(run.finishedAt);
+}
+
+function readSaved(file: string): { lastRun: LastRun | null; missedDaily: MissedDaily | null } {
   try {
-    const saved = JSON.parse(fs.readFileSync(file, 'utf8')) as { lastRun?: LastRun } | null;
-    return saved?.lastRun ?? null;
+    const saved = JSON.parse(fs.readFileSync(file, 'utf8')) as {
+      lastRun?: LastRun;
+      missedDaily?: MissedDaily;
+    } | null;
+    return { lastRun: saved?.lastRun ?? null, missedDaily: saved?.missedDaily ?? null };
   } catch {
-    return null;
+    return { lastRun: null, missedDaily: null };
   }
 }
 
@@ -184,7 +221,11 @@ export function createRefreshJob(deps: RefreshDeps) {
   const now = deps.now ?? (() => new Date());
   const env = () => deps.env ?? process.env;
   const statusFile = path.join(deps.dataDir, STATUS_FILE);
-  let lastRun: LastRun | null = readSavedRun(statusFile);
+  const saved = readSaved(statusFile);
+  let lastRun: LastRun | null = saved.lastRun;
+  let missedDaily: MissedDaily | null = saved.missedDaily;
+  // A catch-up is queued or running: the next check leaves it alone.
+  let catchingUp = false;
   let account: RefreshStatus['account'] = null;
   // When the app-named account was last read from Firestore (ms), or null when
   // there is nothing to reuse. Only a found account is kept: "none yet" is asked
@@ -228,7 +269,7 @@ export function createRefreshJob(deps: RefreshDeps) {
   const record = (run: LastRun) => {
     lastRun = run;
     try {
-      writeJson(statusFile, { lastRun });
+      writeJson(statusFile, { lastRun, ...(missedDaily ? { missedDaily } : {}) });
     } catch (e) {
       deps.log.warn(`${STATUS_FILE} could not be written (${firstLine(e)})`);
     }
@@ -393,7 +434,8 @@ export function createRefreshJob(deps: RefreshDeps) {
   const claimDaily = async (
     uid: string,
     day: string,
-    setIds: string[]
+    setIds: string[],
+    own?: Pick<MissedDaily, 'startedAt' | 'finishedAt'> | null
   ): Promise<'claimed' | 'done' | 'elsewhere'> => {
     const db = deps.store();
     const at = REFRESH_REQUESTS_COLLECTION + '/' + dailyRequestId(uid, day);
@@ -401,7 +443,16 @@ export function createRefreshJob(deps: RefreshDeps) {
       const doc = await db.get(at);
       const existing = doc?.data as RefreshRequest | undefined;
       const t = now();
-      const action = dailyRunAction(existing, t.getTime());
+      // The quota stopped this service's own run of the day: its request is still "running" (or
+      // "failed"), because the write that would have ended it was refused too, and the kit's rule
+      // waits 45 minutes from the claim before it lets a run take over. A claim made inside that
+      // run's own window is ours, so it is taken over at once, on the version read.
+      const ownLeftover =
+        own &&
+        existing &&
+        (existing.status === 'running' || existing.status === 'failed') &&
+        claimedWithin(existing.claimedAt, own);
+      const action = ownLeftover ? 'retry' : dailyRunAction(existing, t.getTime());
       if (action === 'done') return 'done';
       if (action === 'wait') {
         if (!doc || !shouldClaim(existing, t.getTime())) return 'elsewhere';
@@ -495,7 +546,9 @@ export function createRefreshJob(deps: RefreshDeps) {
         sets: 0,
         priced: 0,
       });
-      let day: string | undefined;
+      // A daily run's day is known from the start (not only once the account has been read), so a
+      // run the quota stops before anything else still names the day it has to make up.
+      let day: string | undefined = kind === 'daily' ? quotaDay(now()) : undefined;
       let uid: string | undefined;
       // The request this run took and must finish.
       let claimed: string | null = null;
@@ -545,7 +598,8 @@ export function createRefreshJob(deps: RefreshDeps) {
           const claim = await claimDaily(
             uid,
             day,
-            priceable.map((s) => s.id)
+            priceable.map((s) => s.id),
+            missedDaily?.day === day ? missedDaily : null
           );
           if (claim !== 'claimed') {
             const note =
@@ -553,6 +607,8 @@ export function createRefreshJob(deps: RefreshDeps) {
                 ? "Today's refresh was already done"
                 : "A desktop app is running today's refresh";
             deps.log.info(`prices: ${note.toLowerCase()}; nothing to do here`);
+            // Someone else has the day: nothing is left here to make up.
+            missedDaily = null;
             const skipped: LastRun = {
               ...base(),
               day,
@@ -583,16 +639,27 @@ export function createRefreshJob(deps: RefreshDeps) {
           priced: written,
         };
         deps.log.info(`prices: ${shown} refresh done, ${written} of ${counted} sets written`);
+        if (shown === 'daily') missedDaily = null;
         record(done);
         return done;
       } catch (e) {
         const why = isScraperUnavailable(e) ? e.message : firstLine(e);
         if (claimed) await finishRequest(claimed, why).catch(() => {});
-        deps.log.warn(`prices: the ${shown} refresh failed: ${why}`);
+        const finishedAt = now().toISOString();
+        // The quota ran out under a daily run: it is made up once, after the reset. Any other end of
+        // a daily run (it failed for another reason, which the kit's or the desktop's retry rules
+        // handle) leaves nothing to make up here.
+        if (shown === 'daily')
+          missedDaily =
+            isFirestoreQuotaError(e) && day
+              ? { day, until: e.until.toISOString(), startedAt, finishedAt }
+              : null;
+        // The quota's refusal is one line in the log, said when the memory changed, not again for every run it stops.
+        if (!isFirestoreQuotaError(e)) deps.log.warn(`prices: the ${shown} refresh failed: ${why}`);
         record({
           ...base(),
           ...(day ? { day } : {}),
-          finishedAt: now().toISOString(),
+          finishedAt,
           outcome: 'failed',
           sets: running?.total ?? 0,
           priced: 0,
@@ -607,9 +674,35 @@ export function createRefreshJob(deps: RefreshDeps) {
     return next;
   };
 
+  /** The day's run the quota stopped is due: the reset has passed, it is still that day, and nothing is on. */
+  const catchUpDue = (): boolean => {
+    if (catchingUp || running || !missedDaily) return false;
+    if (deps.quota?.out()) return false;
+    const t = now();
+    return missedDaily.day === quotaDay(t) && t.getTime() >= Date.parse(missedDaily.until);
+  };
+
   return {
     /** The 04:00 run (the kit claims its slot through the lease first). */
     runDaily: (signal?: AbortSignal) => run('daily', signal),
+    /**
+     * Runs the daily refresh once more when the quota stopped it earlier today and is back
+     * (LT.FIRESTORE-QUOTA.FIX-8). The kit's host marks the day done before it runs the job and
+     * never tries a failed one again, so this is the service's own check, made often because it
+     * reads nothing from Firestore: only memory. It runs the same daily path, so it claims the
+     * day's request first and a desktop app that ran the day meanwhile is not run twice. Resolves
+     * with the run, or null when nothing was due (or the run failed: the failure is recorded as any other's).
+     */
+    catchUpDaily(signal?: AbortSignal): Promise<LastRun | null> {
+      if (!catchUpDue()) return Promise.resolve(null);
+      catchingUp = true;
+      deps.log.info("prices: the quota is back; making up today's refresh");
+      return run('daily', signal)
+        .catch(() => null)
+        .finally(() => {
+          catchingUp = false;
+        });
+    },
     /** A refresh the website asked for (refreshRequests/{id}), claimed when its turn comes. */
     runRequest: (id: string, signal?: AbortSignal) => run('request', signal, id),
     /** The account to refresh: the environment's, else the one the app named (read at most every ACCOUNT_CACHE_MS). */
@@ -622,7 +715,20 @@ export function createRefreshJob(deps: RefreshDeps) {
     },
     async status(): Promise<RefreshStatus> {
       if (!running) await loadAccount().catch(() => {});
-      return { machine: deps.machine.name, dailyAt: DAILY_AT, account, running, lastRun };
+      const quota = deps.quota?.out() ?? null;
+      return {
+        machine: deps.machine.name,
+        dailyAt: DAILY_AT,
+        account,
+        running,
+        lastRun,
+        quota: quota ? { until: quota.until.toISOString(), text: quota.text } : null,
+        // Only while it is still that day's to make up.
+        missedDaily:
+          missedDaily && missedDaily.day === quotaDay(now())
+            ? { day: missedDaily.day, until: missedDaily.until }
+            : null,
+      };
     },
     /**
      * The account the Chrome app is signed in to: taken when none is set yet,

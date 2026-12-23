@@ -8,6 +8,7 @@
 // app's own clients write.
 
 import { decodeFirestoreFields } from '../lib/server-api.js';
+import { isQuotaAnswer, type QuotaMemory } from '../src/lib/quotaReset';
 import { DATABASE_ID } from './firestoreTarget';
 
 export const FIRESTORE_URL = 'https://firestore.googleapis.com/v1';
@@ -46,6 +47,14 @@ export interface FirestoreRestOptions {
   token: () => Promise<string>;
   fetch?: typeof fetch;
   timeoutMs?: number;
+  /**
+   * What the service remembers of the free quota being used up
+   * (LT.FIRESTORE-QUOTA.FIX-8): while it is out no call is sent (a refused call
+   * still counts against the quota's own retry limits and fills the log), and a
+   * 429 / RESOURCE_EXHAUSTED about the quota sets it. Both throw the
+   * FirestoreQuotaError, whose message says when the quota is back.
+   */
+  quota?: QuotaMemory;
 }
 
 /** A JSON value in Firestore's REST form. Undefined fields of a map are left out, as the SDK leaves them out. */
@@ -111,6 +120,7 @@ export function createFirestoreRest(o: FirestoreRestOptions): FirestoreRest {
   const name = (p: string) => `${db}/documents/${p}`;
 
   const call = async (method: string, url: string, body?: unknown): Promise<Answer> => {
+    o.quota?.guard();
     const token = await o.token();
     const res = await f(url, {
       method,
@@ -127,7 +137,12 @@ export function createFirestoreRest(o: FirestoreRestOptions): FirestoreRest {
     } catch {
       json = undefined;
     }
-    return { status: res.status, json };
+    const answer: Answer = { status: res.status, json };
+    if (o.quota) {
+      const e = errorOf(answer);
+      if (isQuotaAnswer(res.status, e.status, e.message)) throw o.quota.markOut();
+    }
+    return answer;
   };
   // What Firestore said, never the token.
   const refused = (what: string, r: Answer) => {

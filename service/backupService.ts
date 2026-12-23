@@ -23,6 +23,7 @@ import {
   type ServiceContext,
 } from 'desktop-kit/service';
 import { isValidDocId } from '../lib/data/ids.js';
+import { createQuotaMemory, quotaAwareFetch, type QuotaMemory } from '../src/lib/quotaReset';
 import {
   DATABASE_VARIABLE,
   KEY_VARIABLE,
@@ -149,10 +150,42 @@ export const backupFirestore = (
   warn: (message: string) => void = () => {}
 ): BackupTarget | null => resolveFirestoreTarget(ctx, BACKUP_MESSAGES, env, warn);
 
-export function startBackup(ctx: ServiceContext, env: Env = process.env) {
+/**
+ * The backup's memory of Firestore's free quota being used up (LT.FIRESTORE-QUOTA.FIX-8):
+ * while it is out the kit's reader sends nothing (its own retry, every 3 hours, then ends
+ * at once, with the sentence as the run's note), and the service's status line says when it
+ * is back. The retry itself stays the kit's, with its lease.
+ */
+export function backupQuota(ctx: Pick<ServiceContext, 'log' | 'status'>): {
+  memory: QuotaMemory;
+  stop: () => void;
+} {
+  // The memory lets go by itself only when asked, and the kit asks only at its next try (up to 3
+  // hours later), so a timer asks once the time has passed and the status line clears then.
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const memory: QuotaMemory = createQuotaMemory({
+    onChange: (state) => {
+      clearTimeout(timer);
+      if (state) {
+        ctx.log.warn(`backup: ${state.text}; nothing is read until then`);
+        ctx.status(state.text);
+        timer = setTimeout(() => memory.out(), Math.max(0, state.until.getTime() - Date.now()) + 1000);
+        timer.unref();
+      } else {
+        ctx.log.info('backup: the Firebase quota is back');
+        ctx.status();
+      }
+    },
+  });
+  return { memory, stop: () => clearTimeout(timer) };
+}
+
+export function startBackup(ctx: ServiceContext, env: Env = process.env, fetchImpl?: typeof fetch) {
   const firestore = backupFirestore(ctx, env, (m) => ctx.log.warn(m));
+  const quota = backupQuota(ctx);
   const backup = startServiceBackup(ctx, {
     firestore,
+    fetch: quotaAwareFetch(quota.memory, fetchImpl),
     account: (reader) => backupAccount(reader, env, (m) => ctx.log.warn(m)),
     spec: backupSpec,
     root: backupRoot(env),
@@ -161,5 +194,11 @@ export function startBackup(ctx: ServiceContext, env: Env = process.env) {
     budget: BACKUP_READ_BUDGET,
     noAccount: NO_ACCOUNT,
   });
-  return { stop: backup.stop, http: backup.http };
+  return {
+    stop: () => {
+      quota.stop();
+      return backup.stop();
+    },
+    http: backup.http,
+  };
 }

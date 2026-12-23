@@ -152,7 +152,8 @@ export function stepsFor(kind: HealthKind): HealthInfo {
       return {
         title: "Firebase's daily free quota is used up",
         steps: [
-          'Changes are kept on this PC and go to Firebase after the quota resets (midnight Pacific time).',
+          'Nothing to do. Your changes are kept on this device and go to Firebase after the quota resets (midnight Pacific time, about 09:00 in central Europe).',
+          'Until then the sets may not update from Firebase. Reload the page after the reset if they still do not.',
         ],
       };
     case 'session-expired':

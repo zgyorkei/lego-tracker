@@ -21,6 +21,7 @@ import {
   shouldClaim,
   type RefreshRequest,
 } from '../src/lib/desktopWorker';
+import { isFirestoreQuotaError, type QuotaMemory } from '../src/lib/quotaReset';
 import type { FirestoreRest } from './firestoreRest';
 import type { RefreshJob } from './refresh';
 
@@ -40,6 +41,14 @@ export interface WorkerDeps {
   now?: () => Date;
   heartbeatMs?: number;
   pollMs?: number;
+  /**
+   * The free quota being used up (LT.FIRESTORE-QUOTA.FIX-8): while it is out the
+   * heartbeat and the poll send nothing (every call would be refused, and the
+   * poll alone is 1,440 a day), and say nothing: the service's status line and one
+   * log line, written when the memory changes, already do. A request the website
+   * hands over meanwhile finds no heartbeat after 10 minutes and uses Gemini.
+   */
+  quota?: QuotaMemory;
 }
 
 const firstLine = (e: unknown) =>
@@ -61,7 +70,7 @@ export function startRequestWorker(deps: WorkerDeps) {
 
   /** The heartbeat; it also looks the account up again, so a newly named one is served. */
   const beat = async () => {
-    if (deps.signal.aborted) return;
+    if (deps.signal.aborted || deps.quota?.out()) return;
     try {
       uid = (await deps.job.account())?.uid ?? null;
       if (!uid) return;
@@ -73,13 +82,14 @@ export function startRequestWorker(deps: WorkerDeps) {
       ]);
       lastWarning = '';
     } catch (e) {
+      if (isFirestoreQuotaError(e)) return;
       warn('the heartbeat could not be written', e);
     }
   };
 
   let polling = false;
   const poll = async () => {
-    if (deps.signal.aborted || !uid || polling) return;
+    if (deps.signal.aborted || !uid || polling || deps.quota?.out()) return;
     polling = true;
     try {
       const pending = await deps.store().where(REFRESH_REQUESTS_COLLECTION, {
@@ -99,7 +109,7 @@ export function startRequestWorker(deps: WorkerDeps) {
           .finally(() => handed.delete(doc.id));
       }
     } catch (e) {
-      warn('the refresh requests could not be read', e);
+      if (!isFirestoreQuotaError(e)) warn('the refresh requests could not be read', e);
     } finally {
       polling = false;
     }

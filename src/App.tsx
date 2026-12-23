@@ -65,6 +65,7 @@ import { googleClientId } from './lib/googleConfig';
 import { createDriveClient } from '../lib/drive/client';
 import { isFresh, type DriveStatus } from '../lib/drive/layout';
 import { quotaDay, shouldRunLocally } from './lib/dailyRun';
+import { pendingWritesMessage, settleOrPending } from './lib/pendingWrites';
 import {
   readQuickAction,
   watchQuickActions,
@@ -319,6 +320,14 @@ export default function App() {
     addPriceHistory,
     getPriceHistory,
   } = useSets(user, backend);
+  // The sets listener asks again by itself after the quota's reset (useSets); once the sets flow
+  // again the "quota used up" problem is over, so its banner goes (the other problems stay until
+  // "Switch back", as before). While the desktop's copy stands in (source 'drive') that is the
+  // probe's job.
+  useEffect(() => {
+    if (firestoreHealth?.kind === 'quota-exceeded' && source === 'firestore' && !loading && !setsError)
+      setFirestoreHealth(null);
+  }, [firestoreHealth, source, loading, setsError]);
   const [isDemoMode, setIsDemoMode] = useState(false);
   const [mockSets, setMockSets] = useState<LegoSet[]>(() => getMockSets());
   // Desktop app: keeps the copy on this PC and Firestore in step.
@@ -832,15 +841,24 @@ export default function App() {
               }
             }
 
-            // allSettled so one rejected write cannot abandon the rest.
-            const results = await Promise.allSettled([
-              ...setUpdates,
-              ...historyEntries.map((h) => addPriceHistory(h.setId, h.entry)),
-            ]);
-            const failed = results.filter((r) => r.status === 'rejected').length;
-            if (failed > 0) {
-              console.error(`${failed} of ${results.length} price writes failed`);
-              setActionError(`Saved prices for some sets, but ${failed} write(s) failed.`);
+            // allSettled so one rejected write cannot abandon the rest. Firestore keeps a write the
+            // server does not answer pending (offline, or the free quota used up) while the change is
+            // already shown, so the wait ends after a while with a notice instead of a busy state with
+            // no end (LT.FIRESTORE-QUOTA.FIX-8); the writes go on and are sent when Firebase answers.
+            const results = await settleOrPending(
+              Promise.allSettled([
+                ...setUpdates,
+                ...historyEntries.map((h) => addPriceHistory(h.setId, h.entry)),
+              ])
+            );
+            if (results === 'pending') {
+              setActionError(pendingWritesMessage(new Date(), navigator.language));
+            } else {
+              const failed = results.filter((r) => r.status === 'rejected').length;
+              if (failed > 0) {
+                console.error(`${failed} of ${results.length} price writes failed`);
+                setActionError(`Saved prices for some sets, but ${failed} write(s) failed.`);
+              }
             }
           }
         } catch (e) {
