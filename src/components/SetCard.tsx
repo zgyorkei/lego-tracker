@@ -33,7 +33,7 @@ import {
 import { format } from 'date-fns';
 import { formatPrice as formatPriceUtil, convertFromHuf } from '../lib/currency';
 import { Modal } from './Modal';
-import { hasLocalBrowser, isDesktopApp, lookupFetch } from '../lib/platform';
+import { hasLocalBrowser, lookupFetch } from '../lib/platform';
 import { needsPriceRefresh } from '../lib/priceRefresh';
 import { identityFromQuotes, mergeLookupName } from '../lib/setIdentity';
 import {
@@ -455,17 +455,15 @@ const SetCardComponent: React.FC<SetCardProps> = ({
     if (onStatusUpdate) {
       onStatusUpdate({
         setId: set.setNumber,
-        // The desktop app or the local service reads shop pages in its own
-        // browser, no AI involved.
+        // The local service reads shop pages in its own browser, no AI involved.
         message: hasLocalBrowser()
           ? 'Reading market prices in the local browser'
           : 'Fetching Market Price using Gemini',
       });
     }
 
-    // Website: the desktop app (or the local service) reads the shops with its
-    // own browser when it runs (no AI); prices and history arrive through the
-    // sets subscription.
+    // Website: the local service reads the shops with its own browser when it
+    // runs (no AI); prices and history arrive through the sets subscription.
     if (delegateRefresh) {
       onStatusUpdate?.({
         setId: set.setNumber,
@@ -494,9 +492,7 @@ const SetCardComponent: React.FC<SetCardProps> = ({
       const data = await res.json();
 
       onUpdate(set.id, {
-        marketPrices: isDesktopApp
-          ? data
-          : keepDesktopOnlyQuotes(set.marketPrices, data, priceSources),
+        marketPrices: keepDesktopOnlyQuotes(set.marketPrices, data, priceSources),
         lastPricesRefreshTime: Date.now(),
         // A shop's listing names and pictures a set LEGO.com and Brickset
         // know nothing about; only fills what is still missing.

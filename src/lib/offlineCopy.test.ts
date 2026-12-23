@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { offlineCacheFor, signOutAndClearOfflineCopy, type OfflineCopyApi } from './offlineCopy';
+import { signOutAndClearOfflineCopy, type OfflineCopyApi } from './offlineCopy';
 
 const DB = { name: 'db' };
 
@@ -15,13 +15,6 @@ function fakeApi(over: Partial<OfflineCopyApi<typeof DB>> = {}) {
   const signOut = vi.fn(async () => void calls.push('signOut'));
   return { api, calls, signOut };
 }
-
-describe('offlineCacheFor', () => {
-  it('keeps the website and phone copy on disk and the desktop page in memory', () => {
-    expect(offlineCacheFor(false)).toBe('persistent');
-    expect(offlineCacheFor(true)).toBe('memory');
-  });
-});
 
 describe('signOutAndClearOfflineCopy', () => {
   it('waits for sent edits, signs out, then shuts Firestore and clears the copy', async () => {

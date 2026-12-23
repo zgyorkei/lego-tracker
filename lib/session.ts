@@ -7,7 +7,7 @@
 // Pure apart from the crypto: no I/O and no clocks (callers pass the time), so
 // every rule here is tested. Server-only: never import this from src/.
 import { createCipheriv, createDecipheriv, createHash, hkdfSync, randomBytes } from 'node:crypto';
-import { isGoogleSub } from './data/storeBridge.js';
+import { isGoogleSub } from './data/ids.js';
 import { ENV_NAMES, readEnv, readEnvNamed } from './envSettings.js';
 import { DRIVE_APPDATA_SCOPE, REQUESTED_WITH } from './sessionProtocol.js';
 

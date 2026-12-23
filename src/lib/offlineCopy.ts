@@ -2,18 +2,11 @@
 // page keeps it, and what happens to it at sign-out. Pure, so the specs can
 // drive it with fakes; src/lib/firebase.ts wires it to the SDK.
 
-export type OfflineCache = 'persistent' | 'memory';
-
-/**
- * The website and the phone keep Firestore's copy on disk (IndexedDB, shared
- * by the tabs), so a set read or edited offline survives a reload and the
- * edit is sent when the device is online again. The desktop's page stays on
- * memory: its own local copy is its offline store (src/data/firestoreSync.ts,
- * lib/data/store.ts), and a second, persistent queue of Firestore writes
- * beside its push queue would send an edit twice.
- */
-export const offlineCacheFor = (desktopApp: boolean): OfflineCache =>
-  desktopApp ? 'memory' : 'persistent';
+// The website and the phone keep Firestore's copy on disk (IndexedDB, shared
+// by the tabs), so a set read or edited offline survives a reload and the
+// edit is sent when the device is online again (src/lib/firebase.ts). The
+// Electron desktop's page used memory only, because its own local copy was its
+// offline store; the app is retired (CHROME.RETIRE).
 
 /** The SDK functions the sign-out step uses (firebase/firestore's own). */
 export interface OfflineCopyApi<Db> {

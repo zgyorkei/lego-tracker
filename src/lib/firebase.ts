@@ -29,18 +29,14 @@ import {
 } from 'firebase/firestore';
 import { openFirestore, type FirestoreApi } from 'desktop-kit/sync';
 import { firebaseConfig } from './firebaseConfig';
-import { offlineCacheFor, signOutAndClearOfflineCopy } from './offlineCopy';
-import { isDesktopApp } from './platform';
+import { signOutAndClearOfflineCopy } from './offlineCopy';
 
 // The Firebase app starts on first use, not at import, so a copy without a
-// project (main.tsx then shows the setup instructions, and later the desktop
-// app's "On this PC only" mode) can still load modules that import this one.
+// project (main.tsx then shows the setup instructions, or the website reads
+// the desktop's copy through Drive) can still load modules that import this one.
 
 /** Whether this copy has a Firebase project at all. */
 export const firebaseAvailable = firebaseConfig !== null;
-
-/** Where this page keeps Firestore's offline copy (see offlineCacheFor). */
-export const offlineCache = offlineCacheFor(isDesktopApp);
 
 let app: FirebaseApp | null = null;
 let db: Firestore | null = null;
@@ -80,13 +76,13 @@ const firestoreApi = (): FirestoreApi => ({
 
 /**
  * The project's Firestore database (the named one when configured), opened
- * through desktop-kit's openFirestore: on disk on the website and the phone,
- * in memory on the desktop's page.
+ * through desktop-kit's openFirestore, with the offline copy on disk
+ * (IndexedDB, shared by the tabs).
  */
 export function getDb(): Firestore {
   return (db ??= openFirestore(firestoreApi(), firebaseApp(), {
     databaseId: firebaseConfig!.firestoreDatabaseId,
-    cache: offlineCache,
+    cache: 'persistent',
   }));
 }
 
@@ -95,13 +91,13 @@ export function getFirebaseAuth(): Auth {
 }
 
 /**
- * Signs out of Firebase and, on the website, removes Firestore's offline copy
- * from this browser (kept while edits are still unsent; see
- * signOutAndClearOfflineCopy). The next getDb() opens a fresh instance.
+ * Signs out of Firebase and removes Firestore's offline copy from this browser
+ * (kept while edits are still unsent; see signOutAndClearOfflineCopy). The
+ * next getDb() opens a fresh instance.
  */
 export async function signOutClearingOfflineCopy(signOut: () => Promise<void>): Promise<void> {
   const current = db;
-  if (!current || offlineCache !== 'persistent') return signOut();
+  if (!current) return signOut();
   await signOutAndClearOfflineCopy(
     { waitForPendingWrites, terminate, clearIndexedDbPersistence },
     current,

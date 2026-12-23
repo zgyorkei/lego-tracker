@@ -19,8 +19,6 @@ import {
 } from 'lucide-react';
 import { useSets } from './hooks/useSets';
 import { useSession } from './hooks/useSession';
-import { useDesktopSync } from './hooks/useDesktopSync';
-import { StorageStatus } from './components/StorageStatus';
 import { WebStorageDialog } from './components/WebStorageDialog';
 import { DataStatusBanner } from './components/DataStatusBanner';
 import { ServiceRefreshPanel } from './components/ServiceRefreshPanel';
@@ -39,9 +37,7 @@ import { issueName } from './lib/magazines';
 import { disconnectBrickBudget } from './lib/brickBudgetCloud';
 import type { RetiringNotice } from './lib/retiringInbox';
 import { firebaseSession } from './data/firebaseSession';
-import { desktopSession } from './data/desktopSession';
 import { createFirestoreBackend, probeFirestore } from './data/firestoreBackend';
-import { createLocalBackend } from './data/localBackend';
 import { createDriveBackend, type DriveBackend } from './data/driveBackend';
 import {
   SessionError,
@@ -64,7 +60,6 @@ import {
 import { googleClientId } from './lib/googleConfig';
 import { createDriveClient } from '../lib/drive/client';
 import { isFresh, type DriveStatus } from '../lib/drive/layout';
-import { quotaDay, shouldRunLocally } from './lib/dailyRun';
 import { pendingWritesMessage, settleOrPending } from './lib/pendingWrites';
 import { onQuotaExhausted } from './lib/firestoreLog';
 import { createQuotaWatch } from './lib/quotaWatch';
@@ -88,7 +83,7 @@ import { dailyTargets, priceRefreshWrites, requestTargets, setsToPrice } from '.
 import { fetchSetFigures, isMinifigureSeries } from './lib/minifigureSeries';
 import { withSetDates } from './lib/setDates';
 import { compareSets } from './lib/sortSets';
-import { scheduleDailyRun, useDesktopWorker, type RunRefresh } from './hooks/useDesktopWorker';
+import { useDesktopWorker } from './hooks/useDesktopWorker';
 import { useRefreshService } from './hooks/useRefreshService';
 import { useLocalBrowser, useServiceGemini } from './hooks/useLocalBrowser';
 import { withUrlTemplate } from './lib/priceSources';
@@ -108,17 +103,15 @@ import {
 import { DEMO_SETS, demoPriceHistory } from './demoData';
 import { readStoredString, readStoredJson, writeStored } from './lib/storage';
 import { usePriceSources } from './hooks/usePriceSources';
-import { desktopMode, isDesktopApp, lookupFetch, openDesktopSettings } from './lib/platform';
+import { lookupFetch } from './lib/platform';
 import { scraperFailureOf } from './lib/desktopWorker';
 import { firebaseAvailable } from './lib/firebase';
 import { firebaseConfig } from './lib/firebaseConfig';
 import { storageLine } from './lib/storageSummary';
 
-// The desktop app works from its copy on this PC (desktop/src/store, through
-// the preload bridge) with its own session. The website signs in to Firebase
-// and reads and writes Firestore directly, or, with a Google client id, reads
-// the desktop's copy through the account's Google Drive (src/lib/dataSource.ts).
-const desktopStore = isDesktopApp ? window.legoTrackerDesktop?.store : undefined;
+// The website signs in to Firebase and reads and writes Firestore directly,
+// or, with a Google client id, reads the desktop's copy through the account's
+// Google Drive (src/lib/dataSource.ts).
 // Never signed in: a website's Firebase session without Firebase, or its Google one without a client id.
 const noSession: SessionProvider = {
   subscribe(listener) {
@@ -131,18 +124,11 @@ const noSession: SessionProvider = {
     return true;
   },
 };
-const PRIMARY_SESSION = desktopStore
-  ? desktopSession
-  : firebaseAvailable
-    ? firebaseSession
-    : noSession;
-const DRIVE_SESSION = !desktopStore && googleClientId ? googleWebSession : noSession;
+const PRIMARY_SESSION = firebaseAvailable ? firebaseSession : noSession;
+const DRIVE_SESSION = googleClientId ? googleWebSession : noSession;
 const driveClient = createDriveClient(driveAccessToken);
-// The desktop app "On this PC only": no Firebase at all.
-const localOnly = Boolean(desktopStore) && desktopMode === 'local';
 // A website with both Firebase and a Google client id lets each device choose.
 const canChoose = canChooseSource({
-  desktopApp: Boolean(desktopStore),
   firebase: firebaseAvailable,
   google: Boolean(googleClientId),
 });
@@ -224,15 +210,14 @@ const AVAILABLE_THEMES = [
 
 export default function App() {
   // undefined while a remembered session is being restored, then the user or null.
-  // The desktop's own session, or the website's Firebase one; and the website's
-  // Google session for the desktop's copy through Drive.
+  // The website's Firebase session; and its Google session for the desktop's
+  // copy through Drive.
   const { user: primaryUser } = useSession(PRIMARY_SESSION);
   const { user: driveUser } = useSession(DRIVE_SESSION);
   const [preference, setPreference] = useState<SourcePreference>(() => readSourcePreference());
   // Why Firestore failed (a problem, not just offline); kept until "Switch back".
   const [firestoreHealth, setFirestoreHealth] = useState<Health | null>(null);
   const choice = chooseDataSource({
-    desktopApp: Boolean(desktopStore),
     firebase: firebaseAvailable,
     google: Boolean(googleClientId),
     preference,
@@ -280,13 +265,10 @@ export default function App() {
     [quotaWatch]
   );
   // One backend per signed-in account, so the data hooks resubscribe only
-  // when the account changes. The desktop app works from its copy on this PC
-  // (kept in step with Firestore by useDesktopSync); the website uses
-  // Firestore, or the desktop's copy through Google Drive.
+  // when the account changes: Firestore, or the desktop's copy through Google
+  // Drive.
   const backend = useMemo<DataBackend | null>(() => {
     if (!uid) return null;
-    if (desktopStore && googleSub)
-      return createLocalBackend(desktopStore, googleSub, { localOnly });
     if (source === 'drive' && googleSub)
       return createDriveBackend({ sub: googleSub, by: email, client: driveClient });
     return watchFirestore(createFirestoreBackend(uid), onFirestoreFailure);
@@ -338,8 +320,7 @@ export default function App() {
     if (source === 'drive' || choice.offerDesktop) void loadGoogleSignIn().catch(() => {});
   }, [source, choice.offerDesktop]);
   const [signingInToDrive, setSigningInToDrive] = useState(false);
-  // What needs Firebase: off "On this PC only", where nothing reads Firestore,
-  // and while the website shows the desktop's copy through Drive.
+  // What needs Firebase: off while the website shows the desktop's copy through Drive.
   const firebaseUser = firebaseAvailable && source !== 'drive' ? (user ?? null) : null;
   const registriesAvailable = backend?.capabilities.registries !== false;
   const {
@@ -354,19 +335,13 @@ export default function App() {
   } = useSets(user, backend);
   const [isDemoMode, setIsDemoMode] = useState(false);
   const [mockSets, setMockSets] = useState<LegoSet[]>(() => getMockSets());
-  // Desktop app: keeps the copy on this PC and Firestore in step.
-  const desktopSync = useDesktopSync(user, isDemoMode);
-  // Website: the local service's 04:00 refresh (service/), which writes Firestore.
-  const refreshServiceOn = !isDesktopApp && !isDemoMode && firebaseUser != null;
+  // The local service's 04:00 refresh (service/), which writes Firestore.
+  const refreshServiceOn = !isDemoMode && firebaseUser != null;
   const refreshService = useRefreshService(firebaseUser?.uid ?? null, refreshServiceOn);
-  // The desktop app, or on the website the local service's lookup routes
-  // (src/lib/platform.ts): set details, images and prices read with a real
-  // browser, no AI. Null when the website's Gemini routes answer.
+  // The local service's lookup routes (src/lib/platform.ts): set details,
+  // images and prices read with a real browser, no AI. Null when the
+  // website's Gemini routes answer.
   const localReader = useLocalBrowser(!isDemoMode && user != null);
-  const firebaseProblemRef = useRef(false);
-  useEffect(() => {
-    firebaseProblemRef.current = isProblem(desktopSync.health);
-  });
 
   // Cache sets whenever they change
   useEffect(() => {
@@ -447,19 +422,13 @@ export default function App() {
   };
   // An account that is not on this copy's allowlist (firestore.rules) is
   // signed straight out again on the website, with the reason on the sign-in
-  // screen. The desktop app keeps its copy on this PC open instead and shows
-  // the refusal as a problem (nothing reaches Firebase meanwhile). Runs for a
-  // fresh sign-in and for a session remembered from before the list existed.
-  const setAccountRefused = desktopSync.setAccountRefused;
+  // screen. Runs for a fresh sign-in and for a session remembered from before
+  // the list existed.
   useEffect(() => {
     if (!user) return;
     let cancelled = false;
     void SESSION.hasAccess(user).then(async (ok) => {
       if (ok || cancelled) return;
-      if (desktopStore) {
-        setAccountRefused();
-        return;
-      }
       await SESSION.signOut();
       setSignInError(
         `This Brick Tracker is private: ${user.email ?? 'this Google account'} cannot sign in here.`
@@ -468,7 +437,7 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [user, setAccountRefused, SESSION]);
+  }, [user, SESSION]);
   const [displayCurrency, setDisplayCurrency] = useState<string>(() =>
     readStoredString('legoDisplayCurrency', 'HUF')
   );

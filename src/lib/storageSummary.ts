@@ -54,9 +54,7 @@ export function storageLine(i: StorageLineInput): string {
     ? `offline, ${count(n)}`
     : i.source === 'drive'
       ? `${count(n)} via your desktop`
-      : i.source === 'local'
-        ? `${count(n)} on this PC`
-        : `${count(n)} in Firebase`;
+      : `${count(n)} in Firebase`;
   const newest = newestPriceRefresh(i.sets);
   if (!n) return where;
   return `${where}, ${newest === null ? 'no prices yet' : `prices ${shortWhen(newest)}`}`;

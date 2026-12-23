@@ -4,16 +4,9 @@ export const PLANNED_LISTS_COLLECTION = 'plannedLists';
 
 // Same public origin the gift registry links use (publicAppUrl). The API URL
 // is handed to another application, so it must point at the deployment, not
-// at the desktop app's localhost.
+// at a localhost page.
 export const plannedListApiUrl = (token: string): string =>
   `${publicAppUrl()}/api/planned-sets/${token}`;
-
-/**
- * Desktop app: its own address for the list, served from the copy on this PC.
- * Only programs on this PC (BrickBudget) can open it, while the app runs.
- */
-export const localPlannedListApiUrl = (token: string): string =>
-  `${window.location.origin}/api/planned-sets/${token}`;
 
 /** 24 hex chars from the CSPRNG. The token is the only access control. */
 export function generatePlannedListToken(): string {
@@ -22,8 +15,8 @@ export function generatePlannedListToken(): string {
   return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-// The public list's shape and builders live in lib/ (the desktop's main process
-// builds the list from its copy too); re-exported here for the web app.
+// The public list's shape and builders live in lib/ (shared with the server);
+// re-exported here for the web app.
 export { buildPlannedListPurchases, buildPlannedListSets } from '../../lib/plannedListPayload';
 
 /**

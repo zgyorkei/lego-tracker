@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { canChooseSource, chooseDataSource, type SourceInputs } from './dataSource';
 
 const website: SourceInputs = {
-  desktopApp: false,
   firebase: true,
   google: true,
   preference: 'auto',
@@ -11,12 +10,6 @@ const website: SourceInputs = {
 };
 
 describe('chooseDataSource', () => {
-  it('uses the copy on this PC in the desktop app, whatever else is set', () => {
-    expect(chooseDataSource({ ...website, desktopApp: true, preference: 'desktop' }).source).toBe(
-      'local'
-    );
-  });
-
   it('uses Firebase on a website without a Google client id, even when Firestore fails', () => {
     expect(chooseDataSource({ ...website, google: false, firestoreFailed: true })).toEqual({
       source: 'firestore',
@@ -57,6 +50,5 @@ describe('chooseDataSource', () => {
     expect(canChooseSource(website)).toBe(true);
     expect(canChooseSource({ ...website, google: false })).toBe(false);
     expect(canChooseSource({ ...website, firebase: false })).toBe(false);
-    expect(canChooseSource({ ...website, desktopApp: true })).toBe(false);
   });
 });

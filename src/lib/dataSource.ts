@@ -1,19 +1,18 @@
 import { readStoredString, writeStored } from './storage';
 
 // Where this page's sets come from (local-storage plan, Phase 6):
-//   local      the desktop app's own copy on this PC
 //   firestore  Firebase, as the website always worked
 //   drive      the desktop's copy through the account's Google Drive (no Firebase needed)
+// (A third source, the Electron desktop app's own copy on this PC, went with
+// the app: CHROME.RETIRE, LT.FIRESTORE-QUOTA.FIX-9.)
 // A website with both Firebase and a Google client id follows a per-device
 // preference: Auto (Firebase, and the desktop's copy when Firebase fails),
 // Firebase, or the desktop's copy. Pure, so the rules are tested.
 
-export type DataSource = 'local' | 'firestore' | 'drive';
+export type DataSource = 'firestore' | 'drive';
 export type SourcePreference = 'auto' | 'firebase' | 'desktop';
 
 export interface SourceInputs {
-  /** Running inside the desktop app. */
-  desktopApp: boolean;
   /** This copy has a Firebase project. */
   firebase: boolean;
   /** This website has a Google client id (it can read the desktop's copy through Drive). */
@@ -39,7 +38,6 @@ export function chooseDataSource(i: SourceInputs): SourceChoice {
     switched,
     offerDesktop,
   });
-  if (i.desktopApp) return choice('local');
   if (!i.google) return choice('firestore');
   if (!i.firebase) return choice('drive');
   if (i.preference === 'firebase') return choice('firestore');
@@ -49,8 +47,8 @@ export function chooseDataSource(i: SourceInputs): SourceChoice {
 }
 
 /** Whether this page lets the user choose (a website with both Firebase and a Google client id). */
-export const canChooseSource = (i: Pick<SourceInputs, 'desktopApp' | 'firebase' | 'google'>) =>
-  !i.desktopApp && i.firebase && i.google;
+export const canChooseSource = (i: Pick<SourceInputs, 'firebase' | 'google'>) =>
+  i.firebase && i.google;
 
 const PREFERENCE_KEY = 'brickTrackerDataSource';
 const PREFERENCES: SourcePreference[] = ['auto', 'firebase', 'desktop'];

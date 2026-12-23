@@ -1,5 +1,4 @@
 import { registerServiceWorker as register, shouldRegister } from 'pwa-kit/update';
-import { isDesktopApp } from './platform';
 
 /**
  * Registers the service worker (built from src/sw.ts by pwa-kit's Vite plugin
@@ -7,8 +6,8 @@ import { isDesktopApp } from './platform';
  * Googlebooks.
  *
  * Production builds only: under the Vite dev server a service worker would
- * cache the dev bundles. Never in the desktop app, which serves the same build
- * from its own loopback server and has no use for an install prompt.
+ * cache the dev bundles. (pwa-kit's `desktopWindow` was for the retired
+ * Electron app, which has no use for an install prompt: always false now.)
  */
 export function registerServiceWorker(): void {
   if (
@@ -16,7 +15,7 @@ export function registerServiceWorker(): void {
       prod: import.meta.env.PROD,
       mode: import.meta.env.MODE,
       supported: 'serviceWorker' in navigator,
-      desktopWindow: isDesktopApp,
+      desktopWindow: false,
     })
   ) {
     return;

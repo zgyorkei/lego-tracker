@@ -41,7 +41,6 @@ describe('storageSummary', () => {
   it('says where the sets are and when prices were last refreshed', () => {
     expect(line()).toBe('3 sets in Firebase, prices 1 Dec, 04:02');
     expect(line({ source: 'drive' })).toBe('3 sets via your desktop, prices 1 Dec, 04:02');
-    expect(line({ source: 'local' })).toBe('3 sets on this PC, prices 1 Dec, 04:02');
     expect(line({ sets: [{}] })).toBe('1 set in Firebase, no prices yet');
     expect(line({ sets: [] })).toBe('0 sets in Firebase');
   });

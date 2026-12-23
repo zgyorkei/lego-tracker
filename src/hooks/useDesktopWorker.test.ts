@@ -1,10 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { RefreshRequest } from '../lib/desktopWorker';
 
-// The phone's refresh path (desktop-kit sync plan 4.2): the website or phone
-// writes a refreshRequests doc, and the desktop answers it over Firestore
-// alone, with no Drive mailbox in the loop. Firestore is an in-memory fake
+// The website's side of the refresh hand-off: it reads the desktop's heartbeat
+// on demand and hands a request over only to a desktop seen lately. (The
+// Electron desktop's own claim queue, firestoreChannel and serveRefreshes, were
+// removed with the app, LT.FIRESTORE-QUOTA.FIX-9.) Firestore is an in-memory fake
 // keyed by document path.
 const fake = vi.hoisted(() => ({
   docs: new Map<string, Record<string, unknown>>(),
@@ -66,115 +66,9 @@ vi.mock('firebase/firestore', () => {
 });
 vi.mock('../lib/firebase', () => ({ getDb: () => ({}) }));
 
-const { delegateWhenOnline, firestoreChannel, serveRefreshes, watchDesktopSeen } =
-  await import('./useDesktopWorker');
+const { delegateWhenOnline, watchDesktopSeen } = await import('./useDesktopWorker');
 
 const UID = 'user-1';
-const request = (over: Partial<RefreshRequest> = {}): Record<string, unknown> => {
-  const req: RefreshRequest = {
-    userId: UID,
-    kind: 'prices',
-    setIds: ['s1', 's2'],
-    status: 'pending',
-    requestedAt: new Date().toISOString(),
-    ...over,
-  };
-  return { ...req };
-};
-
-/** Lets the run queue's promise chain settle. */
-const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
-
-describe('a refresh request answered over Firestore, with no Drive channel', () => {
-  beforeEach(() => {
-    fake.docs.clear();
-    fake.listeners.length = 0;
-  });
-
-  it('beats the heartbeat, claims the request, runs it and marks it done', async () => {
-    fake.docs.set('refreshRequests/r1', request());
-    const run = vi.fn(async () => {
-      // Claimed before the run starts, so the website stops waiting for a claim.
-      expect(fake.docs.get('refreshRequests/r1')?.status).toBe('running');
-    });
-
-    const stop = serveRefreshes([firestoreChannel(UID)], () => run);
-    await settle();
-
-    expect(fake.docs.get(`desktopStatus/${UID}`)?.lastSeenAt).toEqual(expect.any(String));
-    expect(run).toHaveBeenCalledWith('prices', ['s1', 's2']);
-    expect(fake.docs.get('refreshRequests/r1')).toMatchObject({
-      status: 'done',
-      claimedAt: expect.any(String),
-      finishedAt: expect.any(String),
-    });
-    stop();
-  });
-
-  it('runs one request at a time and leaves a stale one for the website to take back', async () => {
-    const stale = new Date(Date.now() - 10 * 60_000).toISOString();
-    fake.docs.set('refreshRequests/old', request({ requestedAt: stale }));
-    fake.docs.set('refreshRequests/a', request({ setIds: ['a'] }));
-    fake.docs.set('refreshRequests/b', request({ kind: 'all', setIds: [] }));
-    let running = 0;
-    let most = 0;
-    const run = vi.fn(async () => {
-      most = Math.max(most, ++running);
-      await settle();
-      running--;
-    });
-
-    const stop = serveRefreshes([firestoreChannel(UID)], () => run);
-    for (let i = 0; i < 6; i++) await settle();
-
-    expect(run).toHaveBeenCalledTimes(2);
-    expect(most).toBe(1);
-    expect(fake.docs.get('refreshRequests/a')?.status).toBe('done');
-    expect(fake.docs.get('refreshRequests/b')?.status).toBe('done');
-    expect(fake.docs.get('refreshRequests/old')?.status).toBe('pending');
-    stop();
-  });
-
-  it('marks a failed run failed, with its reason, so the website falls back', async () => {
-    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
-    fake.docs.set('refreshRequests/r1', request());
-    const stop = serveRefreshes([firestoreChannel(UID)], () => async () => {
-      throw new Error('LEGO.com did not answer');
-    });
-    await settle();
-
-    expect(fake.docs.get('refreshRequests/r1')).toMatchObject({
-      status: 'failed',
-      error: 'LEGO.com did not answer',
-    });
-    stop();
-    error.mockRestore();
-  });
-
-  it('does not run a request another desktop claimed first', async () => {
-    fake.docs.set('refreshRequests/r1', request());
-    const run = vi.fn(async () => {});
-    const channel = firestoreChannel(UID);
-    const stop = serveRefreshes(
-      [
-        {
-          start(submit) {
-            // Another desktop's transaction wins between the snapshot and the claim.
-            return channel.start((job) => {
-              fake.docs.set('refreshRequests/r1', { ...request(), status: 'running' });
-              submit(job);
-            });
-          },
-        },
-      ],
-      () => run
-    );
-    await settle();
-
-    expect(run).not.toHaveBeenCalled();
-    stop();
-  });
-});
 
 // LT.FIRESTORE-QUOTA.FIX-3: the website reads the desktop's heartbeat on demand instead of listening to it.
 describe('the website reads the desktop heartbeat on demand, with no listener', () => {

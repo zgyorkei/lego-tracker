@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AUTO_ID_LENGTH, isAutoId, isValidDocId, newAutoId } from './ids';
+import { AUTO_ID_LENGTH, isAutoId, isGoogleSub, isValidDocId, newAutoId } from './ids';
 
 describe('newAutoId', () => {
   it("makes 20-character ids in Firestore's alphabet", () => {
@@ -24,6 +24,15 @@ describe('newAutoId', () => {
       return Uint8Array.from({ length: n }, (_, i) => (call === 1 && i % 2 === 0 ? 250 : 61));
     };
     expect(newAutoId(bytes)).toBe('9'.repeat(20));
+  });
+});
+
+describe('isGoogleSub', () => {
+  it.each(['1', '118204957301234567890', '9'.repeat(64)])('accepts %j', (sub) => {
+    expect(isGoogleSub(sub)).toBe(true);
+  });
+  it.each(['', 'abc', '12a', '../1', '1'.repeat(65), 12, null])('refuses %j', (sub) => {
+    expect(isGoogleSub(sub)).toBe(false);
   });
 });
 

@@ -1,7 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { checkLookupService, checkServiceGemini } from '../lib/localService';
 import {
-  isDesktopApp,
   localBrowser,
   setLookupServiceUp,
   subscribeLocalBrowser,
@@ -12,14 +11,14 @@ import {
 const POLL_MS = 60_000;
 
 /**
- * Who reads the shops with a real browser (src/lib/platform.ts): the desktop
- * app, the local service on this PC, or nobody. On the website, while
- * `watch` is on, the service's health route is asked at once, every minute
- * while the page is visible and when it becomes visible again.
+ * Who reads the shops with a real browser (src/lib/platform.ts): the local
+ * service on this PC, or nobody. While `watch` is on, the service's health
+ * route is asked at once, every minute while the page is visible and when it
+ * becomes visible again.
  */
 export function useLocalBrowser(watch: boolean): LocalBrowser {
   useEffect(() => {
-    if (!watch || isDesktopApp) return;
+    if (!watch) return;
     let stopped = false;
     const check = async () => {
       if (document.visibilityState !== 'visible') return;

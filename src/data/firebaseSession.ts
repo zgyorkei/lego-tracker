@@ -1,10 +1,4 @@
-import {
-  GoogleAuthProvider,
-  onAuthStateChanged,
-  signInWithCredential,
-  signInWithPopup,
-  type User,
-} from 'firebase/auth';
+import { GoogleAuthProvider, onAuthStateChanged, signInWithPopup, type User } from 'firebase/auth';
 import { doc, getDoc } from 'firebase/firestore';
 import { getDb, getFirebaseAuth, signOutClearingOfflineCopy } from '../lib/firebase';
 import { clearPriceHistoryCache } from '../lib/priceHistoryCache';
@@ -23,28 +17,11 @@ export function toAuthUser(user: User | null): AuthUser | null {
 }
 
 /** Sign-in through Firebase Authentication with Google. */
-export const firebaseSession: SessionProvider & {
-  /** Desktop: signs in with a Google ID token the desktop already has (its Drive session). */
-  signInWithIdToken(idToken: string): Promise<void>;
-} = {
+export const firebaseSession: SessionProvider = {
   subscribe: (listener) => onAuthStateChanged(getFirebaseAuth(), (u) => listener(toAuthUser(u))),
 
-  signInWithIdToken: async (idToken) => {
-    await signInWithCredential(getFirebaseAuth(), GoogleAuthProvider.credential(idToken));
-  },
-
-  // Google blocks its sign-in page inside embedded browsers, so the desktop app
-  // runs the OAuth flow in the system browser and hands back an ID token, which
-  // is exchanged for a Firebase session here. The web keeps the popup.
   signIn: async () => {
-    const auth = getFirebaseAuth();
-    const desktop = window.legoTrackerDesktop;
-    if (desktop) {
-      const idToken = await desktop.signInWithGoogle();
-      await signInWithCredential(auth, GoogleAuthProvider.credential(idToken));
-      return;
-    }
-    await signInWithPopup(auth, new GoogleAuthProvider());
+    await signInWithPopup(getFirebaseAuth(), new GoogleAuthProvider());
   },
 
   // Clear the local set cache on the way out. 'cachedSets' holds the signed-in

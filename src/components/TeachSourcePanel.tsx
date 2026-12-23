@@ -4,7 +4,7 @@ import type { PriceSource } from '../types';
 import type { ScrapeRecipe } from '../../lib/scrapeRecipe';
 import type { TeachResult } from '../../lib/teachSource';
 import { scrapingStatus } from '../lib/priceSources';
-import { localBrowser, localBrowserUrl } from '../lib/platform';
+import { localBrowserUrl } from '../lib/platform';
 
 interface TeachSourcePanelProps {
   source: PriceSource;
@@ -25,7 +25,7 @@ const STATUS_LABEL = {
 } as const;
 
 /**
- * With a local browser only: the desktop app, or the local service on this PC
+ * With a local browser only: the local service on this PC
  * (src/lib/platform.ts). Teaches the app how to read a shop: the local browser
  * opens the source's search page for a few planned sets, Gemini writes a
  * recipe, and the recipe is run on those pages. The prices it found are shown
@@ -46,8 +46,6 @@ export function TeachSourcePanel({
   const urlOk =
     source.urlTemplate.includes('{setNumber}') && /^https?:\/\//.test(source.urlTemplate);
   const found = result?.samples.filter((s) => s.result?.price != null).length ?? 0;
-
-  const reader = localBrowser() === 'service' ? 'the local service' : 'the desktop app';
 
   const teach = async () => {
     // Never the website's route: it has no browser to teach with.
@@ -75,7 +73,7 @@ export function TeachSourcePanel({
       }
       setResult(body as TeachResult);
     } catch {
-      setError(`Could not reach ${reader}. Try again.`);
+      setError('Could not reach the local service. Try again.');
     } finally {
       setRunning(false);
     }

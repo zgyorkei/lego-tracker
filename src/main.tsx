@@ -3,7 +3,6 @@ import { createRoot } from 'react-dom/client';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import { firebaseConfig } from './lib/firebaseConfig.ts';
 import { googleClientId } from './lib/googleConfig.ts';
-import { isDesktopApp } from './lib/platform.ts';
 import { registerServiceWorker } from './lib/pwa.ts';
 import './index.css';
 
@@ -50,17 +49,15 @@ const NoRegistries = (
     <div className="max-w-lg border-2 border-black bg-white p-6 shadow-[4px_4px_0_0_rgba(0,0,0,1)]">
       <h1 className="text-xl font-black mb-3">Gift registries need Firebase</h1>
       <p>
-        {isDesktopApp
-          ? 'This Brick Tracker keeps its sets on this PC only, so it has no registries to show.'
-          : 'A registry is kept in Firebase, and this Brick Tracker has no Firebase project, so this link has nothing to show.'}
+        A registry is kept in Firebase, and this Brick Tracker has no Firebase project, so this
+        link has nothing to show.
       </p>
     </div>
   </div>
 );
 
-// The desktop app runs without Firebase "On this PC only"; a website needs
-// Firebase, or a Google client id to read the desktop's copy through Drive.
-const configured = Boolean(firebaseConfig) || Boolean(googleClientId) || isDesktopApp;
+// A website needs Firebase, or a Google client id to read the desktop's copy through Drive.
+const configured = Boolean(firebaseConfig) || Boolean(googleClientId);
 const Content = !configured ? (
   NotConfigured
 ) : registryMatch ? (

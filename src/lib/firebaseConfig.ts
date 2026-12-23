@@ -1,19 +1,24 @@
-import { usesFirebase, type FirebaseWebConfig } from '../../lib/appConfig';
-import { desktopConfig } from './platform';
+/** The values Firebase's console shows for a web app, plus the database name. */
+export interface FirebaseWebConfig {
+  apiKey: string;
+  authDomain: string;
+  projectId: string;
+  storageBucket?: string;
+  messagingSenderId?: string;
+  appId: string;
+  /** "(default)" unless the project's Firestore database was given a name. */
+  firestoreDatabaseId: string;
+}
 
 /**
  * Which Firebase project this copy of the app talks to, or null when none is
- * configured (on the website main.tsx then shows how to set one up instead of
- * the app).
+ * configured (main.tsx then shows how to set one up instead of the app).
  *
- * A host that hands the page a bridge config (desktopConfig, see platform.ts;
- * no host does since the Electron app was retired, CHROME.RETIRE) decides
- * first. Website: VITE_FIREBASE_* at build time, else the gitignored
- * firebase-applet-config.json. Nothing falls back to anybody else's project.
+ * VITE_FIREBASE_* at build time, else the gitignored firebase-applet-config.json.
+ * Nothing falls back to anybody else's project. (The Electron desktop app used
+ * to hand the page its own config; it is retired, CHROME.RETIRE.)
  */
 function resolveFirebaseConfig(): FirebaseWebConfig | null {
-  if (desktopConfig) return usesFirebase(desktopConfig) ? desktopConfig.firebase : null;
-
   if (import.meta.env.VITE_FIREBASE_API_KEY) {
     return {
       apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
