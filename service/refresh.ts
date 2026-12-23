@@ -162,6 +162,9 @@ type SetRow = Pick<
   | 'legoUrl'
   | 'legoPriceHuf'
   | 'minifiguresStatus'
+  // What the set shows now, to tell whether a price run found anything new
+  // (priceRefreshWrites); read with the set, so it costs no extra read.
+  | 'marketPrices'
 >;
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
@@ -312,6 +315,9 @@ export function createRefreshJob(deps: RefreshDeps) {
           minifiguresStatus: isRecord(d.data.minifiguresStatus)
             ? (d.data.minifiguresStatus as Record<string, MinifigureStatus>)
             : undefined,
+          marketPrices: isRecord(d.data.marketPrices)
+            ? (d.data.marketPrices as MarketPrices)
+            : undefined,
         })
       )
       .filter((s) => typeof s.setNumber === 'string' && SET_NUMBER_RE.test(s.setNumber));
@@ -322,11 +328,24 @@ export function createRefreshJob(deps: RefreshDeps) {
     return { sets, sources: shownPriceSources(stored) as PriceSource[] };
   };
 
-  /** Prices the sets a batch at a time and writes each set's results; the count written. */
+  /**
+   * Prices the sets a batch at a time and writes each set's results; the count
+   * written. Every priced set gets its history row, but the set document itself
+   * only when a price, shop, title, image or Clubcard offer differs from the one
+   * it holds (priceRefreshWrites, LT.FIRESTORE-QUOTA.FIX-6): a run over sets
+   * that did not change costs one write each and wakes no client. The run's
+   * first priced set always carries the run's time, so the last-run readers
+   * (the storage line, the price-drop marks) stay current. A set that is
+   * deleted while the run is on is only noticed when its document is written;
+   * an unchanged one gets its history row alone, which no rule or reader reaches
+   * once the set is gone.
+   */
   const priceSets = async (sets: SetRow[], sources: PriceSource[], signal?: AbortSignal) => {
     const db = deps.store();
-    const today = now().toISOString().split('T')[0];
+    const runNow = now();
+    const today = runNow.toISOString().split('T')[0];
     let priced = 0;
+    let stamped = false;
     for (let i = 0; i < sets.length; i += CHUNK) {
       if (signal?.aborted) throw new Error(STOPPED);
       const chunk = sets.slice(i, i + CHUNK);
@@ -339,10 +358,12 @@ export function createRefreshJob(deps: RefreshDeps) {
           marketPrices,
           sources,
           today,
-          now().getTime()
+          runNow.getTime(),
+          undefined,
+          { stamp: !stamped }
         );
         const writes: RestWrite[] = [
-          setWrite(set.id, setUpdate),
+          ...(setUpdate ? [setWrite(set.id, setUpdate)] : []),
           {
             path: `sets/${set.id}/priceHistory/${newAutoId()}`,
             fields: historyEntry,
@@ -351,7 +372,12 @@ export function createRefreshJob(deps: RefreshDeps) {
           },
         ];
         // false: the set was deleted while the run was on
-        if (await db.commit(writes)) priced++;
+        if (await db.commit(writes)) {
+          priced++;
+          // Any set update carries the run's time (changed, or the stamp), so a set
+          // lost to a deletion does not leave the run without it.
+          if (setUpdate) stamped = true;
+        }
       }
       if (running) running = { ...running, done: Math.min(i + CHUNK, sets.length) };
     }
