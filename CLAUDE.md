@@ -179,9 +179,9 @@ the sign-in click; `probeFirestore` every 5 min offers "Switch back".
 `lt-prices`, a leased desktop-kit service (`service/prices.mjs`, registered
 once per machine with `desktop-kit-service services add`), runs on the
 machine holding lego-tracker's lease (the mini PC when the laptop is off).
-It is its own npm package (desktop-kit from `vendor/desktop-kit-0.1.0.tgz`,
-packed from desktop-kit item/CHROME.LT.BACKUP.FIX1 merged with its origin/main 9f81982,
-and playwright-core), so Playwright never
+It is its own npm package (desktop-kit from `vendor/desktop-kit-0.2.1.tgz`,
+packed from desktop-kit v0.2.1 (its release/v0.2.1 branch: the 4-minute heartbeat of
+0f22529 plus the slower lease, below), and playwright-core), so Playwright never
 reaches the Vercel install; the root typecheck and tests cover it, CI
 installs it first. It reads shops with `desktop-kit/scraper` (Playwright over
 its pipe; Playwright's Chromium, then the installed Edge, then Chrome; en-US,
@@ -216,6 +216,24 @@ the machine is irrelevant); `ServiceLastRun.machine` and
 reads them (`ServiceRefreshPanel.test.ts` asserts it). `npm run test:service-browser` runs
 the scraper on fixture pages on 127.0.0.1 with a real browser (not in CI);
 `service/scripts/try-scrape.ts` tries one browser on a live shop by hand.
+**The lease it runs under is slow on purpose** (LT.FIRESTORE-QUOTA.FIX-10, desktop-kit
+v0.2.1): the kit's shared Firestore lease (`leases/lego-tracker`) is renewed every 5
+minutes and held for 15 (`LEASE_RENEW_MS`, `LEASE_TTL_MS` in the kit's
+`src/service/lease-firestore.ts`), where it was 1 and 3 minutes, which cost every PC
+where `lt-prices` is on 1,440 reads a day and the holder 1,440 writes of Firestore's
+free 50,000 and 20,000. The host holds one lease object for every app it runs, so
+these are the kit's defaults for SmakMal and BrickBudget too (no per-app override;
+`ttlMs` and `renewMs` exist on `firestoreLease` but the host does not pass them), and
+a PC has them only once its vendored build is v0.2.1 or later. The price is a slower
+hand-over, all of it fail-closed: a dead holder is replaced up to 15 minutes and 15
+seconds after its last renewal (the 04:00 job stays due for the whole day and is
+marked only by the machine that claimed it, so a holder lost just before 04:00 delays
+the run by up to that long and never loses it; the kit's `serviceLease.test.ts`
+holds it), a holder that is not the preferred PC sees the preferred PC's ask up to 5
+minutes later (an ask counts for 15 minutes), and when Firestore is out or its quota
+is used up the host stops the leased services about 14 minutes 45 seconds after the
+last renewal, not 2 minutes 45 seconds. Never put the lease back to a minute: each
+look is a read and each renewal a write.
 
 **On the website the lookups follow "service up", not Electron**
 (CHROME.LT.LOOKUP): `lt-lookup` (`service/lookup.mjs`, a *local* service, so
@@ -461,7 +479,7 @@ exclusive.
   or the kit's `watchDesktop` on `desktopStatus` in page code
   (`useDesktopWorker.test.ts` reads the hook's source for it). Claim and cancel are transactions, so only one
   side acts on a request. The protocol is desktop-kit's `desktop-kit/sync/jobs`
-  (vendored as `vendor/desktop-kit-0.1.0.tgz`): `desktopWorker.ts` keeps this
+  (vendored as `vendor/desktop-kit-0.2.1.tgz`): `desktopWorker.ts` keeps this
   app's names, collections and payload over it, and `refreshJobs` gives the
   website's hand-off and the daily request. The desktop's claim stays in
   `firestoreChannel`, at the head of the run queue it shares with the Drive
@@ -471,9 +489,8 @@ exclusive.
   `createJobs`, because the service polls once a minute and a 45 s wait would
   cancel requests it had not yet seen). `TIMING` also sets the 4-minute
   heartbeat and the 10-minute window itself: they are the kit's defaults since
-  desktop-kit 0f22529, but the vendored tgz is older, so they are repeated
-  there until it is refreshed (do not re-vendor only for this: the kit's main
-  has moved on). The website falls back to Gemini when
+  desktop-kit 0f22529 (the vendored v0.2.1 holds them), repeated there so the
+  numbers the page's reads depend on stay visible. The website falls back to Gemini when
   the desktop is offline, does not claim within 90 s, or fails. Through Drive the
   request is a `refresh` op (`DriveBackend.delegateRefresh`): replies polled
   every 5 s, the ops file removed if the desktop has not started in 60 s,
@@ -544,7 +561,7 @@ exclusive.
 - **The Chrome app's daily backup is a desktop-kit local service**, `lt-backup`
   (`service/backup.mjs`, logic in `service/backupService.ts`): the desktop's
   7 daily backups for an account in Firestore. desktop-kit/service's
-  `startServiceBackup` (desktop-kit vendored as `vendor/desktop-kit-0.1.0.tgz`)
+  `startServiceBackup` (desktop-kit vendored as `vendor/desktop-kit-0.2.1.tgz`)
   reads the account over Firestore's REST API as a service account and keeps
   the desktop's format and layout (`state.json` and
   `backup/state-<day>.bak`, the newest 7) at 05:00 on each PC where it is on.

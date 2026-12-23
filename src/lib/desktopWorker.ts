@@ -53,8 +53,8 @@ export const REFRESH_REQUESTS_COLLECTION = 'refreshRequests';
  *
  * The heartbeat is 4 minutes and the online window 10 (LT.FIRESTORE-QUOTA.KIT-HEARTBEAT): the desktop app and the
  * price service write `desktopStatus/<uid>` half as often (360 writes a day, not 720). These are the kit's own
- * defaults since desktop-kit 0f22529, set here as well until the vendored copy (vendor/desktop-kit-0.1.0.tgz, older
- * than that commit) is refreshed. The window must stay above the heartbeat plus SEEN_REFRESH_MS, the page's read
+ * defaults since desktop-kit 0f22529, which the vendored copy (vendor/desktop-kit-0.2.1.tgz) holds too; they stay
+ * set here so the numbers this page's reads depend on are visible beside it. The window must stay above the heartbeat plus SEEN_REFRESH_MS, the page's read
  * cadence (src/lib/desktopSeen.ts): a beat up to 4 minutes old that the page read up to 5 minutes ago (4 + 5 = 9) is
  * still inside 10, so the page does not show a running desktop as offline; desktopWorker.test.ts holds that.
  */
