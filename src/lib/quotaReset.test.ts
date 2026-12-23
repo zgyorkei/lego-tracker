@@ -95,9 +95,10 @@ describe('the words', () => {
     expect(resumeClock(until, now, 'en-GB', BUDAPEST)).toBe('09:02');
   });
 
-  it('keeps 24-hour time for an en-GB reader and the reader’s own zone', () => {
-    // 08:02 UTC is 00:02 in Los Angeles itself.
-    expect(resumeClock(until, now, 'en-GB', 'America/Los_Angeles')).toBe('00:02');
+  it('keeps 24-hour time for an en-GB reader, and names the day in the quota’s own zone', () => {
+    // 08:02 UTC is 00:02 in Los Angeles itself. The reset there is always the next
+    // midnight, so a reader in Los Angeles always sees it on another day than today.
+    expect(resumeClock(until, now, 'en-GB', 'America/Los_Angeles')).toBe('Tue 00:02');
   });
 
   it('tells the page what happens to its changes, and when', () => {

@@ -4,8 +4,7 @@ type LogParams = { level: string; message: string; args: unknown[]; type: string
 const app = vi.hoisted(() => ({ onLog: vi.fn() }));
 vi.mock('firebase/app', () => app);
 
-const { isQuotaBackoffLog, missingDatabaseIn, onMissingDatabase, onQuotaExhausted } =
-  await import('./firestoreLog');
+const { isQuotaBackoffLog, missingDatabaseIn, onMissingDatabase } = await import('./firestoreLog');
 
 // What Firestore 12.12 logs when the database does not exist, as Firebase's
 // logger hands it to an onLog handler.
@@ -69,12 +68,16 @@ describe('isQuotaBackoffLog', () => {
 });
 
 describe('onQuotaExhausted', () => {
-  it('shares the one installed handler, and calls back only for the backoff line', () => {
+  it('shares the one installed handler, and calls back only for the backoff line', async () => {
+    // A module of its own, so this does not depend on which test installed the handler.
+    vi.resetModules();
+    app.onLog.mockClear();
+    const fresh = await import('./firestoreLog');
     const quota = vi.fn();
     const missing = vi.fn();
-    const off = onQuotaExhausted(quota);
-    onMissingDatabase(missing);
-    // Still the one onLog call of the file: every caller shares the handler.
+    const off = fresh.onQuotaExhausted(quota);
+    fresh.onMissingDatabase(missing);
+    // One onLog call: every caller shares the handler.
     expect(app.onLog).toHaveBeenCalledTimes(1);
     const handler = app.onLog.mock.calls[0][0] as (p: LogParams) => void;
 

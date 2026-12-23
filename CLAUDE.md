@@ -598,6 +598,41 @@ exclusive.
   `BRICK_TRACKER_UID`, else `localService/lego-tracker`'s uid (what the
   Chrome app named to `lt-prices`); the folder is `BRICK_TRACKER_BACKUP_DIR`,
   else the service's own. A mass drop keeps the copy before it for good.
+- **Firestore's free quota running out is remembered and said plainly**
+  (LT.FIRESTORE-QUOTA.FIX-8; 50,000 reads a day, reset at midnight in
+  `America/Los_Angeles`, about 09:00 in central Europe). The maths is one pure
+  module, `src/lib/quotaReset.ts` (`nextQuotaReset` with `Intl`, never a fixed
+  offset, so summer and winter both hold; `quotaResumeAt` adds a 2 minute slack;
+  `createQuotaMemory`, `isQuotaAnswer` for a 429 / RESOURCE_EXHAUSTED about the
+  quota and not another 429; the words). **Services:** one `QuotaMemory` per
+  service. `service/firestoreRest.ts` (given `quota`) sends nothing while it is
+  out and throws `FirestoreQuotaError` (whose message says when it is back), so
+  a refused call is not repeated into the quota's own limits. `lt-prices` shares
+  the memory with the store, the worker (`worker.ts` skips its heartbeat and its 60 s poll
+  while out) and the job; its status carries `quota` and
+  `missedDaily`, and the page shows them (`quotaLine`, `ServiceRefreshPanel`,
+  which also disables Refresh now). `lt-backup` puts `quotaAwareFetch` under the
+  kit's reader and keeps the kit's own 3 hour retry. **The missed 04:00 run:**
+  the host's `ctx.daily` writes "done today" before it runs and never retries, so
+  a daily run the quota stops saves `missedDaily` beside `lastRun` in the status
+  file, and `lt-prices` has its own 60 s timer (not `ctx.every`, which claims
+  through the lease and would fail just then) that asks `job.catchUpDaily` to
+  run it once after the reset, while the refresh day is still today. It still
+  claims `refreshRequests/daily-<uid>-<day>`, taking over only a leftover claim
+  made inside the stopped run's own window, so a desktop app or another PC that
+  ran the day meanwhile is not run twice. **The page:** the SDK never fails a
+  listener or a write for the quota (RESOURCE_EXHAUSTED is transient to it); it
+  logs "Using maximum backoff delay" on each retry, which `onQuotaExhausted`
+  (`src/lib/firestoreLog.ts`, the one shared `onLog` handler) hands to
+  `createQuotaWatch` (`src/lib/quotaWatch.ts`): the `quota-exceeded` health
+  notice is held while reports keep coming and goes after 5 quiet minutes, so
+  there is no timer to the reset to get wrong, and the SDK itself recovers after
+  it (nothing to reload). `handleFirestoreError` maps `resource-exhausted`, and
+  `stepsFor('quota-exceeded')` is worded for the browser. A batch refresh's writes
+  wait for the server at most 20 s (`settleOrPending`, `pendingWritesMessage`
+  in `src/lib/pendingWrites.ts`), then say the prices are saved on this device
+  and sent later. Do not add a fixed-offset reset time, or a page timer to the
+  reset, anywhere.
 - **The header set search** (`SetSearch.tsx`, the user's pick A from
   `docs/proposals/lt-set-search/`) is plain web UI, so the website, the Chrome
   app and the desktop app share it with no platform branch. The matching is
