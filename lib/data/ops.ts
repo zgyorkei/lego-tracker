@@ -1,12 +1,13 @@
 // Changes a website (or phone) hands the desktop through the Google Drive
-// mailbox (lib/drive/layout.ts): a batch of ops in one ops-*.json file. The
-// desktop checks every batch here before anything is applied. "On this PC
-// only" there are no Firestore rules behind it, so the desktop is the
-// authority: the checks mirror the rules' shapes and caps (firestore.rules),
-// and anything they refuse is reported back per op, not applied.
+// mailbox (lib/drive/layout.ts): a batch of ops in one ops-*.json file. Every
+// batch is checked here (by the page before it sends one, and by whoever reads
+// the mailbox) before anything is applied. The checks mirror the Firestore
+// rules' shapes and caps (firestore.rules), and anything they refuse is
+// reported back per op, not applied. The code that applied a batch to the
+// desktop's copy went with the Electron app (CHROME.RETIRE).
 import { isAutoId, isValidDocId } from './ids';
 import { isSetUpdatableField } from './setFields';
-import { applyLocal, type HistoryRow, type LocalOp, type StoreState } from './store';
+import type { HistoryRow } from './store';
 import { SET_NUMBER_RE } from '../setNumber';
 
 /** Same cap as the refreshRequests rule (src/lib/desktopWorker.ts MAX_REQUEST_SETS). */
@@ -203,58 +204,4 @@ export function validateOpBatch(input: unknown): { batch: CheckedBatch } | { err
     else batch.rejected.push({ index, reason: r.reason });
   });
   return { batch };
-}
-
-export interface OpsResult {
-  state: StoreState;
-  changed: string[];
-  removed: string[];
-  /** History rows to append to their sets' files, in order. */
-  historyAppends: { setId: string; row: HistoryRow }[];
-  /** Refreshes to run (they change nothing by themselves). */
-  refreshes: Extract<Op, { type: 'refresh' }>[];
-  /** Ops that passed the checks but could not apply here (an unknown set, say). */
-  rejected: RejectedOp[];
-}
-
-/**
- * Applies a checked batch to the copy, as local changes (so with Firebase
- * they are pushed like any other). `at` is the time to stamp, the desktop's.
- */
-export function applyOps(state: StoreState, batch: CheckedBatch, at: string): OpsResult {
-  const out: OpsResult = {
-    state,
-    changed: [],
-    removed: [],
-    historyAppends: [],
-    refreshes: [],
-    rejected: [],
-  };
-  for (const { index, op } of batch.ops) {
-    if (op.type === 'refresh') {
-      out.refreshes.push(op);
-      continue;
-    }
-    const local: LocalOp =
-      op.type === 'create' || op.type === 'update' ? { ...op, at } : (op as LocalOp);
-    const exists = (id: string) => !!out.state.sets[id] && !out.state.sets[id].deleted;
-    if (op.type === 'create' && out.state.sets[op.id]) {
-      out.rejected.push({ index, reason: 'A set with this id already exists' });
-      continue;
-    }
-    if ((op.type === 'update' || op.type === 'delete') && !exists(op.id)) {
-      out.rejected.push({ index, reason: 'Unknown set' });
-      continue;
-    }
-    if (op.type === 'addHistory' && !exists(op.setId)) {
-      out.rejected.push({ index, reason: 'Unknown set' });
-      continue;
-    }
-    const r = applyLocal(out.state, local);
-    out.state = r.state;
-    out.changed.push(...r.changed);
-    out.removed.push(...r.removed);
-    if (r.historyAppend) out.historyAppends.push(r.historyAppend);
-  }
-  return out;
 }

@@ -2,9 +2,8 @@ import { isPriceQuote, liveClubcard } from './priceQuote';
 
 // The public planned list served by GET /api/planned-sets/:token: the owner's
 // planned sets and, for BrickBudget, their purchases. Built by the web app
-// (usePlannedList writes it to Firestore) and by the desktop's main process
-// (its copy on this PC answers the route directly), so it lives in lib/;
-// src/lib/plannedList.ts and src/types.ts re-export it.
+// (usePlannedList writes it to Firestore); it lives in lib/ beside the route
+// that serves it; src/lib/plannedList.ts and src/types.ts re-export it.
 
 export type PlannedListPriority = 'low' | 'medium' | 'high';
 
@@ -58,16 +57,7 @@ export interface PlannedListPurchase {
   legoPriceHuf: number | null;
 }
 
-/** What GET /api/planned-sets/:token answers. */
-export interface PlannedListResponse {
-  title: string;
-  updatedAt: string | null;
-  count: number;
-  sets: unknown[];
-  purchases: unknown[];
-}
-
-/** The set fields the list reads: a LegoSet, or a set from the desktop's copy. */
+/** The set fields the list reads (a LegoSet has them all). */
 export interface PayloadSet {
   id: string;
   setNumber: string;
@@ -186,21 +176,4 @@ export function buildPlannedListPurchases(sets: readonly PayloadSet[]): PlannedL
     .sort(
       (a, b) => a.purchasedOn.localeCompare(b.purchasedOn) || a.setNumber.localeCompare(b.setNumber)
     );
-}
-
-/** The route's answer for a list, built from the owner's sets as they are now. */
-export function plannedListResponse(
-  title: string,
-  updatedAt: string | null,
-  sets: readonly PayloadSet[],
-  priceSources: readonly PayloadSource[]
-): PlannedListResponse {
-  const planned = buildPlannedListSets(sets, priceSources);
-  return {
-    title,
-    updatedAt,
-    count: planned.length,
-    sets: planned,
-    purchases: buildPlannedListPurchases(sets),
-  };
 }

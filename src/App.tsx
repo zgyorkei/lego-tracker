@@ -20,7 +20,6 @@ import {
 import { useSets } from './hooks/useSets';
 import { useSession } from './hooks/useSession';
 import { WebStorageDialog } from './components/WebStorageDialog';
-import { DataStatusBanner } from './components/DataStatusBanner';
 import { ServiceRefreshPanel } from './components/ServiceRefreshPanel';
 import { usePlannedList } from './hooks/usePlannedList';
 import { useRetiringWatch } from './hooks/useRetiringWatch';
@@ -79,7 +78,7 @@ import { PlannedListDialog } from './components/PlannedListDialog';
 import { TeachSourcePanel } from './components/TeachSourcePanel';
 import { SourceIdInput } from './components/SourceIdInput';
 import { detailsRefreshWrites, wantsMinifigures } from './lib/detailsRefresh';
-import { dailyTargets, priceRefreshWrites, requestTargets, setsToPrice } from './lib/priceRefresh';
+import { priceRefreshWrites, setsToPrice } from './lib/priceRefresh';
 import { fetchSetFigures, isMinifigureSeries } from './lib/minifigureSeries';
 import { withSetDates } from './lib/setDates';
 import { compareSets } from './lib/sortSets';
@@ -465,9 +464,9 @@ export default function App() {
 
   // The count on the tray icon and the installed Chrome app's icon: the planned sets whose price dropped at the last
   // refresh (CHROME.LT.COUNT). It is null (icon left as it was) while loading, after a load error and in demo mode.
-  // A host with the retired desktop bridge (isDesktopApp, always false now) would take neither. The tray icon itself is set up further down.
+  // The tray icon itself is set up further down.
   const priceDrops = usePriceDrops(sets, !isDemoMode && !loading && !setsError);
-  useAppBadge(isDesktopApp ? null : priceDrops);
+  useAppBadge(priceDrops);
 
   useEffect(() => {
     fetch('/api/exchange-rates')
@@ -502,14 +501,12 @@ export default function App() {
   // Lives here rather than in its dialog so the published list keeps syncing
   // whenever the app is open, not only while the dialog is showing. Held back
   // while sets are loading or failed, so an empty/cached array is never synced.
-  // On this PC only, the list is the copy's own, served by the desktop itself.
   // Not through Drive: the public list is a Firestore document.
   const plannedList = usePlannedList(
     isDemoMode || source === 'drive' ? null : (user ?? null),
     sets,
     priceSources,
-    !isDemoMode && !loading && !setsError,
-    localOnly ? desktopStore : undefined
+    !isDemoMode && !loading && !setsError
   );
 
   const filteredSets = useMemo(() => {
@@ -571,49 +568,13 @@ export default function App() {
   }, []);
   const handleSearchActive = useCallback(() => setSearchWanted(true), []);
 
-  // Mirrors isBatchRefreshing for code that must not wait for a re-render: the
-  // desktop worker checks it before starting a request, and a second refresh
-  // must not start in the gap before the state update lands.
+  // Mirrors isBatchRefreshing for code that must not wait for a re-render: a
+  // second refresh must not start in the gap before the state update lands.
   const isBatchRefreshingRef = useRef(false);
-  const setsRef = useRef(sets);
-  useEffect(() => {
-    setsRef.current = sets;
-  });
 
-  // Desktop app: runs a refresh the website handed over (useDesktopWorker).
-  // Waits for a refresh already under way (the 4AM run, or one started here).
-  const runDesktopRequest = useCallback<RunRefresh>(async (kind, setIds) => {
-    const deadline = Date.now() + 30 * 60 * 1000;
-    while (isBatchRefreshingRef.current) {
-      if (Date.now() > deadline) throw new Error('The desktop app was busy with another refresh');
-      await new Promise((resolve) => setTimeout(resolve, 5000));
-    }
-    // A prices request loses its purchased sets (needsPriceRefresh); details keep them.
-    const targets = requestTargets(kind, setsRef.current, setIds);
-    if (targets.length === 0) return;
-    const down: { reason?: string } = {};
-    const ran = await batchRefreshRef.current(kind === 'prices', {
-      targets,
-      skipPrices: kind === 'details',
-      onScraperDown: (reason) => {
-        down.reason = reason;
-      },
-    });
-    // The browser did not start: the request fails with the reason (the Drive
-    // reply and the website's request both carry it), rather than "done".
-    if (down.reason) throw new Error(down.reason);
-    if (!ran) throw new Error('Another refresh started first');
-  }, []);
-
-  // The desktop app as the website's scraper: on the website `delegate` hands a
-  // refresh to it, in the desktop app this works through those requests.
-  const { desktopOnline, checkDesktop, delegate } = useDesktopWorker(
-    firebaseUser,
-    isDemoMode,
-    isDesktopApp ? runDesktopRequest : undefined,
-    // With Google Drive on, refreshes asked for over Drive come in too.
-    { driveUser: user ?? null }
-  );
+  // The local service (lt-prices) as the website's scraper: `delegate` hands a
+  // refresh to it, and it works through the request (service/worker.ts).
+  const { desktopOnline, checkDesktop, delegate } = useDesktopWorker(firebaseUser, isDemoMode);
   // Website through Drive: the refresh goes to the desktop as a refresh op instead.
   const desktopReachable = driveBackend ? isFresh(driveStatus) : desktopOnline;
   const delegateRefresh = useMemo(
@@ -622,57 +583,35 @@ export default function App() {
   );
 
   /**
-   * Refreshes set details and/or market prices. `targets` defaults to the sets
-   * in view; `skipPrices` stops after the details (a card's info refresh run
-   * by the desktop for the website). Resolves false if another refresh was
-   * already running.
+   * Refreshes the details and the market prices of the sets in view. Resolves
+   * false if another refresh was already running or there is nothing to do.
    */
-  const handleBatchRefresh = async (
-    skipLegoInfo = false,
-    opts: {
-      targets?: LegoSet[];
-      skipPrices?: boolean;
-      /** The desktop browser did not start: the run stopped there (runDesktopRequest fails it). */
-      onScraperDown?: (reason: string) => void;
-    } = {}
-  ): Promise<boolean> => {
-    const targets = opts.targets ?? filteredSets;
+  const handleBatchRefresh = async (): Promise<boolean> => {
+    const targets = filteredSets;
     // A purchased set's market price is not read (needsPriceRefresh): the details
     // phase covers every target, the price phase only the sets still on the wishlist.
-    const priceTargets = opts.skipPrices ? [] : setsToPrice(targets);
-    if (
-      isBatchRefreshingRef.current ||
-      targets.length === 0 ||
-      // prices only, and nothing in the list is priced: nothing to do
-      (skipLegoInfo && priceTargets.length === 0)
-    )
-      return false;
+    const priceTargets = setsToPrice(targets);
+    if (isBatchRefreshingRef.current || targets.length === 0) return false;
     isBatchRefreshingRef.current = true;
     setIsBatchRefreshing(true);
     let release: (() => void) | undefined;
 
     try {
-      // Website: hand the whole job to the desktop app, or the local service on
-      // the PC that holds the lease (service/worker.ts), when one is running. It
+      // Website: hand the whole job to the local service on the PC that holds
+      // the lease (service/worker.ts), or to a desktop copy over Drive, when one is running. It
       // reads the shops in its own browser, so no AI is spent, and the results
       // arrive through the live sets subscription. Gemini only if it can't.
       // With this PC's lookup service up, the page reads them itself through it.
       // `desktopReachable` is the heartbeat last read (at most 5 minutes old), so a "no" is read again at the click
       // (checkDesktop, Firestore only: Drive's status is its own): a PC that came online since is not missed.
-      if (
-        !opts.targets &&
-        !localReader &&
-        (desktopReachable || (!driveBackend && (await checkDesktop())))
-      ) {
-        // A prices-only hand-off names just the sets it prices.
-        const handedOver = skipLegoInfo ? priceTargets : targets;
+      if (!localReader && (desktopReachable || (!driveBackend && (await checkDesktop())))) {
         setActiveOperation({
           setId: 'Bulk',
-          message: `Refreshing ${handedOver.length} sets on your PC (its own browser, no AI). This can take a while...`,
+          message: `Refreshing ${targets.length} sets on your PC (its own browser, no AI). This can take a while...`,
         });
         const outcome = await delegateRefresh(
-          skipLegoInfo ? 'prices' : 'all',
-          handedOver.map((s) => s.id)
+          'all',
+          targets.map((s) => s.id)
         );
         if (outcome === 'done') return true;
         if (outcome === 'failed')
@@ -690,95 +629,93 @@ export default function App() {
       // page would fail the same way, so the run stops there.
       let scraperDown: string | null = null;
 
-      if (!skipLegoInfo) {
-        setBatchProgress({ current: 0, total: targets.length });
-        // Track which sets already have an image (pre-existing or fetched in the
-        // loop below) so the remaining gaps can be filled with a single
-        // /api/batch-images call afterwards.
-        const imagesResolved = new Set<string>();
-        targets.forEach((s) => {
-          if (s.productImage) imagesResolved.add(s.setNumber);
-        });
-        for (let i = 0; i < targets.length; i++) {
-          setBatchProgress({ current: i + 1, total: targets.length });
-          const set = targets[i];
+      setBatchProgress({ current: 0, total: targets.length });
+      // Track which sets already have an image (pre-existing or fetched in the
+      // loop below) so the remaining gaps can be filled with a single
+      // /api/batch-images call afterwards.
+      const imagesResolved = new Set<string>();
+      targets.forEach((s) => {
+        if (s.productImage) imagesResolved.add(s.setNumber);
+      });
+      for (let i = 0; i < targets.length; i++) {
+        setBatchProgress({ current: i + 1, total: targets.length });
+        const set = targets[i];
 
-          if (i > 0) {
-            await new Promise((resolve) => setTimeout(resolve, 500));
-          }
-
-          try {
-            setActiveOperation({ setId: set.setNumber, message: 'Fetching Set Data & Image' });
-
-            const legoRes = await lookupFetch(`/api/lego/${set.setNumber}`, { headers });
-            const down = await scraperFailureOf(legoRes);
-            if (down) {
-              scraperDown = down;
-              break;
-            }
-            if (legoRes.status === 429) {
-              setActionError(
-                'Rate limit reached while fetching set info. Please wait a minute and try again.'
-              );
-              break; // stop lego info updates
-            }
-            if (legoRes.ok) {
-              const legoData = await legoRes.json();
-              if (legoData?.image) imagesResolved.add(set.setNumber);
-              const updates = detailsRefreshWrites(set, legoData);
-              if (updates) {
-                if (wantsMinifigures(set, updates.name ?? '')) {
-                  setActiveOperation({ setId: set.setNumber, message: 'Fetching Minifigures' });
-                  const figures = await fetchSetFigures(set.setNumber, {
-                    fetchImpl: lookupFetch,
-                  }).catch(() => null);
-                  if (figures && figures.length > 0) {
-                    updates.minifigures = figures;
-                    updates.minifiguresStatus = set.minifiguresStatus || {};
-                  }
-                }
-
-                await updateSet(set.id, updates);
-                resolved.set(set.id, updates);
-              }
-            }
-          } catch (e) {
-            console.error('Batch update failed for set lego info', set.setNumber, e);
-          }
+        if (i > 0) {
+          await new Promise((resolve) => setTimeout(resolve, 500));
         }
 
-        // Gap-fill: any sets still without an image get one via a single batched
-        // call (cheerio-first; misses go to Gemini on the web, the local browser
-        // on desktop and through the local service).
-        const setsMissingImage = targets.filter((s) => !imagesResolved.has(s.setNumber));
-        if (setsMissingImage.length > 0 && !scraperDown) {
-          try {
-            setActiveOperation({ setId: 'Bulk', message: 'Fetching Missing Images...' });
-            const imgRes = await lookupFetch('/api/batch-images', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ setNumbers: setsMissingImage.map((s) => s.setNumber) }),
-            });
-            const imgDown = await scraperFailureOf(imgRes);
-            if (imgDown) scraperDown = imgDown;
-            else if (imgRes.ok) {
-              const imageMap: Record<string, string> = await imgRes.json();
-              // Parallel rather than one sequential write per set.
-              await Promise.allSettled(
-                setsMissingImage
-                  .filter((s) => imageMap[s.setNumber])
-                  .map((s) => {
-                    resolved.set(s.id, {
-                      ...resolved.get(s.id),
-                      productImage: imageMap[s.setNumber],
-                    });
-                    return updateSet(s.id, { productImage: imageMap[s.setNumber] });
-                  })
-              );
-            }
-          } catch (e) {
-            console.error('Batch image gap-fill failed', e);
+        try {
+          setActiveOperation({ setId: set.setNumber, message: 'Fetching Set Data & Image' });
+
+          const legoRes = await lookupFetch(`/api/lego/${set.setNumber}`, { headers });
+          const down = await scraperFailureOf(legoRes);
+          if (down) {
+            scraperDown = down;
+            break;
           }
+          if (legoRes.status === 429) {
+            setActionError(
+              'Rate limit reached while fetching set info. Please wait a minute and try again.'
+            );
+            break; // stop lego info updates
+          }
+          if (legoRes.ok) {
+            const legoData = await legoRes.json();
+            if (legoData?.image) imagesResolved.add(set.setNumber);
+            const updates = detailsRefreshWrites(set, legoData);
+            if (updates) {
+              if (wantsMinifigures(set, updates.name ?? '')) {
+                setActiveOperation({ setId: set.setNumber, message: 'Fetching Minifigures' });
+                const figures = await fetchSetFigures(set.setNumber, {
+                  fetchImpl: lookupFetch,
+                }).catch(() => null);
+                if (figures && figures.length > 0) {
+                  updates.minifigures = figures;
+                  updates.minifiguresStatus = set.minifiguresStatus || {};
+                }
+              }
+
+              await updateSet(set.id, updates);
+              resolved.set(set.id, updates);
+            }
+          }
+        } catch (e) {
+          console.error('Batch update failed for set lego info', set.setNumber, e);
+        }
+      }
+
+      // Gap-fill: any sets still without an image get one via a single batched
+      // call (cheerio-first; misses go to Gemini on the web, the local browser
+      // on desktop and through the local service).
+      const setsMissingImage = targets.filter((s) => !imagesResolved.has(s.setNumber));
+      if (setsMissingImage.length > 0 && !scraperDown) {
+        try {
+          setActiveOperation({ setId: 'Bulk', message: 'Fetching Missing Images...' });
+          const imgRes = await lookupFetch('/api/batch-images', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ setNumbers: setsMissingImage.map((s) => s.setNumber) }),
+          });
+          const imgDown = await scraperFailureOf(imgRes);
+          if (imgDown) scraperDown = imgDown;
+          else if (imgRes.ok) {
+            const imageMap: Record<string, string> = await imgRes.json();
+            // Parallel rather than one sequential write per set.
+            await Promise.allSettled(
+              setsMissingImage
+                .filter((s) => imageMap[s.setNumber])
+                .map((s) => {
+                  resolved.set(s.id, {
+                    ...resolved.get(s.id),
+                    productImage: imageMap[s.setNumber],
+                  });
+                  return updateSet(s.id, { productImage: imageMap[s.setNumber] });
+                })
+            );
+          }
+        } catch (e) {
+          console.error('Batch image gap-fill failed', e);
         }
       }
 
@@ -833,8 +770,8 @@ export default function App() {
                   priceSources,
                   today,
                   runNow,
-                  // The website cannot read Tesco: it keeps the desktop app's last quote.
-                  isDesktopApp ? undefined : set.marketPrices,
+                  // The website cannot read Tesco or alza.hu: it keeps the local browser's last quote.
+                  set.marketPrices,
                   { stamp: !stamped }
                 );
                 stamped = true;
@@ -867,10 +804,7 @@ export default function App() {
           console.error('Batch market prices failed', e);
           setActionError('Could not refresh market prices. Please try again.');
         }
-      if (scraperDown) {
-        setActionError(scraperDown);
-        opts.onScraperDown?.(scraperDown);
-      }
+      if (scraperDown) setActionError(scraperDown);
       return true;
     } finally {
       release?.();
@@ -881,9 +815,8 @@ export default function App() {
     }
   };
 
-  // Always points at the current handleBatchRefresh, so the scheduler below
-  // can call it without listing it as a dependency. Previously the interval
-  // closed over the first render's copy and refreshed a stale set list.
+  // Always points at the current handleBatchRefresh, so the quick action below
+  // can call it without listing it as a dependency.
   const batchRefreshRef = useRef(handleBatchRefresh);
   useEffect(() => {
     batchRefreshRef.current = handleBatchRefresh;
@@ -918,8 +851,7 @@ export default function App() {
     const action = quickAction.current;
     if (action?.storage) {
       quickAction.current = null;
-      if (isDesktopApp) openDesktopSettings();
-      else setShowStorage(true);
+      setShowStorage(true);
       return;
     }
     // A magazine notification's click: the view shows at once (it needs no sets), and stays after a sign-in.
@@ -966,7 +898,7 @@ export default function App() {
     [onTrayAction, onTrayQuit]
   );
   useTrayService(
-    !isDesktopApp && !isDemoMode,
+    !isDemoMode,
     priceDrops ?? 0,
     storageLine({
       signedIn: Boolean(user),
@@ -978,87 +910,8 @@ export default function App() {
     }),
     trayHandlers
   );
-  // Daily refresh at 04:00 local time.
-  //
-  // Desktop app only. Automatic refreshes moved there because it scrapes with a
-  // local browser instead of spending Gemini quota; on the web this would burn
-  // credits on every open tab, so the web app refreshes only on request.
-  //
-  // The run itself is a shared request with a fixed id per day
-  // (scheduleDailyRun), so with the desktop app signed in on several machines
-  // exactly one of them does it; useDesktopWorker's claim decides which.
-  // The planned sets of the whole account, whichever tab is open: a purchased set's
-  // price is not read (needsPriceRefresh), and the run no longer follows the view.
-  const dailySets = dailyTargets(activeSets);
-  const dailySetsRef = useRef(dailySets);
-  useEffect(() => {
-    dailySetsRef.current = dailySets;
-  });
-  const dailyCount = dailySets.length;
-  useEffect(() => {
-    if (!isDesktopApp || !uid || isDemoMode) return;
-    let running = false;
-
-    let failures = 0;
-
-    const checkSchedule = async () => {
-      if (running) return;
-      // 00:00-03:59 still counts as the previous day (src/lib/dailyRun.ts).
-      const day = quotaDay(new Date());
-      const lastRefresh = readStoredString('brickTrackerLastDailyRefresh', '');
-      if (lastRefresh === day) return;
-
-      running = true;
-      try {
-        if (!firebaseAvailable) {
-          // On this PC only there is no shared request to make (and no other
-          // desktop to share it with): run it here, once for the day.
-          const ran = await batchRefreshRef.current(true, { targets: dailySetsRef.current });
-          if (ran) writeStored('brickTrackerLastDailyRefresh', day);
-          return;
-        }
-        // Market prices only. Creates (or retries) today's request; this or
-        // another desktop's worker runs it. Checked again every minute until
-        // some desktop reports it done, and only then marked locally, so a
-        // reload or crash mid-run does not skip the day.
-        const action = await scheduleDailyRun(
-          uid,
-          day,
-          dailySetsRef.current.map((s) => s.id)
-        );
-        failures = 0;
-        if (action === 'done') writeStored('brickTrackerLastDailyRefresh', day);
-      } catch (e) {
-        failures++;
-        console.error('Scheduling the daily refresh failed; will retry on the next tick', e);
-        // Firebase is failing, so the shared request cannot be made: run it
-        // here instead, once for the day, so the prices still refresh. The
-        // refresh writes to the copy on this PC, which syncs later.
-        if (
-          shouldRunLocally({
-            lastRunDay: lastRefresh,
-            day,
-            failures,
-            firebaseProblem: firebaseProblemRef.current,
-          })
-        ) {
-          // Prices only, like a 'prices' request (runDesktopRequest).
-          const ran = await batchRefreshRef.current(true, { targets: dailySetsRef.current });
-          if (ran) writeStored('brickTrackerLastDailyRefresh', day);
-        }
-      } finally {
-        running = false;
-      }
-    };
-
-    void checkSchedule();
-    const interval = setInterval(() => void checkSchedule(), 60 * 1000);
-    return () => clearInterval(interval);
-    // Deliberately depends only on whether there is anything to refresh and
-    // who is signed in. isBatchRefreshing was previously a dependency, which
-    // tore down and re-ran the scheduler every time a batch started and finished.
-  }, [dailyCount, uid, isDemoMode]);
-
+  // There is no page scheduler: the daily 04:00 refresh runs in the local service (lt-prices, service/), and the
+  // website refreshes only when asked, so an open tab never spends Gemini quota on its own.
   const formatPrice = (priceHuf: number) =>
     formatPriceUtil(priceHuf, displayCurrency, exchangeRates);
 
@@ -1221,8 +1074,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen pb-20">
-      <DataStatusBanner sync={desktopSync} />
-      {!desktopStore && !isDemoMode && (
+      {!isDemoMode && (
         <DataSourceBanner
           choice={choice}
           firestoreHealth={firestoreHealth}
@@ -1325,7 +1177,6 @@ export default function App() {
             >
               <BookOpen size={14} /> <span className="hidden sm:inline">Magazines</span>
             </button>
-            <StorageStatus backup={desktopSync} />
             {(!isDemoMode || magazineBell) && (
               <RetiringBell
                 inbox={isDemoMode ? NO_NOTICES : retiring.inbox}
@@ -1665,7 +1516,7 @@ export default function App() {
         <Plus size={24} />
       </button>
 
-      {showStorage && !isDesktopApp && (
+      {showStorage && (
         <WebStorageDialog
           onClose={() => setShowStorage(false)}
           signedIn={Boolean(user)}
@@ -1700,11 +1551,9 @@ export default function App() {
               <p className="text-sm font-bold text-gray-600 mb-6">
                 Configure websites to search for market prices. Use <code>{'{setNumber}'}</code> in
                 the URL template where the Lego set number should go.{' '}
-                {localReader === 'desktop'
-                  ? 'The desktop app reads these pages with its own browser. Teach a new shop once, and it is remembered on every device.'
-                  : localReader === 'service'
-                    ? 'The local service on this PC reads these pages with its own browser. Teach a new shop once, and it is remembered on every device.'
-                    : 'Gemini will scrape these URLs.'}
+                {localReader === 'service'
+                  ? 'The local service on this PC reads these pages with its own browser. Teach a new shop once, and it is remembered on every device.'
+                  : 'Gemini will scrape these URLs.'}
               </p>
               {priceSourcesError && (
                 <div
@@ -1964,21 +1813,11 @@ export default function App() {
               <p className="text-sm text-gray-700 mb-4">
                 A registry link is opened by other people on your website, which reads it from
                 Firestore.{' '}
-                {desktopStore
-                  ? 'Brick Tracker keeps your sets on this PC only, so there is nowhere to publish one. Choose "Firebase + a copy on this PC" in Settings to use registries.'
-                  : canChoose
-                    ? "This page shows your desktop's copy through Google Drive, which has no registries. Choose Data: Firebase to use them."
-                    : "This website reads your desktop's copy through Google Drive and has no Firebase project, so there is nowhere to publish one."}
+                {canChoose
+                  ? "This page shows your desktop's copy through Google Drive, which has no registries. Choose Data: Firebase to use them."
+                  : "This website reads your desktop's copy through Google Drive and has no Firebase project, so there is nowhere to publish one."}
               </p>
               <div className="flex justify-end gap-2">
-                {desktopStore && (
-                  <button
-                    onClick={openDesktopSettings}
-                    className="px-4 py-2 border-2 border-black rounded font-black uppercase text-xs bg-lego-yellow"
-                  >
-                    Settings
-                  </button>
-                )}
                 <button
                   onClick={() => setShowRegistriesNeedFirebase(false)}
                   className="px-4 py-2 border-2 border-black rounded font-black uppercase text-xs bg-white"

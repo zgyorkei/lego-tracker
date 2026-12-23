@@ -1,8 +1,7 @@
 // The shops the app shows: the default list and the permanent BrickLink source,
 // put back when a stored list lacks it. Shared by the page (src/types.ts and
-// src/lib/priceSources.ts re-export it) and by the desktop's main process, whose
-// local Planned Sets route publishes the prices of the same shops the page shows
-// (desktop/src/store/localStore.ts plannedListResponse), so it lives in lib/.
+// src/lib/priceSources.ts re-export it) and by the server code in lib/ and
+// service/, so it lives in lib/.
 
 /** A default shop: the PriceSource fields (src/types.ts) the defaults carry. */
 export interface DefaultPriceSource {

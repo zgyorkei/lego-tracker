@@ -79,24 +79,9 @@ async function openDemo(page) {
   await settle(page, 2000);
   await page.screenshot(save('registry'));
 
-  // The desktop app's Price Sources: the same page with the desktop bridge in
-  // place, plus one untaught example shop to show the Teach control.
-  // Tall, so the scrolling dialog shows all four sources and their states.
-  const desk = await browser.newContext({ viewport: { width: 1440, height: 1900 } });
-  await desk.addInitScript(() => {
-    window.legoTrackerDesktop = { isDesktop: true, signInWithGoogle: async () => { throw new Error('Sign-in is not available here'); } };
-    localStorage.setItem('legoPriceSources', JSON.stringify([
-      { id: 'amazon', name: 'Amazon EU', urlTemplate: 'https://www.amazon.de/s?k=lego+{setNumber}', currency: 'EUR', color: '#2563eb' },
-      { id: 'bricklink', name: 'BrickLink', urlTemplate: 'https://www.bricklink.com/v2/catalog/catalogitem.page?S={setNumber}-1', currency: 'EUR', color: '#D4A017' },
-      { id: 'arukereso', name: 'Arukereso', urlTemplate: 'https://www.arukereso.hu/CategorySearch.php?st={setNumber}', currency: 'HUF', color: '#10b981' },
-      { id: 'toyshop', name: 'Example Toy Shop', urlTemplate: 'https://www.example-toyshop.com/search?q=lego+{setNumber}', currency: 'EUR', color: '#ef4444' },
-    ]));
-  });
-  const dp = await desk.newPage();
-  await openDemo(dp);
-  await dp.getByRole('button', { name: /sources/i }).first().click();
-  await settle(dp, 800);
-  await dp.locator('[role="dialog"]').screenshot(save('price-sources-desktop'));
+  // shots/price-sources-desktop.jpg (the Electron desktop app's Price Sources, with the
+  // Teach controls) was taken with the desktop bridge in place. The app is retired, so
+  // the shot is no longer made here; the stored image stays for the setup guide.
 
   // Phone-sized website.
   const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });

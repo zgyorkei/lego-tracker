@@ -22,8 +22,8 @@ interface Props {
 }
 
 /**
- * The website's storage dialog, what the tray menu's Settings... opens (the desktop app's is StorageStatus): where
- * this device reads the sets from, how it stands, and the Data choice.
+ * The website's storage dialog, what the tray menu's Settings... opens: where this device reads the sets from, how
+ * it stands, and the Data choice.
  */
 export function WebStorageDialog(p: Props) {
   const newest = newestPriceRefresh(p.sets);

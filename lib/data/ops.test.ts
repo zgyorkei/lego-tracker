@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyOps, checkOp, MAX_REQUEST_SETS, validateOpBatch } from './ops';
-import { emptyState, visibleSets } from './store';
+import { checkOp, MAX_REQUEST_SETS, validateOpBatch } from './ops';
 import { MAX_REQUEST_SETS as WEBSITE_MAX } from '../../src/lib/desktopWorker';
 
 const ID = 'A'.repeat(20);
@@ -115,49 +114,5 @@ describe('checkOp mirrors the rules', () => {
     expect(reason(refresh({ setIds: [] }))).toMatch(/1 to 500/);
     expect(reason(refresh({ setIds: Array(501).fill(ID) }))).toMatch(/1 to 500/);
     expect(reason(refresh({ requestId: '../x' }))).toMatch(/request id/);
-  });
-});
-
-describe('applyOps', () => {
-  const row = { id: 'h'.repeat(20), date: '2026-11-05', exchangeRate: 400 };
-
-  it('applies a batch as local changes, in order', () => {
-    const b = checked([
-      newSet(),
-      { type: 'update', id: ID, fields: { priority: 'low' } },
-      { type: 'addHistory', setId: ID, row },
-      { type: 'refresh', requestId: 'req-00000001', kind: 'details', setIds: [ID] },
-    ]);
-    const r = applyOps(emptyState(), b, '2026-11-05T10:00:01.000Z');
-    expect(visibleSets(r.state)).toEqual([
-      expect.objectContaining({ id: ID, priority: 'low', addedAt: '2026-11-05T10:00:01.000Z' }),
-    ]);
-    expect(r.historyAppends).toEqual([{ setId: ID, row }]);
-    expect(r.refreshes).toEqual([
-      { type: 'refresh', requestId: 'req-00000001', kind: 'details', setIds: [ID] },
-    ]);
-    expect(r.rejected).toEqual([]);
-  });
-
-  it('refuses what cannot apply here, and keeps the rest', () => {
-    const other = 'B'.repeat(20);
-    const once = applyOps(emptyState(), checked([newSet()]), 'T').state;
-    const r = applyOps(
-      once,
-      checked([
-        newSet(),
-        { type: 'update', id: other, fields: { priority: 'low' } },
-        { type: 'addHistory', setId: other, row },
-        { type: 'delete', id: ID },
-      ]),
-      'T2'
-    );
-    expect(r.rejected).toEqual([
-      { index: 0, reason: 'A set with this id already exists' },
-      { index: 1, reason: 'Unknown set' },
-      { index: 2, reason: 'Unknown set' },
-    ]);
-    expect(visibleSets(r.state)).toEqual([]);
-    expect(r.removed).toEqual([ID]);
   });
 });

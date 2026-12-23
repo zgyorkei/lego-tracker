@@ -267,7 +267,7 @@ describe("the website's Google session", () => {
     });
   });
 
-  it('is not there on the desktop', async () => {
+  it('is not there on the local service', async () => {
     await withServer(
       async (base) => {
         expect((await call(base, '/api/session')).status).toBe(404);

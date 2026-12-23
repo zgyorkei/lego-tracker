@@ -638,16 +638,12 @@ describe('built-in shop quotes', () => {
   });
 });
 
-describe('GET /api/planned-sets/:token from the desktop copy', () => {
+describe('GET /api/planned-sets/:token', () => {
   const TOKEN = 'a'.repeat(24);
-  const answer = { title: 'Planned sets', updatedAt: null, count: 0, sets: [], purchases: [] };
 
   async function withServer(run: (base: string) => Promise<void>) {
     const app = express();
-    registerApiRoutes(app, {
-      rateLimit: false,
-      localPlannedList: (token) => (token === TOKEN ? answer : null),
-    });
+    registerApiRoutes(app, { rateLimit: false });
     const server = app.listen(0, '127.0.0.1');
     await new Promise((r) => server.once('listening', r));
     try {
@@ -657,21 +653,12 @@ describe('GET /api/planned-sets/:token from the desktop copy', () => {
     }
   }
 
-  it('answers from this PC first, uncached, and 404s other tokens without Firestore', async () => {
-    const saved = process.env.VITE_FIREBASE_PROJECT_ID;
-    delete process.env.VITE_FIREBASE_PROJECT_ID;
-    try {
-      await withServer(async (base) => {
-        const res = await fetch(`${base}/api/planned-sets/${TOKEN}`);
-        expect(res.status).toBe(200);
-        expect(res.headers.get('cache-control')).toBe('no-store');
-        expect(res.headers.get('access-control-allow-origin')).toBe('*');
-        expect(await res.json()).toEqual(answer);
-        expect((await fetch(`${base}/api/planned-sets/${'b'.repeat(24)}`)).status).toBe(404);
-      });
-    } finally {
-      if (saved !== undefined) process.env.VITE_FIREBASE_PROJECT_ID = saved;
-    }
+  it('404s a malformed token before asking Firestore anything, with CORS open', async () => {
+    await withServer(async (base) => {
+      const res = await fetch(`${base}/api/planned-sets/short`);
+      expect(res.status).toBe(404);
+      expect(res.headers.get('access-control-allow-origin')).toBe('*');
+    });
   });
 
   it("answers the browser's Private Network Access preflight", async () => {

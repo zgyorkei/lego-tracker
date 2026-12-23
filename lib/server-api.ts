@@ -6,7 +6,6 @@ import dns from 'node:dns/promises';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { GoogleGenAI } from '@google/genai';
-import type { PlannedListResponse } from './plannedListPayload.js';
 import type { PriceQuote } from './priceQuote.js';
 import { lookupKocka } from './kocka.js';
 import { lookupKockaAruhaz } from './kockaaruhaz.js';
@@ -1282,19 +1281,13 @@ export interface ApiOptions {
   scraper?: PriceScraper;
   /**
    * Per-IP rate limiting (default on). The limits protect the public
-   * deployment's Gemini quota; the desktop app serves one user on loopback,
+   * deployment's Gemini quota; the local service serves one user on loopback,
    * where they only cut a full "Update all" off after 12 sets.
    */
   rateLimit?: boolean;
   /**
-   * The desktop app: answers GET /api/planned-sets/:token from the copy on
-   * this PC (its own list, or the Firestore one by its token), before the
-   * Firestore read; null for a token it does not know.
-   */
-  localPlannedList?: (token: string) => PlannedListResponse | null;
-  /**
    * The website's own Google session routes, /api/session* (default on). The
-   * desktop app turns them off: its Google session lives in the main process.
+   * local service turns them off: it holds no session cookie of its own.
    */
   webSession?: boolean;
   /** Tests: the fetch the session routes reach Google's token endpoint with. */
@@ -2370,10 +2363,8 @@ Return ONLY a JSON object mapping each set number to its image URL. Example form
   // API and strips userId before responding. CORS is open so a browser-based
   // consumer can call it too; there are no cookies or credentials to leak.
   //
-  // The desktop app answers from the copy on this PC first (localPlannedList),
-  // so BrickBudget on the same PC gets the list "On this PC only" too. A page
-  // on a public site calling localhost first asks the browser's Private
-  // Network Access preflight, answered below.
+  // A page on a public site calling a copy of this server on localhost first
+  // asks the browser's Private Network Access preflight, answered below.
   app.options('/api/planned-sets/:token', (req, res) => {
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Methods', 'GET');
@@ -2390,16 +2381,8 @@ Return ONLY a JSON object mapping each set number to its image URL. Example form
     if (!isValidPlannedListToken(token)) {
       return res.status(404).json({ error: 'Not found' });
     }
-    const local = options.localPlannedList?.(token) ?? null;
-    if (local) {
-      // Built from the sets as they are now, so nothing to cache.
-      res.setHeader('Cache-Control', 'no-store');
-      return res.json(local);
-    }
     const target = getFirestoreTarget();
     if (!target) {
-      // The desktop "On this PC only" has no Firestore to ask: an unknown token.
-      if (options.localPlannedList) return res.status(404).json({ error: 'Not found' });
       return res.status(503).json({ error: 'Firebase project is not configured on the server' });
     }
 
