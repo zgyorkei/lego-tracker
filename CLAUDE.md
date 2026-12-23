@@ -558,6 +558,32 @@ exclusive.
   the account's planned sets whatever tab is open, not the view. The
   price-drop alerts ignore purchased sets too (`priceDrops.ts`). Stored price
   history of a purchased set is kept. A new price path must go through the rule.
+- **A price run writes a set document only when what it shows changed**
+  (LT.FIRESTORE-QUOTA.FIX-6). `priceRefreshWrites` (`src/lib/priceRefresh.ts`)
+  returns `setUpdate: null` when the prices to store equal the set's own
+  `marketPrices` (`marketPricesDiffer`) and no name or image is to be filled in
+  from a listing, so an unchanged set costs one write (its history row, which is
+  always written: it is the chart's reading for the day) and wakes no client;
+  a changed set gets both writes as before. Not a change: the top-level
+  `exchangeRate`, every quote's `priceEur`, and the *derived* amount of a quote
+  moving within `DERIVED_DRIFT` (1%): Gemini keeps `price` and moves `priceHuf`,
+  BrickLink keeps `priceHuf` and moves `price`, both moving is a changed price.
+  A stored amount can lag the real one by under 1% and never more, since every
+  run compares with the stored quote, not the day before. **The stamp:** a run
+  uses one run time for all its sets and passes `{ stamp: true }` for its first
+  priced set, which then gets `{ lastPricesRefreshTime }` alone when unchanged
+  (`service/refresh.ts` `priceSets`, `handleBatchRefresh`), so the readers of
+  the newest `lastPricesRefreshTime` over all sets (`newestPriceRefresh`, the
+  refresh button's "last updated") stay current; a deleted first set hands the
+  stamp to the next. Nothing reads a set's own `updatedAt`. **Price-drop marks**
+  (`priceDrops.ts`) used to clear when the next run rewrote the set; an
+  unchanged set gets no new reading now, so `countPriceDrops` counts a drop
+  only while its reading is within `DROP_WINDOW_MS` (18 h) of the newest run.
+  The service's set rows carry `marketPrices` (read with the set, no extra
+  read). A set deleted while the run is on is noticed only when its document is
+  written, so an unchanged one leaves an orphan history row, which no rule or
+  reader reaches. `SetCard`'s own card refresh still always writes (a click).
+  A new price path asks `priceRefreshWrites` instead of writing the set itself.
 - **The Chrome app's daily backup is a desktop-kit local service**, `lt-backup`
   (`service/backup.mjs`, logic in `service/backupService.ts`): the desktop's
   7 daily backups for an account in Firestore. desktop-kit/service's

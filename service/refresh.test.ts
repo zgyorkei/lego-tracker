@@ -6,7 +6,7 @@ import { isSetUpdatableField } from '../lib/data/setFields';
 import { scraperUnavailable } from '../lib/scraperErrors';
 import { quotaDay } from '../src/lib/dailyRun';
 import { dailyRequestId, type RefreshRequest } from '../src/lib/desktopWorker';
-import type { MarketPrices, PriceSource } from '../src/types';
+import type { MarketPrices, PriceQuote, PriceSource } from '../src/types';
 import {
   ACCOUNT_CACHE_MS,
   ACCOUNT_DOC,
@@ -265,6 +265,110 @@ describe('the local service refresh job', () => {
     expect(prices.mock.calls[1][0]).toHaveLength(3);
     expect(run).toMatchObject({ sets: CHUNK + 3, priced: CHUNK + 2 });
     expect(docs.has('sets/s1')).toBe(false);
+  });
+
+  // LT.FIRESTORE-QUOTA.FIX-6: a set document is written only when what it shows changed.
+  describe('a run that finds the prices a set already holds', () => {
+    const seeded = (n: number, changed: number[] = []) =>
+      Object.fromEntries(
+        Array.from({ length: n }, (_, i) => {
+          const setNumber = `${10 + i}000`;
+          const found = quoteFor(setNumber);
+          // stored with another exchange rate and EUR figure: that alone is no change
+          const quote: PriceQuote = {
+            ...(found.shopA as PriceQuote),
+            priceEur: 1,
+            ...(changed.includes(i) ? { price: 99, priceHuf: 99 * 400 } : {}),
+          };
+          return [
+            `sets/s${i}`,
+            {
+              userId: uid,
+              setNumber,
+              name: `Set ${i}`,
+              productImage: null,
+              marketPrices: { exchangeRate: 390, shopA: quote },
+              lastPricesRefreshTime: 1,
+            },
+          ];
+        })
+      );
+    const setWrites = (commits: { path: string }[][]) =>
+      commits.flat().filter((w) => /^sets\/[^/]+$/.test(w.path));
+    const historyWrites = (commits: { path: string }[][]) =>
+      commits.flat().filter((w) => w.path.includes('/priceHistory/'));
+
+    it('writes each set its history row, and the set itself only to stamp the first with the run time', async () => {
+      const { job, docs, commits } = setup(seeded(3));
+      expect(await job.runDaily()).toMatchObject({ outcome: 'done', sets: 3, priced: 3 });
+      expect(historyWrites(commits)).toHaveLength(3);
+      expect(setWrites(commits).map((w) => w.path)).toEqual(['sets/s0']);
+      expect(docs.get('sets/s0')!.data.lastPricesRefreshTime).toBe(NOW.getTime());
+      expect(docs.get('sets/s1')!.data.lastPricesRefreshTime).toBe(1);
+      expect(docs.get('sets/s2')!.data.lastPricesRefreshTime).toBe(1);
+      // the stamp touches nothing else of the set
+      expect(docs.get('sets/s0')!.data.marketPrices).toEqual(seeded(3)['sets/s0'].marketPrices);
+      expect(docs.get('sets/s1')!.data.updatedAt).toBeUndefined();
+    });
+
+    it('writes both for a set whose price changed, and the stamp on the first', async () => {
+      const { job, docs, commits } = setup(seeded(3, [1]));
+      await job.runDaily();
+      expect(setWrites(commits).map((w) => w.path)).toEqual(['sets/s0', 'sets/s1']);
+      expect(historyWrites(commits)).toHaveLength(3);
+      const changed = docs.get('sets/s1')!.data;
+      expect((changed.marketPrices as MarketPrices).shopA).toMatchObject({
+        price: 11,
+        priceHuf: 4400,
+      });
+      expect(changed).toMatchObject({
+        lastPricesRefreshTime: NOW.getTime(),
+        updatedAt: SERVER_TIME,
+      });
+      expect(docs.get('sets/s0')!.data.lastPricesRefreshTime).toBe(NOW.getTime());
+      expect(docs.get('sets/s2')!.data.lastPricesRefreshTime).toBe(1);
+    });
+
+    it('needs no separate stamp when the first set changed itself', async () => {
+      const { job, commits } = setup(seeded(3, [0]));
+      await job.runDaily();
+      expect(setWrites(commits).map((w) => w.path)).toEqual(['sets/s0']);
+      expect(historyWrites(commits)).toHaveLength(3);
+    });
+
+    it('carries one run time on every set it writes', async () => {
+      const { job, docs } = setup(seeded(3, [0, 2]));
+      await job.runDaily();
+      const times = ['s0', 's1', 's2'].map(
+        (id) => docs.get(`sets/${id}`)!.data.lastPricesRefreshTime
+      );
+      expect(times).toEqual([NOW.getTime(), 1, NOW.getTime()]);
+    });
+
+    it('moves the stamp to the next set when the first was deleted while the run was on', async () => {
+      const { job, docs } = setup(seeded(3), {
+        prices: async (setNumbers) => {
+          docs.delete('sets/s0');
+          return Object.fromEntries(setNumbers.map((n) => [n, quoteFor(n)]));
+        },
+      });
+      // s0 carries the stamp and is gone, so its commit fails on the set's precondition and s1 takes the stamp
+      expect(await job.runDaily()).toMatchObject({ outcome: 'done', sets: 3, priced: 2 });
+      expect(docs.get('sets/s1')!.data.lastPricesRefreshTime).toBe(NOW.getTime());
+    });
+
+    it('writes an unchanged set deleted while the run was on only as an orphan history row (no set write to fail)', async () => {
+      const { job, docs, commits } = setup(seeded(3), {
+        prices: async (setNumbers) => {
+          docs.delete('sets/s2');
+          return Object.fromEntries(setNumbers.map((n) => [n, quoteFor(n)]));
+        },
+      });
+      // s2 is not the stamped set, so its commit holds the history row alone and nothing refuses it
+      expect(await job.runDaily()).toMatchObject({ outcome: 'done', sets: 3, priced: 3 });
+      expect(docs.has('sets/s2')).toBe(false);
+      expect(historyWrites(commits)).toHaveLength(3);
+    });
   });
 
   it("refreshes only the account's own sets", async () => {
