@@ -42,118 +42,59 @@ that file as security-critical. (The session routes read the ID token Google
 returns from its own token endpoint, only to name the account; see below.)
 
 **Client data goes through `src/data/`.** `useSets` and `usePriceSources` talk
-to a `DataBackend` (`createFirestoreBackend(uid)` on the website,
-`createLocalBackend` on the desktop, memoised in `App`), and the signed-in
-user comes from a `SessionProvider` (`firebaseSession`, `desktopSession`)
-through `useSession` as an `AuthUser`, never Firebase's
-`User`. `useSession`'s user is `undefined` until the session is restored, then
-the user or `null`; `useSets` stays `loading` until then, which
-`usePlannedList`'s ready gate depends on. Registries, the planned list and the
-desktop hand-off still use Firestore directly through `getDb()`. Firebase
-starts lazily (`getDb()` / `getFirebaseAuth()` in `src/lib/firebase.ts`), so
-importing a module never throws when no project is configured. This is the
-seam the local-storage plan builds on. `getDb()` opens Firestore through
-desktop-kit's `openFirestore` (`desktop-kit/sync`): the website and the phone
-keep its offline copy on disk (IndexedDB, all tabs), the desktop's page keeps
-memory only (`offlineCacheFor`, `src/lib/offlineCopy.ts`), because its own
-local copy is its offline store and a second persistent write queue beside
-the push queue would send an edit twice.
-
-**Retired (CHROME.RETIRE): the Electron desktop app.** `desktop/` is gone, so
-the paragraphs below that describe its main process (the local-first store and
-its `store` IPC bridge, the Drive publisher and inbox in `desktop/src/drive/`,
-the Google session, the setup window, the packaging) say how it worked up to
-that commit; read them in git history with the code. The page code that still
-reads the bridge is dead (always false). The Google session's refresh token,
-kept with `safeStorage`, went with the app: no file or key store on the PC
-holds a Google token now (the website's session keeps its own only sealed in
-the browser's cookie, see "The website reads the desktop's copy" below).
-
-**The desktop app was local-first** (local-storage plan, Phases 2-3): it read
-and writes its copy in `<userData>/data/<googleSub>/` through `LocalBackend`
-and the `store` IPC bridge (`lib/data/storeBridge.ts`, `desktop/src/store/`),
-and `src/data/firestoreSync.ts` keeps that copy and Firestore in step (pull
-live, push `planPush` with a few writes in flight, `ackPush` back). The
-website uses `FirestoreBackend` or `DriveBackend` (see "The website reads
-the desktop's copy" below). The reducer
-`lib/data/store.ts` holds the rules: field-level dirty tracking (an unsynced
-local edit wins per field), deletes win both ways, creates use Firestore-style
-ids and wait for a server snapshot, history waits for its set, `userId` is
-never stored (the pusher writes the uid); removals only from server-confirmed
-snapshots, and a snapshot that would remove more than max(3, 10%) of the
-synced sets, empty the copy, or come from another project, database or
-account is held (asked about in StorageStatus) with nothing pushed meanwhile.
-A cached snapshot never makes or lifts a hold, except that a new source's
-cached one holds as unconfirmed: "start again" from a source waits until its
-server has answered (a mistyped database never does). `LocalStore`
-never writes a copy that shows no sets over one that does unless the user
-emptied it (deleted the last sets, in the app or by a Drive batch, or
-answered "delete"; deletes awaiting Firestore's confirmation count as gone),
-keeps 7 daily backups, and
-checks local changes against the rules' shapes (a create needs `name`).
-`LocalBackend` holds the set list back until the copy is real, which
-`usePlannedList`'s ready gate relies on. Firebase problems are classified in
-`src/lib/dataHealth.ts` (offline is a pill, the rest a `DataStatusBanner`);
-on the desktop an allowlist refusal is a health state, not a sign-out.
-Firestore 12 reports a missing database only as a logged warning and then
-looks offline, so `src/lib/firestoreLog.ts` (`onLog`) turns it into that
-health state, and into a `useSets` error on the website. With the
-desktop's memory cache a plain `getDocs` answers from the (empty) cache when it thinks
-it is offline, so what the sync copies (history, backups) is read with
-`getDocsFromServer`. Local
-data is never served over HTTP, the IPC answers only the app's own page, and
-nothing the page sends becomes a path (`isGoogleSub`, `isValidDocId`). The
-one exception is read-only: `GET /api/planned-sets/:token` asks
-`ApiOptions.localPlannedList` (the copy's own list, or the Firestore list by
-its backed-up token) before Firestore.
+to a `DataBackend` (`createFirestoreBackend(uid)` or `DriveBackend`, memoised
+in `App`), and the signed-in user comes from a `SessionProvider`
+(`firebaseSession`, `googleWebSession`) through `useSession` as an `AuthUser`,
+never Firebase's `User`. `useSession`'s user is `undefined` until the session
+is restored, then the user or `null`; `useSets` stays `loading` until then,
+which `usePlannedList`'s ready gate depends on. Registries, the planned list
+and the desktop hand-off still use Firestore directly through `getDb()`.
+Firebase starts lazily (`getDb()` / `getFirebaseAuth()` in
+`src/lib/firebase.ts`), so importing a module never throws when no project is
+configured. `getDb()` opens Firestore through desktop-kit's `openFirestore`
+(`desktop-kit/sync`) with its offline copy on disk (IndexedDB, all tabs).
+Firebase problems are classified in `src/lib/dataHealth.ts` (offline is a
+pill, the rest `DataSourceBanner`). Firestore 12 reports a missing database
+only as a logged warning and then looks offline, so `src/lib/firestoreLog.ts`
+(`onLog`) turns it into that health state, and into a `useSets` error.
 `SET_UPDATABLE_FIELDS` (`lib/data/setFields.ts`) must match the sets update
 rule; its test reads `firestore.rules`.
 
-**The desktop has two storage modes** (Phase 4, `storage.mode` in
-`app-config.json`): "On this PC only" (`local`) and "Firebase + a copy on
-this PC" (`both`, also what a config without the choice means). `firebase`
-is null without a project and `publicAppUrl` optional on this PC only;
-`usesFirebase()` / `desktopMode` decide, so `firebaseConfig` is null in
-local mode even with a project kept for switching back, and `main.ts` sets
-`VITE_FIREBASE_*` only when it is used. 'both' without a project runs local
-with the `not-configured` banner. Local mode: `desktopSession` signs in with
-the same system-browser Google flow but no Firebase (the ID token's `sub` is
-uid and folder); `createLocalBackend(..., { localOnly: true })` treats the
-copy as the whole truth (capabilities off for registries, the public list
-and refresh requests); `usePlannedList` keeps the list's token in the copy
-and the desktop serves it on its own address; the 4AM run happens locally;
-nothing touches Firestore (`firebaseUser` is null). Switching to `both`
-asks before uploading: a copy with sets that was never in the signed-in
-source (kept on this PC only, or from another project) is held, and
-`uploadHeld` ("Upload N sets") makes every set unconfirmed so `planPush`
-creates it, history after its set in `writeBatch` chunks. Dev runs can use
-`BRICK_TRACKER_USER_DATA` / `BRICK_TRACKER_PORT` for a separate profile
-beside the installed app (ignored when packaged).
+**Retired (CHROME.RETIRE): the Electron desktop app, and its page code
+removed (LT.FIRESTORE-QUOTA.FIX-9).** `desktop/` is gone (its main process:
+the local-first copy in `<userData>/data/<googleSub>/` with its `store` IPC
+bridge, the Drive publisher and inbox in `desktop/src/drive/`, the Google
+session, the setup window, the packaging, the two storage modes), and so is
+the page code that read its bridge (always false since then): the local-first
+backend (`LocalBackend`, `lib/data/storeBridge.ts`, the sync to Firestore in
+`src/data/firestoreSync.ts` and `useDesktopSync`, `lib/appConfig.ts`,
+`desktopSession`), its reducer (`lib/data/store.ts` keeps only `SetRecord`,
+`HistoryRow` and `mergeHistory`), `applyOps` (`lib/data/ops.ts` keeps
+`checkOp` / `validateOpBatch`, which the Drive backend's batches use),
+`StorageStatus`, `DataStatusBanner`, `isDesktopApp`, `ApiOptions.localPlannedList`
+(`GET /api/planned-sets/:token` reads Firestore only) and the page's own 04:00
+scheduler in `App.tsx` with its `runDesktopRequest` (the local service runs the
+daily refresh, see below). Read them in git history before the commit that
+carries LT.FIRESTORE-QUOTA.FIX-9. The Google session's refresh token, kept
+with `safeStorage`, went with the app: no file or key store on the PC holds a
+Google token now (the website's session keeps its own only sealed in the
+browser's cookie, see "The website reads the desktop's copy" below).
 
-**The Google Drive mailbox** (Phase 5, `storage.drive`): the phone and
-website reach this PC's copy through the account's Drive app-data folder
-(`drive.appdata`, one Cloud project holds the Desktop and Web clients and
-they share the folder). Layout and single-writer rule in
-`lib/drive/layout.ts`: only the desktop writes `snapshot.json.gz`,
-`status.json`, `history-*.json.gz` and `reply-*.json`; websites only create
-`ops-<ts>-<batchId>.json`. `desktop/src/drive/` (main process only):
-`publisher.ts` publishes (snapshot at most every 10 s, heartbeat 2 min,
-history files one at a time when changed; pauses while another PC's
-heartbeat is fresh; republishes a wiped folder), `inbox.ts` polls every 15 s
-and applies each batch through `validateOpBatch` / `applyOps`
-(`lib/data/ops.ts`, the rules' shapes and caps, refusals reported per op in
-the snapshot), names it in the snapshot, then deletes the file (idempotent
-by `batchId`, kept in `<sub>/drive.json`). Refresh ops reach the page as a
-`useDesktopWorker` channel sharing one run queue with the Firestore
-requests; replies go back as files. The desktop's Google session
-(`googleSession.ts`) is retired with the Electron app (CHROME.RETIRE), so
-no file or key store on the PC keeps a refresh token now. With Drive on, it
-used to ask for offline access and keep the refresh token with `safeStorage`
-in `google-session.bin`; Drive access tokens never left main, and the page got
-only ID tokens (it signed in to Firebase from one when Firebase had no
-session). Signing out forgot the token and **never revoked it**: Google
-ties consent to the project, so a revoke would cut every client's access
-(the website's, other PCs').
+**The Google Drive mailbox** (Phase 5): the phone and website reach a desktop
+copy through the account's Drive app-data folder (`drive.appdata`, one Cloud
+project holds the Desktop and Web clients and they share the folder). Layout
+and single-writer rule in `lib/drive/layout.ts`: only the desktop wrote
+`snapshot.json.gz`, `status.json`, `history-*.json.gz` and `reply-*.json`;
+websites only create `ops-<ts>-<batchId>.json`. **Its writer, the desktop's
+publisher and inbox, went with the Electron app**, so nothing in this
+repository publishes a snapshot now; the website's side (`DriveBackend`,
+`lib/drive/`, `validateOpBatch`) is kept because a Drive folder written
+earlier, or by a future writer, is still read through it. It is a candidate
+for its own retirement. The desktop's Google session (`googleSession.ts`,
+refresh token in `google-session.bin`) is gone with the app; signing out there
+forgot the token and **never revoked it**: Google ties consent to the project,
+so a revoke would cut every client's access (the website's, other PCs'). The
+website's sign-out does the same.
 
 **The website reads the desktop's copy through Drive** (Phase 6), with or
 without Firebase. Its Google sign-in is a server-held session
@@ -240,7 +181,7 @@ look is a read and each renewal a write.
 it runs on every PC where it is on) serves only `/api/lego`,
 `/api/minifigures`, `/api/batch-images`, `/api/prices` and `/api/prices-batch`
 from `registerApiRoutes` with the kit scraper (`service/lookupService.ts`).
-`src/lib/platform.ts` keeps `localBrowser()` ('desktop', 'service' or null;
+`src/lib/platform.ts` keeps `localBrowser()` ('service' or null;
 `useLocalBrowser` health-checks every minute while visible) and
 `lookupFetch`, which sends those routes to the service while it is up and
 falls back to the website's route on the host's own "No such service" /
@@ -332,8 +273,9 @@ exclusive.
   give a secret such a name. `sessionConfig` wants all three or
   treats the session as not set up (503). The session routes keep
   `X-Requested-With: brick-tracker` plus own-`Origin` checks, no CORS
-  headers and `no-store`; do not loosen them. The desktop passes
-  `webSession: false`, and `googleClientId` is null in a desktop build.
+  headers and `no-store`; do not loosen them. The local services' host
+  (`lt-lookup`) passes `webSession: false`, so the session routes exist only on
+  the website.
 - **Sign-in can be limited to listed accounts.** `isSignedIn()` in
   `firestore.rules` also requires `isAllowedUser()`: when the
   `access/allowlist` doc exists (console-only, `emails` in lower case), other
@@ -455,11 +397,14 @@ exclusive.
   `<id>ClubcardPriceHuf` (`priceHistoryColumns`), and the chart's lowest line
   reads it (`lowestHistoryHuf`). The planned list stays ordered by the
   regular price, since BrickBudget reads `prices[0]`.
-- **The desktop app is the website's scraper when it runs.** The desktop
-  writes a heartbeat (`desktopStatus/{uid}`); the website hands "Update all"
-  and card refreshes to it as `refreshRequests` docs, and the desktop claims
-  and runs them with the normal refresh (`useDesktopWorker`,
-  `src/lib/desktopWorker.ts`). **The website never watches the heartbeat**
+- **A PC's local service is the website's scraper when it runs** (the retired
+  Electron desktop app used to be, until LT.FIRESTORE-QUOTA.FIX-9 removed its
+  side: the claim queue `firestoreChannel` shared with the Drive mailbox, the
+  heartbeat writer and the page's `runDesktopRequest`). The service writes a
+  heartbeat (`desktopStatus/{uid}`); the website hands "Update all" and card
+  refreshes to it as `refreshRequests` docs, and the service claims and runs
+  them (`useDesktopWorker`, `src/lib/desktopWorker.ts`, `service/worker.ts`).
+  **The website never watches the heartbeat**
   (LT.FIRESTORE-QUOTA.FIX-3): a live listener on `desktopStatus/{uid}` cost
   every open window one read per heartbeat (720 a day, of Firestore's free
   50,000). `watchDesktopSeen` (`useDesktopWorker.ts`, logic in
@@ -481,9 +426,8 @@ exclusive.
   side acts on a request. The protocol is desktop-kit's `desktop-kit/sync/jobs`
   (vendored as `vendor/desktop-kit-0.2.1.tgz`): `desktopWorker.ts` keeps this
   app's names, collections and payload over it, and `refreshJobs` gives the
-  website's hand-off and the daily request. The desktop's claim stays in
-  `firestoreChannel`, at the head of the run queue it shares with the Drive
-  mailbox (the kit's `serve` claims in a queue of its own). Change the protocol
+  website's hand-off (the claim side is the service's, `service/worker.ts`).
+  Change the protocol
   in the kit, except the claim timeout: this app waits 90 s for a claim, not
   the kit's 45 s (`TIMING` in `desktopWorker.ts`, given to every helper and to
   `createJobs`, because the service polls once a minute and a 45 s wait would
@@ -497,8 +441,10 @@ exclusive.
   and the Gemini run's writes held (`hold()`) and sent as one batch. `handleBatchRefresh`
   takes explicit `targets`, so keep it free of filter assumptions. The 4AM
   run is the same kind of request with a fixed per-day id
-  (`scheduleDailyRun` / `dailyRunAction`), so several desktops signed in to
-  one account run it once, not once each.
+  (`dailyRequestId` / `dailyRunAction`, run by `service/refresh.ts` only: the
+  page has no scheduler), so several PCs signed in to one account run it once,
+  not once each; `dailyRunAction`'s 30-minute retry (`DAILY_RETRY_MS`) is that
+  service's.
 - **The local service is the website's scraper too** (CHROME.LT.WORKER,
   Firestore only, no Drive): `service/worker.ts` writes the same heartbeat
   every 4 minutes (`HEARTBEAT_MS`) and reads the account's pending `refreshRequests` every
@@ -513,8 +459,8 @@ exclusive.
   (the routes' browser path) and `detailsRefreshWrites`
   (`src/lib/detailsRefresh.ts`, shared with App), and set writes keep to
   `SET_UPDATABLE_FIELDS` because the service account is not held to the
-  rules. A desktop's fixed-id 04:00 request it claims is recorded as the
-  day's run. The heartbeat cannot say which one is online, so the
+  rules. A fixed-id 04:00 request it claims (another PC's, or an old desktop
+  app's) is recorded as the day's run. The heartbeat cannot say which one is online, so the
   website's hand-off messages say "on your PC".
 - **The website is an installable app (PWA), on pwa-kit** (`C:/git_personal/pwa-kit`,
   linked as `file:../pwa-kit`): `pwa.config.ts` states the manifest and the
@@ -525,16 +471,14 @@ exclusive.
   the precache (no hand-written manifest or worker in `public/`: the plugin
   stops the build if one returns). Icons are in `public/icons/` (Glim the Ghost on an
   app tile, baked with `docs/design/logo-minifigs/make_icons.py`, which also
-  writes the desktop app's `desktop/icons/<size>.png`, so both apps show the
-  same image; the desktop build wraps those into `dist/icon.ico` with
-  `desktop/icon.mjs`). Navigations are
+  wrote the retired desktop app's `desktop/icons/<size>.png`). Navigations are
   network-first with the cached `index.html` offline; `/api/` and other
   origins are never touched; updates take over at once (`update: 'auto'`). The
   worker is registered on the production website only (`src/lib/pwa.ts`), not
-  in dev or the desktop build (`--mode desktop` has no PWA).
+  in dev.
 - **The installed Chrome app has a tray icon from desktop-kit's local service**
-  (`src/lib/trayService.ts`, `useTrayService`; off in the desktop app and Demo
-  Mode). Its menu is the desktop tray's: Open, Refresh prices now and
+  (`src/lib/trayService.ts`, `useTrayService`; off in Demo
+  Mode). Its menu is the retired desktop tray's: Open, Refresh prices now and
   Settings... (quick actions: `/?filter=planned&refresh=prices` and
   `/?open=storage`, which opens `WebStorageDialog`), Start with Windows (the
   service's own start at sign-in, not the app's) and Quit (`window.close()`).
@@ -542,20 +486,21 @@ exclusive.
   `connectService` drops fields it does not know, so the page posts `status`
   and `menu` to `/tray/bricktracker` itself; keep both in step with
   desktop-kit's `MENU_TOKEN`.
-- **Automatic refresh is desktop-only**, daily at 04:00 local. The scheduler
-  in `App.tsx` is gated on `isDesktopApp` (`src/lib/platform.ts`, set by the
-  Electron preload). The web app refreshes only when asked, so it does not
-  spend Gemini quota per open tab.
+- **Automatic refresh is the local service's alone**, daily at 04:00 local
+  (`lt-prices`, `service/refresh.ts`). The page has no scheduler any more (the
+  one in `App.tsx`, gated on `isDesktopApp`, went with the Electron app,
+  LT.FIRESTORE-QUOTA.FIX-9). The web app refreshes only when asked, so it does
+  not spend Gemini quota per open tab.
 - **A purchased set (`status: 'ordered'`) is never priced.** One rule,
   `needsPriceRefresh` (`src/lib/priceRefresh.ts`, with `setsToPrice`,
   `dailyTargets` and `requestTargets`), behind every price read: the service's
   daily, Refresh now and request runs (`service/refresh.ts`, whose counts and
-  `lastRun.sets` cover only the sets it priced), `handleBatchRefresh` /
-  `runDesktopRequest` in `App.tsx`, and the card (`SetCard` shows what was
+  `lastRun.sets` cover only the sets it priced), `handleBatchRefresh` in
+  `App.tsx`, and the card (`SetCard` shows what was
   paid, no price-refresh control). Only a `prices` request drops purchased
   ids; `details` and `all` keep them for the details phase (LEGO info, image,
-  figures), and their price phase filters again. The page's 04:00 run covers
-  the account's planned sets whatever tab is open, not the view. The
+  figures), and their price phase filters again. The service's 04:00 run
+  covers the account's planned sets, not a view. The
   price-drop alerts ignore purchased sets too (`priceDrops.ts`). Stored price
   history of a purchased set is kept. A new price path must go through the rule.
 - **A price run writes a set document only when what it shows changed**
@@ -758,9 +703,9 @@ exclusive.
   swap Gemini for Playwright in the price routes; do not fork the routes.
   Scraper launch settings (staged Chromium, headed off-screen,
   `locale: 'en-US'`) each fix a real block; see `service/kitScraper.ts`
-  before changing them. The page code that still reads the old Electron
-  bridge (`window.legoTrackerDesktop`, `isDesktopApp` in
-  `src/lib/platform.ts`) is dead: always false, left for a later removal.
+  before changing them. The page code that read the old Electron bridge
+  (`window.legoTrackerDesktop`, `isDesktopApp`) is removed
+  (LT.FIRESTORE-QUOTA.FIX-9; see "Retired" under Architecture).
   Recipes are declarative data
   (`lib/scrapeRecipe.ts`), never code; `/api/teach-source` has Gemini write
   one and test-runs it, and it 404s on the web (no browser there; the
@@ -808,11 +753,8 @@ exclusive.
   Complete.
 - **Links handed to other people go through `publicAppUrl`**
   (`src/lib/appUrl.ts`): registry links and the Planned Sets API URL. The
-  desktop app (localhost) uses the website address from its setup; the
   website uses `VITE_PUBLIC_APP_URL`, else its own origin, so self-hosted
-  copies link to themselves. Never hard-code a domain again. "On this PC
-  only" has no public links: the planned list uses
-  `localPlannedListApiUrl` (this PC's own address, said as such).
+  copies link to themselves. Never hard-code a domain again.
 - **Demo Mode is curated data** (`src/demoData.ts`): Brickset image URLs
   (LEGO's old image CDN is gone), dates relative to today, generated price
   history (`demoPriceHistory`), and the built-in `/registry/demo`
@@ -822,15 +764,15 @@ exclusive.
   `shots/`, `.nojekyll`). Screenshots come from Demo Mode via
   `node scripts/capture-docs-shots.cjs` against `npm run dev`; re-run it after
   visible UI changes, and keep the setup guide in step with `.env.example`,
-  `firestore.rules` and the desktop build.
+  `firestore.rules` and the services' setup.
 - **Firebase config and rules deployment live in their own Firebase store**,
   not in this repo. The absence of `firebase.json` / `.firebaserc` here is
   deliberate, so do not add one or try to wire up `firebase deploy`. The
   in-repo `firestore.rules` is the readable source of record; edits to it have
   to be synced to the Firebase store to take effect. There are no rules tests
   yet; `security_spec.md` documents the intended invariants.
-- **Client Firebase config** resolves in `src/lib/firebaseConfig.ts`: the
-  desktop setup on desktop, else `VITE_FIREBASE_*` env vars, else a gitignored
+- **Client Firebase config** resolves in `src/lib/firebaseConfig.ts`:
+  `VITE_FIREBASE_*` env vars, else a gitignored
   `firebase-applet-config.json` (see `firebase-applet-config.example.json`
   for the shape). A website without Firebase is valid when it has
   `VITE_GOOGLE_CLIENT_ID` (it then reads the desktop's copy through Drive);

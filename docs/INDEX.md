@@ -7,14 +7,14 @@ with the orchestrator, `aao docs find <words>`, then `aao docs get <id>#<section
 
 ## Live documents
 
-- [CLAUDE.md](../CLAUDE.md) (12k): Guidance for agents working in this repo.
+- [CLAUDE.md](../CLAUDE.md) (14k): Guidance for agents working in this repo.
   - [Writing style](../CLAUDE.md#writing-style) 30
   - [Commands](../CLAUDE.md#commands) 210
-  - [Architecture](../CLAUDE.md#architecture) 3.4k
-  - [Gotchas](../CLAUDE.md#gotchas) 8.1k
+  - [Architecture](../CLAUDE.md#architecture) 3k
+  - [Gotchas](../CLAUDE.md#gotchas) 10k
   - [Conventions](../CLAUDE.md#conventions) 270
 - [README.md](../README.md) (3.7k): Introduction, features and the full setup guide:
-  - [Features](../README.md#features) 720
+  - [Features](../README.md#features) 730
   - [Installation & Setup](../README.md#installation--setup) 190
   - [Scripts](../README.md#scripts) 1.7k
   - [Deployment](../README.md#deployment) 930
@@ -37,10 +37,10 @@ with the orchestrator, `aao docs find <words>`, then `aao docs get <id>#<section
   - [8. Fix proposals, and your pick](reports/firestore-quota.md#8-fix-proposals-and-your-pick) 3.7k
   - [9. What I need from you](reports/firestore-quota.md#9-what-i-need-from-you) 270
   - [10. Not worth a fix, and what is left](reports/firestore-quota.md#10-not-worth-a-fix-and-what-is-left) 130
-- [security_spec.md](../security_spec.md) (2.1k): A Lego set document must have a userId that matches the authenticated user.
+- [security_spec.md](../security_spec.md) (2.2k): A Lego set document must have a userId that matches the authenticated user.
   - [Data Invariants](../security_spec.md#data-invariants) 540
-  - [Local Store (desktop)](../security_spec.md#local-store-desktop) 330
-  - [Google Drive Mailbox](../security_spec.md#google-drive-mailbox) 410
-  - [Website Session (without Firebase)](../security_spec.md#website-session-without-firebase) 420
+  - [Local Store (desktop)](../security_spec.md#local-store-desktop) 370
+  - [Google Drive Mailbox](../security_spec.md#google-drive-mailbox) 480
+  - [Website Session (without Firebase)](../security_spec.md#website-session-without-firebase) 450
   - [The "Dirty Dozen" Payloads (Rejected Cases)](../security_spec.md#the-dirty-dozen-payloads-rejected-cases) 360
   - [Tests](../security_spec.md#tests) 30

@@ -14,7 +14,6 @@ import {
   dailyRunAction,
   isDesktopOnline,
   newRequest,
-  newRequestId,
   outcomeFor,
   refreshJobs,
   requestSetIds,
@@ -150,7 +149,6 @@ describe('request lifecycle', () => {
         Array.from({ length: 600 }, (_, i) => `s${i}`)
       ).setIds
     ).toHaveLength(MAX_REQUEST_SETS);
-    expect(newRequestId()).toMatch(/^[0-9a-f]{24}$/);
   });
 });
 

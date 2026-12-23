@@ -49,8 +49,8 @@ const NoRegistries = (
     <div className="max-w-lg border-2 border-black bg-white p-6 shadow-[4px_4px_0_0_rgba(0,0,0,1)]">
       <h1 className="text-xl font-black mb-3">Gift registries need Firebase</h1>
       <p>
-        A registry is kept in Firebase, and this Brick Tracker has no Firebase project, so this
-        link has nothing to show.
+        A registry is kept in Firebase, and this Brick Tracker has no Firebase project, so this link
+        has nothing to show.
       </p>
     </div>
   </div>

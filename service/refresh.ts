@@ -453,9 +453,9 @@ export function createRefreshJob(deps: RefreshDeps) {
 
   /**
    * Takes the day's request: creates it as running, claims one a desktop app
-   * made and nobody took yet, or makes a failed or abandoned one fresh (as
-   * scheduleDailyRun does). 'done': some device ran today's; 'elsewhere': a
-   * desktop app is on it now.
+   * made and nobody took yet, or makes a failed or abandoned one fresh (by
+   * dailyRunAction's rules). 'done': some device ran today's; 'elsewhere':
+   * another client is on it now.
    */
   const claimDaily = async (
     uid: string,
@@ -598,7 +598,7 @@ export function createRefreshJob(deps: RefreshDeps) {
           claimed = requestId;
           what = request.kind;
           only = new Set(request.setIds);
-          // A desktop app's 04:00 request (scheduleDailyRun) is the day's run.
+          // A request with the day's fixed id (another PC's service, or an old desktop app's) is the day's run.
           const daily = dailyRequestId(uid, '');
           if (requestId.startsWith(daily)) {
             shown = 'daily';

@@ -29,7 +29,6 @@ import {
   dailyJobId,
   isDesktopOnline as jobDesktopOnline,
   newJob,
-  newJobId,
   outcomeFor as jobOutcomeFor,
   shouldClaim as jobShouldClaim,
   stalePendingMs,
@@ -137,8 +136,7 @@ export function newRequest(
 }
 
 /**
- * desktop-kit's jobs on this app's collections: the website's hand-off (delegate) and the daily request
- * (scheduleDaily). The page does not use the kit's watchDesktop (a live listener, one read per heartbeat for every
+ * desktop-kit's jobs on this app's collections: the website's hand-off (delegate). The page does not use the kit's watchDesktop (a live listener, one read per heartbeat for every
  * open window): it reads the heartbeat on demand, see watchDesktopSeen in hooks/useDesktopWorker.ts.
  * Pass the set ids through requestSetIds.
  */
@@ -154,9 +152,11 @@ export const refreshJobs = (api: JobsApi, db: Firestore) =>
 //
 // Each desktop app used to run its own 4AM refresh, so two machines signed in
 // to the same account loaded every shop page twice and wrote two price-history
-// entries per set per day. Now the run is a request with a fixed id per day:
-// whichever desktop finds it missing creates it, the normal worker claim makes
-// exactly one desktop run it, and every desktop sees when it is done.
+// entries per set per day. So the run is a request with a fixed id per day:
+// whichever runner finds it missing creates it, the normal claim makes exactly
+// one run it, and the rest see when it is done. Only the local service
+// (service/refresh.ts) runs it now: the page's own 04:00 scheduler went with
+// the Electron desktop app (CHROME.RETIRE, LT.FIRESTORE-QUOTA.FIX-9).
 
 /** After a failed daily run, wait this long before trying again. */
 export const DAILY_RETRY_MS = TIMING.dailyRetryMs;
@@ -177,9 +177,6 @@ export const dailyRunAction = (
   existing: Pick<RefreshRequest, 'status' | 'requestedAt' | 'claimedAt' | 'finishedAt'> | undefined,
   now = Date.now()
 ): DailyRunAction => dailyJobAction(existing, now, TIMING);
-
-/** Random request id (24 hex digits) that satisfies the rules' isValidId. */
-export const newRequestId = (): string => newJobId();
 
 /**
  * The reason a route answered "the desktop browser did not start" (503 with
