@@ -195,12 +195,14 @@ export function createHistoryCache(
 export function memoryStore(): HistoryCacheStore {
   const entries = new Map<string, HistoryCacheEntry>();
   return {
-    get: async (key) => entries.get(key),
-    put: async (key, entry) => {
+    get: (key) => Promise.resolve(entries.get(key)),
+    put: (key, entry) => {
       entries.set(key, entry);
+      return Promise.resolve();
     },
-    clear: async () => {
+    clear: () => {
       entries.clear();
+      return Promise.resolve();
     },
   };
 }

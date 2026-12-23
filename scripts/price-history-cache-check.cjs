@@ -1,3 +1,4 @@
+/* global H */
 // LT.FIRESTORE-QUOTA.FIX-7: checks the price-history copy's IndexedDB adapter (src/lib/priceHistoryCache.ts,
 // `indexedDbStore`) in the installed Edge, which no vitest spec can (no fake IndexedDB in the dev dependencies).
 //
