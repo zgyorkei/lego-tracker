@@ -66,6 +66,8 @@ import { createDriveClient } from '../lib/drive/client';
 import { isFresh, type DriveStatus } from '../lib/drive/layout';
 import { quotaDay, shouldRunLocally } from './lib/dailyRun';
 import { pendingWritesMessage, settleOrPending } from './lib/pendingWrites';
+import { onQuotaExhausted } from './lib/firestoreLog';
+import { createQuotaWatch } from './lib/quotaWatch';
 import {
   readQuickAction,
   watchQuickActions,
@@ -243,10 +245,40 @@ export default function App() {
   const uid = user?.uid ?? null;
   const googleSub = user?.googleSub ?? null;
   const email = user?.email ?? null;
-  const onFirestoreFailure = useCallback((err: unknown) => {
-    const health = classifyFirebaseError(err);
-    if (isProblem(health)) setFirestoreHealth(health);
-  }, []);
+  // The free quota being used up (LT.FIRESTORE-QUOTA.FIX-8): the SDK only logs it and retries, so the
+  // notice is held while it keeps being reported (an error that does carry the code counts too) and
+  // goes after a quiet stretch. While the desktop's copy stands in (source 'drive') it stays until
+  // "Switch back", as every other problem does: the probe says when Firestore answers.
+  const sourceRef = useRef(source);
+  sourceRef.current = source;
+  const quotaWatch = useMemo(
+    () =>
+      createQuotaWatch({
+        // Another problem already named stays (it is the one to act on).
+        onOut: (detail) => setFirestoreHealth((h) => h ?? { kind: 'quota-exceeded', detail }),
+        onQuiet: () =>
+          setFirestoreHealth((h) =>
+            h?.kind === 'quota-exceeded' && sourceRef.current === 'firestore' ? null : h
+          ),
+      }),
+    []
+  );
+  useEffect(() => {
+    if (!firebaseAvailable) return;
+    const off = onQuotaExhausted((message) => quotaWatch.report(message.slice(0, 300)));
+    return () => {
+      off();
+      quotaWatch.stop();
+    };
+  }, [quotaWatch]);
+  const onFirestoreFailure = useCallback(
+    (err: unknown) => {
+      const health = classifyFirebaseError(err);
+      if (health.kind === 'quota-exceeded') quotaWatch.report(health.detail ?? '');
+      else if (isProblem(health)) setFirestoreHealth(health);
+    },
+    [quotaWatch]
+  );
   // One backend per signed-in account, so the data hooks resubscribe only
   // when the account changes. The desktop app works from its copy on this PC
   // (kept in step with Firestore by useDesktopSync); the website uses
@@ -320,14 +352,6 @@ export default function App() {
     addPriceHistory,
     getPriceHistory,
   } = useSets(user, backend);
-  // The sets listener asks again by itself after the quota's reset (useSets); once the sets flow
-  // again the "quota used up" problem is over, so its banner goes (the other problems stay until
-  // "Switch back", as before). While the desktop's copy stands in (source 'drive') that is the
-  // probe's job.
-  useEffect(() => {
-    if (firestoreHealth?.kind === 'quota-exceeded' && source === 'firestore' && !loading && !setsError)
-      setFirestoreHealth(null);
-  }, [firestoreHealth, source, loading, setsError]);
   const [isDemoMode, setIsDemoMode] = useState(false);
   const [mockSets, setMockSets] = useState<LegoSet[]>(() => getMockSets());
   // Desktop app: keeps the copy on this PC and Firestore in step.

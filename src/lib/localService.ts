@@ -33,6 +33,22 @@ export interface ServiceRefreshStatus {
   account: { uid: string; from: 'environment' | 'app' } | null;
   running: { kind: ServiceLastRun['kind']; done: number; total: number } | null;
   lastRun: ServiceLastRun | null;
+  /** Set while Firestore's free quota is used up (LT.FIRESTORE-QUOTA.FIX-8): until when (ISO) and the service's sentence for it. A service from before it has neither. */
+  quota?: { until: string; text: string } | null;
+  /** Today's 04:00 refresh, which the quota stopped and the service runs once after the reset. */
+  missedDaily?: { day: string; until: string } | null;
+}
+
+/**
+ * The line for a quota that is used up, or null: the service's own sentence
+ * ("Firebase quota used up, resumes about 09:02"), and that today's refresh
+ * runs then when the quota stopped it.
+ */
+export function quotaLine(status: ServiceRefreshStatus | null): string | null {
+  if (!status?.quota) return null;
+  return status.missedDaily
+    ? `${status.quota.text}. Today's refresh runs once then.`
+    : `${status.quota.text}.`;
 }
 
 /**

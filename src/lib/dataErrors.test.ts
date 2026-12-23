@@ -21,6 +21,18 @@ describe('handleFirestoreError', () => {
     );
   });
 
+  it('says plainly that the free quota is used up, and when it comes back', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const message = handleFirestoreError(
+      withCode('resource-exhausted', 'Quota exceeded.'),
+      OperationType.UPDATE,
+      'sets/a'
+    );
+    expect(message).toContain("Firebase's free daily quota is used up");
+    expect(message).toMatch(/kept on this device and sent after the reset, about (\w{3} )?\d\d:\d\d\./);
+    expect(message).not.toContain('Something went wrong');
+  });
+
   it('names the operation otherwise, for errors and non-errors alike', () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     expect(handleFirestoreError(new Error('x'), OperationType.UPDATE, 'sets/a')).toBe(

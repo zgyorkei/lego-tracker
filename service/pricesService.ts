@@ -271,7 +271,7 @@ export function startPrices(ctx: ServiceContext, env: Env = process.env, fetchIm
   return {
     stop: () => {
       clearInterval(catchUpTimer);
-      scraper.close();
+      return scraper.close();
     },
     http: pricesRoutes(job, ctx.signal),
   };

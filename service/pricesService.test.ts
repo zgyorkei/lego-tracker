@@ -20,11 +20,14 @@ const STATUS: RefreshStatus = {
   account: { uid: 'u1', from: 'app' },
   running: null,
   lastRun: null,
+  quota: null,
+  missedDaily: null,
 };
 
 function fakeJob(o: Partial<RefreshJob> = {}): RefreshJob {
   return {
     runDaily: vi.fn(),
+    catchUpDaily: vi.fn(async () => null),
     runRequest: vi.fn(),
     account: vi.fn(async () => null),
     refreshNow: vi.fn(() => ({ started: true })),

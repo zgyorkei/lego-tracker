@@ -95,4 +95,30 @@ describe('the Refresh panel', () => {
     expect(absent).toContain('not running on this PC');
     expect(absent).not.toContain('<button');
   });
+
+  it('says plainly that the quota is used up, with when it is back and what runs then', () => {
+    const out = {
+      until: '2026-12-08T08:02:00.000Z',
+      text: 'Firebase quota used up, resumes about 09:02',
+    };
+    const plain = render({ status: status({ quota: out, lastRun }) });
+    expect(plain).toContain('Firebase quota used up, resumes about 09:02.');
+    expect(plain).not.toContain('runs once then');
+    // Refresh now would only be refused: the button waits too.
+    expect(plain).toMatch(BUTTON_DISABLED);
+    expect(plain).not.toContain(MACHINE);
+
+    const missed = render({
+      status: status({ quota: out, missedDaily: { day: '2026-12-08', until: out.until } }),
+    });
+    expect(missed).toContain("Firebase quota used up, resumes about 09:02. Today&#x27;s refresh runs once then.");
+  });
+
+  it('shows no quota line, and keeps the button, when the quota is fine or the service is older', () => {
+    for (const s of [status({ quota: null }), status()]) {
+      const html = render({ status: s });
+      expect(html).not.toContain('quota');
+      expect(html).not.toMatch(BUTTON_DISABLED);
+    }
+  });
 });

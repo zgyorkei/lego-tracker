@@ -134,20 +134,6 @@ export function describeResumeForPage(
   return `Firebase's free daily quota is used up. Changes are kept on this device and sent after the reset, about ${clock}.`;
 }
 
-/** How soon the page asks again when the reset has passed and Firestore still refuses. */
-export const QUOTA_RETRY_MS = 30 * 60_000;
-
-/**
- * How long the page waits before it listens for the sets again after the quota
- * refused the listener: the first time until the reset (and a little), then, if
- * Firestore still refuses (the reset estimate was off, or the quota was used up
- * again), every QUOTA_RETRY_MS.
- */
-export function quotaRetryDelay(attempt: number, now: Date, timeZone?: string): number {
-  if (attempt > 0) return QUOTA_RETRY_MS;
-  return Math.max(0, quotaResumeAt(now, timeZone).getTime() - now.getTime());
-}
-
 /** Firestore's free quota is used up until `until`; the message says so in words. */
 export class FirestoreQuotaError extends Error {
   readonly until: Date;

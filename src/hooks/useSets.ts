@@ -1,5 +1,4 @@
 import { useState, useEffect, useCallback } from 'react';
-import { quotaRetryDelay } from '../lib/quotaReset';
 import { withSetDates } from '../lib/setDates';
 import type { DataBackend, SessionUser } from '../data/types';
 import { LegoSet, PriceHistory } from '../types';
@@ -19,15 +18,6 @@ export function useSets(user: SessionUser, backend: DataBackend | null) {
 
   const signedOut = user === null;
 
-  // The quota refusing the listener ends it; it listens again after the reset
-  // (LT.FIRESTORE-QUOTA.FIX-8), not only on a reload. `retry` counts the tries for
-  // one backend; a new backend starts again at 0.
-  const [retry, setRetry] = useState<{ backend: DataBackend | null; n: number }>({
-    backend: null,
-    n: 0,
-  });
-  const attempt = retry.backend === backend ? retry.n : 0;
-
   useEffect(() => {
     if (!backend) {
       if (signedOut) {
@@ -38,33 +28,14 @@ export function useSets(user: SessionUser, backend: DataBackend | null) {
       return;
     }
 
-    // A listen after the quota's reset keeps what is on the screen meanwhile.
-    if (attempt === 0) setLoading(true);
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let dueAt = 0;
-    const listenAgain = () => {
-      clearTimeout(timer);
-      dueAt = 0;
-      setRetry({ backend, n: attempt + 1 });
-    };
-    // A computer that slept through the reset has its timer late: the first time the page is
-    // visible after the due time it listens again.
-    const onVisible = () => {
-      if (dueAt && document.visibilityState === 'visible' && Date.now() >= dueAt) listenAgain();
-    };
-    document.addEventListener('visibilitychange', onVisible);
-    const off = backend.subscribeSets(
+    setLoading(true);
+    return backend.subscribeSets(
       (next) => {
         setSets(next);
         setError(null);
         setLoading(false);
       },
       (err) => {
-        if ((err as { code?: string }).code === 'resource-exhausted') {
-          const wait = quotaRetryDelay(attempt, new Date());
-          dueAt = Date.now() + wait;
-          timer = setTimeout(listenAgain, wait);
-        }
         // Fallback to cached sets if the live query fails.
         try {
           const cached = localStorage.getItem('cachedSets');
@@ -83,12 +54,7 @@ export function useSets(user: SessionUser, backend: DataBackend | null) {
         setError(err.message);
       }
     );
-    return () => {
-      off();
-      clearTimeout(timer);
-      document.removeEventListener('visibilitychange', onVisible);
-    };
-  }, [backend, signedOut, attempt]);
+  }, [backend, signedOut]);
 
   // All CRUD wrappers are useCallback'd so they keep a stable identity across
   // renders. Without this, memoising SetCard achieves nothing: every render of

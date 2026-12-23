@@ -1,6 +1,6 @@
 import { Loader2, RefreshCcw, Server } from 'lucide-react';
 import type { RefreshServiceState } from '../hooks/useRefreshService';
-import { lastRunLine, notHereLine, runningLine } from '../lib/localService';
+import { lastRunLine, notHereLine, quotaLine, runningLine } from '../lib/localService';
 
 const BUTTON =
   'shrink-0 flex items-center gap-2 bg-white border-2 border-black px-3 py-1 rounded font-black uppercase text-[10px] disabled:opacity-50 disabled:cursor-not-allowed';
@@ -29,6 +29,7 @@ export function ServiceRefreshPanel({
   }
 
   const running = status?.running ?? null;
+  const quota = quotaLine(status);
   const other = status?.account && uid && status.account.uid !== uid ? status.account : null;
   return (
     <div
@@ -46,9 +47,9 @@ export function ServiceRefreshPanel({
         </p>
         <button
           onClick={() => void service.refreshNow()}
-          disabled={starting || running != null}
+          disabled={starting || running != null || quota != null}
           className={BUTTON}
-          title="Refresh every set's prices now"
+          title={quota ?? "Refresh every set's prices now"}
         >
           {starting || running ? (
             <Loader2 size={12} className="animate-spin" />
@@ -58,6 +59,7 @@ export function ServiceRefreshPanel({
           Refresh now
         </button>
       </div>
+      {quota && <p className="text-[11px] font-bold text-gray-700">{quota}</p>}
       {other && (
         <p className="text-[11px] font-bold text-gray-700 flex flex-wrap items-center gap-2">
           {other.from === 'environment'
