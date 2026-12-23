@@ -225,7 +225,12 @@ describe('quotaAwareFetch, for the kit that reads Firestore itself', () => {
     let t = new Date('2026-12-01T03:00:00Z');
     const quota = createQuotaMemory({ now: () => t, locale: 'en-GB', timeZone: BUDAPEST });
     const inner = vi.fn(async () => answer());
-    return { quota, inner, aware: quotaAwareFetch(quota, inner as unknown as typeof fetch), at: (s: string) => void (t = new Date(s)) };
+    return {
+      quota,
+      inner,
+      aware: quotaAwareFetch(quota, inner as unknown as typeof fetch),
+      at: (s: string) => void (t = new Date(s)),
+    };
   }
 
   it('passes an ordinary answer through, whatever its status', async () => {

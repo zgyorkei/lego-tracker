@@ -7,8 +7,9 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { memoryLogger, updateSettings, type ServiceContext } from 'desktop-kit/service';
 import { DATABASE_VARIABLE, KEY_VARIABLE } from './firestoreTarget';
-import { NOT_SET_UP, pricesRoutes, startPrices } from './pricesService';
-import type { RefreshJob, RefreshStatus } from './refresh';
+import { quotaDay } from '../src/lib/dailyRun';
+import { CATCH_UP_CHECK_MS, NOT_SET_UP, pricesRoutes, startPrices } from './pricesService';
+import { STATUS_FILE, type RefreshJob, type RefreshStatus } from './refresh';
 
 // The stub token endpoint answers with a value built at run time, so no literal
 // credential sits in the file; no test reads it, only that a token came back.
@@ -166,6 +167,7 @@ describe('startPrices, with no shared lease', () => {
       signal: abort.signal,
       dataDir: path.join(home, 'data', 'lt-prices'),
       daily: vi.fn(),
+      status: vi.fn(),
     } as unknown as ServiceContext;
     const started = startPrices(ctx, env, stub.impl);
     stopped.push(started.stop);
@@ -267,5 +269,94 @@ describe('startPrices, with no shared lease', () => {
     expect(said.length).toBeGreaterThan(0);
     expect(log.lines.join('\n')).not.toContain(gone);
     expect(stub.urls).toEqual([]);
+  });
+
+  describe('the free quota used up (LT.FIRESTORE-QUOTA.FIX-8)', () => {
+    const variables = () => ({
+      [KEY_VARIABLE]: keyFile,
+      [DATABASE_VARIABLE]: NAMED,
+      BRICK_TRACKER_UID: UID,
+    });
+    const statusFile = () => path.join(home, 'data', 'lt-prices', STATUS_FILE);
+    const saved = () => JSON.parse(fs.readFileSync(statusFile(), 'utf8'));
+
+    it('puts it in the service status and the log, and sends nothing more to Firestore', async () => {
+      const base = stubFetch();
+      // Firestore answers every write with the free quota's refusal.
+      const stub = {
+        ...base,
+        impl: (async (input: RequestInfo | URL, init?: RequestInit) => {
+          if (String(input).endsWith(':commit')) {
+            base.urls.push(String(input));
+            return Response.json(
+              { error: { code: 429, status: 'RESOURCE_EXHAUSTED', message: 'Quota exceeded.' } },
+              { status: 429 }
+            );
+          }
+          return base.impl(input, init);
+        }) as typeof fetch,
+      };
+      const { ctx, log } = start(variables(), stub);
+      await until(() => vi.mocked(ctx.status).mock.calls.length > 0);
+      expect(ctx.status).toHaveBeenCalledWith(
+        expect.stringMatching(/^Firebase quota used up, resumes about /)
+      );
+      expect(log.lines.some((l) => l.includes('Firebase quota used up'))).toBe(true);
+
+      // One refused heartbeat, then silence: no poll and no second beat reach Firestore.
+      const commits = () => base.urls.filter((u) => u.endsWith(':commit')).length;
+      expect(commits()).toBe(1);
+      await new Promise((r) => setTimeout(r, 150));
+      expect(commits()).toBe(1);
+      expect(base.urls.some((u) => u.endsWith(':runQuery'))).toBe(false);
+    });
+
+    it('makes up the day the quota stopped from its own timer once the quota is back, and only then', async () => {
+      // Only the intervals are faked: the host's `daily` would not run it (it never retries a failed day).
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+      try {
+        const dataDir = path.join(home, 'data', 'lt-prices');
+        fs.mkdirSync(dataDir, { recursive: true });
+        const now = new Date();
+        fs.writeFileSync(
+          statusFile(),
+          JSON.stringify({
+            missedDaily: {
+              day: quotaDay(now),
+              until: new Date(now.getTime() - 1000).toISOString(),
+              startedAt: new Date(now.getTime() - 3_600_000).toISOString(),
+              finishedAt: new Date(now.getTime() - 3_600_000).toISOString(),
+            },
+          })
+        );
+        const { stub, ctx } = start(variables());
+        await until(() => stub.urls.some((u) => u.endsWith(':commit')));
+        // Nothing yet: the timer has not come round.
+        expect(fs.readFileSync(statusFile(), 'utf8')).not.toContain('lastRun');
+        expect(stub.urls.some((u) => u.includes('refreshRequests/daily-'))).toBe(false);
+
+        await vi.advanceTimersByTimeAsync(CATCH_UP_CHECK_MS);
+        await until(() => saved().lastRun?.outcome === 'done');
+        expect(saved().lastRun).toMatchObject({ kind: 'daily', day: quotaDay(now) });
+        expect(saved().missedDaily).toBeUndefined();
+        expect(stub.urls.some((u) => u.includes('refreshRequests/daily-'))).toBe(true);
+        expect(ctx.status).not.toHaveBeenCalled();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('stops the timer with the service', async () => {
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+      try {
+        const { started } = start(variables());
+        expect(vi.getTimerCount()).toBeGreaterThan(0);
+        await started.stop();
+        abort.abort();
+        expect(vi.getTimerCount()).toBe(0);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
   });
 });

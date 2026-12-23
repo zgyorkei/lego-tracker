@@ -58,6 +58,20 @@ describe('stepsFor and isProblem', () => {
     }
   });
 
+  it('tells a browser user the quota needs nothing from them: no reload, no "this PC"', () => {
+    const info = stepsFor('quota-exceeded');
+    expect(info.title).toBe("Firebase's daily free quota is used up");
+    const text = info.steps.join(' ');
+    // The page asks again by itself (the SDK retries), so there is nothing to click.
+    expect(text).toMatch(/asks again by itself/);
+    expect(text).not.toMatch(/reload/i);
+    expect(text).not.toMatch(/this PC/i);
+    // When it is back, on the central European clock the user lives on.
+    expect(text).toMatch(/midnight Pacific time/);
+    expect(text).toMatch(/09:00 in central Europe/);
+    expect(text).toMatch(/kept on this device/);
+  });
+
   it('does not treat being offline as a problem', () => {
     expect(isProblem({ kind: 'offline' })).toBe(false);
     expect(isProblem({ kind: 'ok' })).toBe(false);

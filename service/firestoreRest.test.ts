@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { createQuotaMemory, isFirestoreQuotaError } from '../src/lib/quotaReset';
 import { createFirestoreRest, encodeValue, FIRESTORE_URL } from './firestoreRest';
 
 const TOKEN = 'ya29.secret-token';
@@ -169,5 +170,99 @@ describe("the local service's Firestore REST client", () => {
     expect(() =>
       createFirestoreRest({ projectId: 'my-project', databaseId: 'a/b', token })
     ).toThrow();
+  });
+
+  describe('the free quota used up (LT.FIRESTORE-QUOTA.FIX-8)', () => {
+    const QUOTA_BODY = {
+      error: { code: 429, status: 'RESOURCE_EXHAUSTED', message: 'Quota exceeded.' },
+    };
+
+    function withQuota(answers: { status: number; body: unknown }[]) {
+      let t = new Date('2026-12-01T03:00:00Z');
+      const quota = createQuotaMemory({
+        now: () => t,
+        locale: 'en-GB',
+        timeZone: 'Europe/Budapest',
+      });
+      const { f, calls } = fakeFetch(answers);
+      const db = createFirestoreRest({
+        projectId: 'my-project',
+        token: async () => TOKEN,
+        fetch: f,
+        quota,
+      });
+      return { db, quota, calls, at: (s: string) => void (t = new Date(s)) };
+    }
+
+    it('marks the quota out on a 429 and throws the plain sentence, not the raw refusal', async () => {
+      const { db, quota } = withQuota([{ status: 429, body: QUOTA_BODY }]);
+      const err = (await db.get('sets/abc').catch((e: unknown) => e)) as Error;
+      expect(isFirestoreQuotaError(err)).toBe(true);
+      expect(err.message).toBe('Firebase quota used up, resumes about 09:02');
+      expect(err.message).not.toContain(TOKEN);
+      expect(quota.out()).not.toBeNull();
+    });
+
+    it('sends nothing at all while it is out, for a read, a query or a commit', async () => {
+      const { db, calls } = withQuota([{ status: 429, body: QUOTA_BODY }]);
+      await db.get('sets/abc').catch(() => {});
+      expect(calls).toHaveLength(1);
+      await expect(db.get('sets/abc')).rejects.toThrow(/quota used up/);
+      await expect(db.where('sets', { userId: 'u' })).rejects.toThrow(/quota used up/);
+      await expect(db.commit([{ path: 'a/b', fields: {} }])).rejects.toThrow(/quota used up/);
+      expect(calls).toHaveLength(1);
+    });
+
+    it('asks again after the reset', async () => {
+      const { db, calls, at, quota } = withQuota([
+        { status: 429, body: QUOTA_BODY },
+        { status: 404, body: { error: { status: 'NOT_FOUND', message: 'Document not found' } } },
+      ]);
+      await db.get('sets/abc').catch(() => {});
+      at('2026-12-01T08:03:00Z');
+      expect(await db.get('sets/abc')).toBeNull();
+      expect(calls).toHaveLength(2);
+      expect(quota.out()).toBeNull();
+    });
+
+    it('answers a 429 from a query with no JSON error object as the quota too', async () => {
+      const { db, quota } = withQuota([{ status: 429, body: [{ error: { message: 'x' } }] }]);
+      await expect(db.where('sets', { userId: 'u' })).rejects.toThrow(/quota used up/);
+      expect(quota.out()).not.toBeNull();
+    });
+
+    it('leaves a RESOURCE_EXHAUSTED that is not about the quota as an ordinary refusal', async () => {
+      const { db, quota } = withQuota([
+        {
+          status: 429,
+          body: {
+            error: { status: 'RESOURCE_EXHAUSTED', message: 'Too many requests on this document.' },
+          },
+        },
+      ]);
+      const err = (await db
+        .commit([{ path: 'a/b', fields: {} }])
+        .catch((e: unknown) => e)) as Error;
+      expect(isFirestoreQuotaError(err)).toBe(false);
+      expect(err.message).toMatch(/RESOURCE_EXHAUSTED/);
+      expect(quota.out()).toBeNull();
+    });
+
+    it('does not touch the other refusals', async () => {
+      const { db, quota } = withQuota([
+        { status: 403, body: { error: { status: 'PERMISSION_DENIED', message: 'No' } } },
+      ]);
+      await expect(db.get('sets/abc')).rejects.toThrow(/PERMISSION_DENIED/);
+      expect(quota.out()).toBeNull();
+    });
+
+    it('works as before without a memory', async () => {
+      const { f } = fakeFetch([{ status: 429, body: QUOTA_BODY }]);
+      const err = (await client(f)
+        .get('sets/abc')
+        .catch((e: unknown) => e)) as Error;
+      expect(isFirestoreQuotaError(err)).toBe(false);
+      expect(err.message).toMatch(/Firestore refused the read \(429/);
+    });
   });
 });

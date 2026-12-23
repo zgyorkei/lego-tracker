@@ -4,7 +4,8 @@ type LogParams = { level: string; message: string; args: unknown[]; type: string
 const app = vi.hoisted(() => ({ onLog: vi.fn() }));
 vi.mock('firebase/app', () => app);
 
-const { missingDatabaseIn, onMissingDatabase } = await import('./firestoreLog');
+const { isQuotaBackoffLog, missingDatabaseIn, onMissingDatabase, onQuotaExhausted } =
+  await import('./firestoreLog');
 
 // What Firestore 12.12 logs when the database does not exist, as Firebase's
 // logger hands it to an onLog handler.
@@ -49,5 +50,57 @@ describe('onMissingDatabase', () => {
     handler(log(WARNING));
     expect(a).toHaveBeenCalledTimes(1);
     expect(b).toHaveBeenCalledTimes(2);
+  });
+});
+
+// What the SDK logs on each retry after RESOURCE_EXHAUSTED (LT.FIRESTORE-QUOTA.FIX-8): the
+// error itself never reaches a listener or a write, since the SDK counts it as transient.
+const BACKOFF =
+  'Firestore (12.12.0): Using maximum backoff delay to prevent overloading the backend.';
+
+describe('isQuotaBackoffLog', () => {
+  it('knows the SDK backing off at its longest interval', () => {
+    expect(isQuotaBackoffLog(BACKOFF)).toBe(true);
+    expect(isQuotaBackoffLog(WARNING)).toBe(false);
+    expect(isQuotaBackoffLog('Firestore (12.12.0): Could not reach Cloud Firestore backend.')).toBe(
+      false
+    );
+  });
+});
+
+describe('onQuotaExhausted', () => {
+  it('shares the one installed handler, and calls back only for the backoff line', () => {
+    const quota = vi.fn();
+    const missing = vi.fn();
+    const off = onQuotaExhausted(quota);
+    onMissingDatabase(missing);
+    // Still the one onLog call of the file: every caller shares the handler.
+    expect(app.onLog).toHaveBeenCalledTimes(1);
+    const handler = app.onLog.mock.calls[0][0] as (p: LogParams) => void;
+
+    handler(log(WARNING));
+    expect(quota).not.toHaveBeenCalled();
+    expect(missing).toHaveBeenCalledTimes(1);
+
+    handler(log(BACKOFF));
+    expect(quota).toHaveBeenCalledWith(BACKOFF);
+    // The missing-database listeners do not hear it.
+    expect(missing).toHaveBeenCalledTimes(1);
+
+    off();
+    handler(log(BACKOFF));
+    expect(quota).toHaveBeenCalledTimes(1);
+  });
+
+  it('installs the handler when it is the first to ask', async () => {
+    vi.resetModules();
+    app.onLog.mockClear();
+    const fresh = await import('./firestoreLog');
+    const heard = vi.fn();
+    fresh.onQuotaExhausted(heard);
+    expect(app.onLog).toHaveBeenCalledTimes(1);
+    expect(app.onLog.mock.calls[0][1]).toEqual({ level: 'warn' });
+    (app.onLog.mock.calls[0][0] as (p: LogParams) => void)(log(BACKOFF));
+    expect(heard).toHaveBeenCalledTimes(1);
   });
 });

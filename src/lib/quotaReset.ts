@@ -125,11 +125,7 @@ export function describeResume(
 }
 
 /** The page's sentence for the same moment: what happens to the user's changes, and when. */
-export function describeResumeForPage(
-  now: Date,
-  locale = 'en-GB',
-  timeZone?: string
-): string {
+export function describeResumeForPage(now: Date, locale = 'en-GB', timeZone?: string): string {
   const clock = resumeClock(quotaResumeAt(now), now, locale, timeZone);
   return `Firebase's free daily quota is used up. Changes are kept on this device and sent after the reset, about ${clock}.`;
 }
@@ -154,7 +150,11 @@ export const isFirestoreQuotaError = (e: unknown): e is FirestoreQuotaError =>
  * RESOURCE_EXHAUSTED ("too many requests" on a hot document, for one) is an
  * ordinary refusal, not a day of backing off.
  */
-export function isQuotaAnswer(status: number, errorStatus: string | null, message: string): boolean {
+export function isQuotaAnswer(
+  status: number,
+  errorStatus: string | null,
+  message: string
+): boolean {
   if (status !== 429 && errorStatus !== 'RESOURCE_EXHAUSTED') return false;
   return message === '' || /quota|exhausted/i.test(message);
 }

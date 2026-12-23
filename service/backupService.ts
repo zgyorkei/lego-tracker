@@ -169,7 +169,10 @@ export function backupQuota(ctx: Pick<ServiceContext, 'log' | 'status'>): {
       if (state) {
         ctx.log.warn(`backup: ${state.text}; nothing is read until then`);
         ctx.status(state.text);
-        timer = setTimeout(() => memory.out(), Math.max(0, state.until.getTime() - Date.now()) + 1000);
+        timer = setTimeout(
+          () => memory.out(),
+          Math.max(0, state.until.getTime() - Date.now()) + 1000
+        );
         timer.unref();
       } else {
         ctx.log.info('backup: the Firebase quota is back');

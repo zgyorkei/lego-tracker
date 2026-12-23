@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CLAIM_TIMEOUT_MS, HEARTBEAT_MS, STALE_PENDING_MS } from '../src/lib/desktopWorker';
+import { createQuotaMemory, FirestoreQuotaError, type QuotaMemory } from '../src/lib/quotaReset';
 import { ACCOUNT_CACHE_MS, ACCOUNT_DOC, createRefreshJob, type LastRun } from './refresh';
 import { memoryStore } from './testStore';
 import { POLL_MS, startRequestWorker } from './worker';
@@ -30,7 +31,8 @@ describe("the local service's worker for the website", () => {
   function setup(
     seed: Record<string, Record<string, unknown>> = {},
     account: string | null = uid,
-    pollMs?: number
+    pollMs?: number,
+    quota?: QuotaMemory
   ) {
     const mem = memoryStore(seed);
     const controller = new AbortController();
@@ -53,6 +55,7 @@ describe("the local service's worker for the website", () => {
       signal: controller.signal,
       now: () => new Date(),
       pollMs,
+      ...(quota ? { quota } : {}),
     });
     return { ...mem, controller, job, runRequest, log, worker, finish: () => finish?.() };
   }
@@ -173,6 +176,90 @@ describe("the local service's worker for the website", () => {
       /refresh requests could not be read \(fetch failed\)/
     );
     controller.abort();
+  });
+
+  describe('the free quota used up (LT.FIRESTORE-QUOTA.FIX-8)', () => {
+    // The memory reads the (fake) clock, as the service's own does.
+    const memory = () => createQuotaMemory({ locale: 'en-GB', timeZone: 'Europe/Budapest' });
+
+    it('sends no heartbeat and reads no requests while it is out, and says nothing of it', async () => {
+      const quota = memory();
+      quota.markOut();
+      const { docs, queries, commits, job, log, worker, controller } = setup(
+        { 'refreshRequests/fresh': pending(5) },
+        uid,
+        undefined,
+        quota
+      );
+      await worker.started;
+      await vi.advanceTimersByTimeAsync(HEARTBEAT_MS * 3);
+      expect(beats(docs)).toBeUndefined();
+      expect(queries).toHaveLength(0);
+      expect(commits).toHaveLength(0);
+      expect(job.account).not.toHaveBeenCalled();
+      expect(log.warn).not.toHaveBeenCalled();
+      controller.abort();
+    });
+
+    it('does not warn for a quota refusal that comes back from a call, as the service has a status line for it', async () => {
+      // The store's own memory is not the worker's here: only the error's kind is what counts.
+      const { store, log, runRequest, worker, controller } = setup({}, uid, undefined, memory());
+      let refused = 0;
+      const refuse = () => {
+        refused += 1;
+        throw new FirestoreQuotaError(
+          new Date('2026-12-02T08:02:00Z'),
+          'Firebase quota used up, resumes about 09:02'
+        );
+      };
+      store.commit = () => Promise.resolve().then(refuse);
+      store.where = () => Promise.resolve().then(refuse);
+      await worker.started;
+      await vi.advanceTimersByTimeAsync(POLL_MS * 2);
+      // The heartbeat and the polls were tried, and none was a warning.
+      expect(refused).toBeGreaterThan(1);
+      expect(log.warn).not.toHaveBeenCalled();
+      expect(runRequest).not.toHaveBeenCalled();
+      controller.abort();
+    });
+
+    it('still warns for an ordinary failure', async () => {
+      const quota = memory();
+      const { store, log, worker, controller } = setup({}, uid, undefined, quota);
+      store.commit = () => Promise.reject(new Error('fetch failed'));
+      await worker.started;
+      expect(log.warn).toHaveBeenCalledWith(
+        expect.stringMatching(/heartbeat could not be written \(fetch failed\)/)
+      );
+      controller.abort();
+    });
+
+    it('goes on by itself once the reset has passed', async () => {
+      const quota = memory();
+      quota.markOut();
+      const { docs, queries, runRequest, worker, controller, finish } = setup(
+        {},
+        uid,
+        undefined,
+        quota
+      );
+      await worker.started;
+      expect(queries).toHaveLength(0);
+
+      // The reset is at 08:00 UTC the next morning, and the service waits two minutes more.
+      vi.setSystemTime(new Date('2026-12-02T08:00:00Z'));
+      await vi.advanceTimersByTimeAsync(POLL_MS);
+      expect(queries).toHaveLength(0);
+      expect(beats(docs)).toBeUndefined();
+
+      vi.setSystemTime(new Date('2026-12-02T08:03:00Z'));
+      await vi.advanceTimersByTimeAsync(HEARTBEAT_MS + POLL_MS);
+      expect(beats(docs)).toEqual({ lastSeenAt: expect.stringMatching(/^2026-12-02T08:0[3-9]/) });
+      expect(queries.length).toBeGreaterThan(0);
+      expect(runRequest).not.toHaveBeenCalled();
+      finish();
+      controller.abort();
+    });
   });
 
   it('looks the account up through the real job once in 30 minutes, not at every heartbeat (LT.FIRESTORE-QUOTA.FIX-2)', async () => {

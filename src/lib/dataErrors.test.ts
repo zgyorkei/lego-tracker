@@ -29,7 +29,9 @@ describe('handleFirestoreError', () => {
       'sets/a'
     );
     expect(message).toContain("Firebase's free daily quota is used up");
-    expect(message).toMatch(/kept on this device and sent after the reset, about (\w{3} )?\d\d:\d\d\./);
+    expect(message).toMatch(
+      /kept on this device and sent after the reset, about (\w{3} )?\d\d:\d\d\./
+    );
     expect(message).not.toContain('Something went wrong');
   });
 

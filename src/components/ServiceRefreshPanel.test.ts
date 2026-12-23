@@ -111,7 +111,9 @@ describe('the Refresh panel', () => {
     const missed = render({
       status: status({ quota: out, missedDaily: { day: '2026-12-08', until: out.until } }),
     });
-    expect(missed).toContain("Firebase quota used up, resumes about 09:02. Today&#x27;s refresh runs once then.");
+    expect(missed).toContain(
+      'Firebase quota used up, resumes about 09:02. Today&#x27;s refresh runs once then.'
+    );
   });
 
   it('shows no quota line, and keeps the button, when the quota is fine or the service is older', () => {

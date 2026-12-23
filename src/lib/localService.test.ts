@@ -7,10 +7,12 @@ import {
   LOCAL_SERVICE_URL,
   lookupRunning,
   notHereLine,
+  quotaLine,
   runningLine,
   startServiceRefresh,
   viewFromHealth,
   type ServiceLastRun,
+  type ServiceRefreshStatus,
 } from './localService';
 
 const health = (o: { state?: string; holds?: boolean; holder?: string } = {}) => ({
@@ -98,6 +100,45 @@ describe('the local service, as the website sees it', () => {
 
   it('says how far a running refresh is, without a machine', () => {
     expect(runningLine({ done: 12, total: 64 })).toBe('Refreshing prices: 12 of 64');
+  });
+
+  describe('the free quota used up (LT.FIRESTORE-QUOTA.FIX-8)', () => {
+    const status = (o: Partial<ServiceRefreshStatus> = {}): ServiceRefreshStatus => ({
+      machine: 'MINI-PC',
+      dailyAt: '04:00',
+      account: null,
+      running: null,
+      lastRun: null,
+      ...o,
+    });
+    const quota = {
+      until: '2026-12-01T08:02:00.000Z',
+      text: 'Firebase quota used up, resumes about 09:02',
+    };
+
+    it("says the service's sentence, and nothing when the quota is not out", () => {
+      expect(quotaLine(status({ quota }))).toBe('Firebase quota used up, resumes about 09:02.');
+      expect(quotaLine(status({ quota: null }))).toBeNull();
+      expect(quotaLine(null)).toBeNull();
+    });
+
+    it('says nothing for an older service, which sends neither field', () => {
+      // No quota and no missedDaily fields at all.
+      expect(quotaLine(status())).toBeNull();
+    });
+
+    it("adds that today's refresh runs once then, when the quota stopped it", () => {
+      expect(
+        quotaLine(status({ quota, missedDaily: { day: '2026-12-01', until: quota.until } }))
+      ).toBe("Firebase quota used up, resumes about 09:02. Today's refresh runs once then.");
+    });
+
+    it('never names the machine', () => {
+      const line = quotaLine(
+        status({ quota, missedDaily: { day: '2026-12-01', until: quota.until } })
+      );
+      expect(line).not.toMatch(/MINI-PC/);
+    });
   });
 
   it('says the service is not running here, without naming the machine that runs it', () => {

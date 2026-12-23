@@ -252,8 +252,7 @@ export function startPrices(ctx: ServiceContext, env: Env = process.env, fetchIm
 
   ctx.daily(DAILY_AT, (signal) => job.runDaily(signal), { name: 'prices' });
   // The heartbeat makes websites hand their refreshes here, so only with a project to serve them from.
-  if (target)
-    startRequestWorker({ store: storeOf, job, log: ctx.log, signal: ctx.signal, quota });
+  if (target) startRequestWorker({ store: storeOf, job, log: ctx.log, signal: ctx.signal, quota });
 
   // The host marks the day's 04:00 run done before it runs it and never tries a failed one again, so
   // a run the quota stopped is made up once here, after the reset (still claiming the day's request,
