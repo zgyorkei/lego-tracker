@@ -220,4 +220,64 @@ describe('countPriceDrops', () => {
     const now = applyReadings(seen, after);
     expect(countPriceDrops(after, now)).toBe(1);
   });
+
+  // LT.FIRESTORE-QUOTA.FIX-6: an unchanged set is not rewritten, so a drop is cleared by the next run, not
+  // by the set's own next reading.
+  describe('with sets a run leaves as they were', () => {
+    const HOUR = 60 * 60 * 1000;
+    const RUN = Date.parse('2026-12-02T04:00:00Z');
+    const drop = { refreshedAt: RUN, best: best('a', 4), previous: best('a', 5) };
+
+    it('counts a drop from the newest run, although it is the only set written', () => {
+      // b was unchanged and carries yesterday's time, c carries the run's stamp
+      const sets = [
+        planned('a', RUN, {}),
+        planned('b', RUN - 24 * HOUR, {}),
+        planned('c', RUN, {}),
+      ];
+      expect(countPriceDrops(sets, { a: drop })).toBe(1);
+    });
+
+    it("clears a drop when the next day's run has come, with the set itself untouched", () => {
+      const nextRun = RUN + 24 * HOUR;
+      // a is unchanged since the drop; another set carries the new run's stamp
+      const sets = [planned('a', RUN, {}), planned('b', nextRun, {})];
+      expect(countPriceDrops(sets, { a: drop })).toBe(0);
+    });
+
+    it('keeps a drop through another run within 18 hours, such as one card or a manual refresh', () => {
+      const sets = [planned('a', RUN, {}), planned('b', RUN + 17 * HOUR, {})];
+      expect(countPriceDrops(sets, { a: drop })).toBe(1);
+      const later = [planned('a', RUN, {}), planned('b', RUN + 18 * HOUR, {})];
+      expect(countPriceDrops(later, { a: drop })).toBe(0);
+    });
+
+    it('counts the newest run over every set, an ordered one included', () => {
+      const sets = [
+        planned('a', RUN, {}),
+        planned('o', RUN + 20 * HOUR, {}, { status: 'ordered' }),
+      ];
+      expect(countPriceDrops(sets, { a: drop })).toBe(0);
+    });
+
+    it('still counts when no set has a refresh time', () => {
+      expect(countPriceDrops([planned('a', undefined, {})], { a: drop })).toBe(1);
+    });
+
+    it("follows two days: the drop shows on the day, is gone the next, and a lone card's refresh keeps it", () => {
+      const day1 = [planned('a', RUN, { shop: quote(45) }), planned('b', RUN, { shop: quote(70) })];
+      const seen = applyReadings({}, [
+        planned('a', RUN - 24 * HOUR, { shop: quote(50) }),
+        planned('b', RUN - 24 * HOUR, { shop: quote(70) }),
+      ]);
+      const afterDay1 = applyReadings(seen, day1);
+      expect(countPriceDrops(day1, afterDay1)).toBe(1);
+      // a card of b is refreshed in the evening, at an unchanged price: b is stamped, a is not
+      const evening = [day1[0], planned('b', RUN + 10 * HOUR, { shop: quote(70) })];
+      expect(countPriceDrops(evening, applyReadings(afterDay1, evening))).toBe(1);
+      // day 2: a is unchanged and not written, the run stamps b
+      const day2 = [day1[0], planned('b', RUN + 24 * HOUR, { shop: quote(70) })];
+      expect(countPriceDrops(day2, applyReadings(afterDay1, day2))).toBe(0);
+    });
+  });
 });

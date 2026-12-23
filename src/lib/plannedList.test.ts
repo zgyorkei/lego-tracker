@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { buildPlannedListPurchases, buildPlannedListSets, stableStringify } from './plannedList';
-import { LegoSet, PriceSource } from '../types';
+import { LegoSet, MarketPrices, PriceSource } from '../types';
+import { priceRefreshWrites } from './priceRefresh';
 
 const sources: PriceSource[] = [
   {
@@ -201,6 +202,63 @@ describe('buildPlannedListPurchases', () => {
       },
     ]);
     expect(JSON.stringify(result)).not.toContain('owner-uid');
+  });
+});
+
+// usePlannedList syncs when the signature of this payload changes (and only then), so a price run that
+// leaves the payload as it was must not write the list again (LT.FIRESTORE-QUOTA.FIX-6).
+describe('the planned list after a price run', () => {
+  const stored: MarketPrices = {
+    exchangeRate: 400,
+    amazon: { price: 100, priceHuf: 40000, priceEur: 100, url: 'https://a/10305' },
+  };
+  const sigOf = (s: LegoSet) =>
+    stableStringify({
+      sets: buildPlannedListSets([s], sources),
+      purchases: buildPlannedListPurchases([s]),
+    });
+  const set = makeSet({ marketPrices: stored, lastPricesRefreshTime: 1 });
+  const unchangedFind: MarketPrices = {
+    exchangeRate: 412,
+    amazon: { price: 100, priceHuf: 40400, priceEur: 98, url: 'https://a/10305' },
+  };
+
+  it('does not resync on a pure history write', () => {
+    const { setUpdate, historyEntry } = priceRefreshWrites(
+      set,
+      unchangedFind,
+      sources,
+      '2026-12-02',
+      2
+    );
+    expect(setUpdate).toBeNull();
+    expect(historyEntry.amazonPriceHuf).toBe(40400);
+    // no write to the set, so what the page holds, and the list built from it, stay as they were
+    expect(sigOf({ ...set, ...setUpdate })).toBe(sigOf(set));
+  });
+
+  it('does not resync on the run stamp, which changes only lastPricesRefreshTime', () => {
+    const { setUpdate } = priceRefreshWrites(
+      set,
+      unchangedFind,
+      sources,
+      '2026-12-02',
+      2,
+      undefined,
+      { stamp: true }
+    );
+    expect(setUpdate).toEqual({ lastPricesRefreshTime: 2 });
+    expect(sigOf({ ...set, ...setUpdate })).toBe(sigOf(set));
+  });
+
+  it('resyncs when a price changed', () => {
+    const cheaper: MarketPrices = {
+      exchangeRate: 400,
+      amazon: { price: 90, priceHuf: 36000, priceEur: 90, url: 'https://a/10305' },
+    };
+    const { setUpdate } = priceRefreshWrites(set, cheaper, sources, '2026-12-02', 2);
+    expect(setUpdate).not.toBeNull();
+    expect(sigOf({ ...set, ...setUpdate })).not.toBe(sigOf(set));
   });
 });
 

@@ -16,10 +16,21 @@ import { isPriceQuote, type LegoSet } from '../types';
 //   while this device was closed is compared with the last reading this device saw, which may be older than the
 //   refresh before it.
 // - Only planned sets count (an ordered set has nothing left to wait for).
+// - A refresh writes a set's document only when its prices changed (priceRefreshWrites,
+//   LT.FIRESTORE-QUOTA.FIX-6), so a set that did not change gets no new reading, and a drop would stay marked for ever.
+//   The mark therefore lasts while its reading is from the newest run: the newest `lastPricesRefreshTime` over all
+//   the sets (each run stamps one set, and every changed set carries the run's time) is the last run, and a drop
+//   counts only while its reading is less than DROP_WINDOW_MS older than that run. A second run within the window
+//   (a refresh of one card, the website's Update all after the 04:00 run) does not clear a mark; the next day's run does.
 
 export const PRICE_DROPS_STORAGE_KEY = 'bt.priceDrops.v1';
 /** Records kept at most; the oldest readings go first. */
 const MAX_RECORDS = 500;
+/**
+ * How long before the newest run a reading may be and still show its drop: longer than the hours between a 04:00 run
+ * and a manual one the same day, shorter than the day to the next 04:00 run.
+ */
+export const DROP_WINDOW_MS = 18 * 60 * 60 * 1000;
 
 export interface BestPrice {
   /** The price source (its id) that was the cheapest. */
@@ -125,13 +136,22 @@ export function applyReadings(map: DropMap, sets: LegoSet[]): DropMap {
   return updated;
 }
 
-/** How many planned sets dropped in price at their latest reading. */
+/**
+ * How many planned sets dropped in price at their latest reading, that reading being from the newest run (see the
+ * note at the top: within DROP_WINDOW_MS of the newest `lastPricesRefreshTime` of any set).
+ */
 export function countPriceDrops(sets: LegoSet[], map: DropMap): number {
+  let latestRun = -Infinity;
+  for (const set of sets) {
+    if (isNumber(set.lastPricesRefreshTime))
+      latestRun = Math.max(latestRun, set.lastPricesRefreshTime);
+  }
   let count = 0;
   for (const set of sets) {
     if (set.status !== 'planned') continue;
     const record = map[set.id];
-    if (record && hasDropped(record)) count += 1;
+    if (!record || !hasDropped(record)) continue;
+    if (latestRun - record.refreshedAt < DROP_WINDOW_MS) count += 1;
   }
   return count;
 }

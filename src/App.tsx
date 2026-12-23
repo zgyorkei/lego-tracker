@@ -848,6 +848,13 @@ export default function App() {
             const setUpdates: Promise<void>[] = [];
             const historyEntries: { setId: string; entry: PriceHistory }[] = [];
 
+            // One run time for the whole run, and the run's first priced set always
+            // carries it (priceRefreshWrites' stamp), so "the last run" stays
+            // current when most sets are unchanged and are not written again
+            // (LT.FIRESTORE-QUOTA.FIX-6): only a set whose price, shop, title,
+            // image or Clubcard offer differs gets its document rewritten.
+            const runNow = Date.now();
+            let stamped = false;
             for (const set of priceTargets) {
               const marketPrices = batchPrices[set.setNumber];
               if (marketPrices) {
@@ -856,11 +863,13 @@ export default function App() {
                   marketPrices,
                   priceSources,
                   today,
-                  Date.now(),
+                  runNow,
                   // The website cannot read Tesco: it keeps the desktop app's last quote.
-                  isDesktopApp ? undefined : set.marketPrices
+                  isDesktopApp ? undefined : set.marketPrices,
+                  { stamp: !stamped }
                 );
-                setUpdates.push(updateSet(set.id, setUpdate));
+                stamped = true;
+                if (setUpdate) setUpdates.push(updateSet(set.id, setUpdate));
                 historyEntries.push({ setId: set.id, entry: historyEntry });
               }
             }
