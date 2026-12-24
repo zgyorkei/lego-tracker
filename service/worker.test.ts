@@ -2,11 +2,16 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CLAIM_TIMEOUT_MS, HEARTBEAT_MS, STALE_PENDING_MS } from '../src/lib/desktopWorker';
+import {
+  CLAIM_TIMEOUT_MS,
+  dailyRequestId,
+  HEARTBEAT_MS,
+  STALE_PENDING_MS,
+} from '../src/lib/desktopWorker';
 import { createQuotaMemory, FirestoreQuotaError, type QuotaMemory } from '../src/lib/quotaReset';
 import { ACCOUNT_CACHE_MS, ACCOUNT_DOC, createRefreshJob, type LastRun } from './refresh';
 import { memoryStore } from './testStore';
-import { POLL_MS, startRequestWorker } from './worker';
+import { CLOSE_AT_MOST, DAILY_PREFIX, POLL_MS, startRequestWorker } from './worker';
 
 const T0 = new Date('2026-12-01T10:00:00Z');
 const uid = 'user1';
@@ -145,6 +150,74 @@ describe("the local service's worker for the website", () => {
     expect(runRequest.mock.calls.map((c) => c[0])).toEqual(['waited']);
     finish();
     controller.abort();
+  });
+
+  describe('old pending requests (LT.REFRESH-STRIP.429)', () => {
+    const gone = Math.round(STALE_PENDING_MS / 1000) + 5;
+    const statusOf = (docs: Map<string, { data: Record<string, unknown> }>, id: string) =>
+      docs.get(`refreshRequests/${id}`)?.data.status;
+
+    it('ends the ones nobody will answer, as the website cancels, and leaves every other one alone', async () => {
+      const { docs, worker, controller } = setup({
+        'refreshRequests/old': pending(gone),
+        'refreshRequests/ancient': pending(86_400),
+        'refreshRequests/odd': { ...pending(5), requestedAt: 'not a time' },
+        'refreshRequests/fresh': pending(5),
+        'refreshRequests/theirs': pending(86_400, 'someone'),
+        'refreshRequests/running': { ...pending(86_400), status: 'running' },
+        [`refreshRequests/${dailyRequestId(uid, '2026-11-30')}`]: pending(86_400),
+      });
+      await worker.started;
+      expect(statusOf(docs, 'old')).toBe('cancelled');
+      expect(statusOf(docs, 'ancient')).toBe('cancelled');
+      expect(statusOf(docs, 'odd')).toBe('cancelled');
+      expect(docs.get('refreshRequests/old')?.data.finishedAt).toBe(T0.toISOString());
+      // Nothing else was touched: a fresh one is the job's, another account's is not ours,
+      // a running one is not pending, and the day's fixed-id request keeps dailyRunAction's meaning.
+      expect(statusOf(docs, 'fresh')).toBe('pending');
+      expect(statusOf(docs, 'theirs')).toBe('pending');
+      expect(statusOf(docs, 'running')).toBe('running');
+      expect(statusOf(docs, dailyRequestId(uid, '2026-11-30'))).toBe('pending');
+      controller.abort();
+    });
+
+    it('closes each one once: the next poll finds nothing left to read or write', async () => {
+      const { commits, queries, worker, controller } = setup({
+        'refreshRequests/old': pending(gone),
+      });
+      await worker.started;
+      const writes = commits.filter((c) => c[0].path === 'refreshRequests/old').length;
+      expect(writes).toBe(1);
+      await vi.advanceTimersByTimeAsync(POLL_MS * 3);
+      expect(commits.filter((c) => c[0].path === 'refreshRequests/old')).toHaveLength(1);
+      expect(queries.length).toBeGreaterThan(1);
+      controller.abort();
+    });
+
+    it('works a long backlog off a few at a time', async () => {
+      const seed: Record<string, Record<string, unknown>> = {};
+      for (let i = 0; i < CLOSE_AT_MOST + 10; i++) seed[`refreshRequests/old${i}`] = pending(gone);
+      const { docs, worker, controller } = setup(seed);
+      await worker.started;
+      const open = () => [...docs.entries()].filter(([, d]) => d.data.status === 'pending').length;
+      expect(open()).toBe(10);
+      await vi.advanceTimersByTimeAsync(POLL_MS);
+      expect(open()).toBe(0);
+      controller.abort();
+    });
+
+    it('leaves a request a page or another device changed in the meantime to them', async () => {
+      const { docs, store, worker, controller } = setup({ 'refreshRequests/old': pending(gone) });
+      // The version moved under us: the write is refused as a conflict, not an error.
+      store.commit = async () => false;
+      await worker.started;
+      expect(statusOf(docs, 'old')).toBe('pending');
+      controller.abort();
+    });
+
+    it('names the day request prefix the same way the page does', () => {
+      expect(dailyRequestId(uid, '2026-11-30').startsWith(DAILY_PREFIX)).toBe(true);
+    });
   });
 
   it('polls as often as the caller says (the default is only the default)', async () => {

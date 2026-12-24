@@ -99,6 +99,38 @@ export function lastRunLine(run: ServiceLastRun | null): string {
   return `${what} failed ${at(run.finishedAt)}: ${run.note ?? 'no reason given'}`;
 }
 
+/**
+ * What this page did on the strip's last Refresh now (LT.REFRESH-STRIP.429): the same path as Update All, run
+ * here over the planned sets, not by the service. Kept in memory for the page's life.
+ */
+export interface PageRun {
+  finishedAt: string;
+  /** The planned sets the run covered. */
+  sets: number;
+}
+
+/** The strip's hand-over to the page: Refresh now runs Update All's path here instead of asking the service. */
+export interface StripPageRefresh {
+  /** That path is running now (Update All's button, the tray's quick action or this strip started it). */
+  busy: boolean;
+  last: PageRun | null;
+  run(): void;
+}
+
+/** The strip's line while the page runs the refresh itself. */
+export const PAGE_RUNNING_LINE = 'Refreshing prices in this window, the way Update All does';
+
+/**
+ * The strip's line for the last run, from whichever is newer: the page's own (Refresh now, run here) or the
+ * service's (the 04:00 run, a website request, an older Refresh now). A service run that failed before the
+ * page ran does not stay on the strip once the page has refreshed.
+ */
+export function stripRunLine(page: PageRun | null, service: ServiceLastRun | null): string {
+  if (page && (!service || Date.parse(page.finishedAt) >= Date.parse(service.finishedAt)))
+    return `Refresh ${at(page.finishedAt)}: ${page.sets} sets`;
+  return lastRunLine(service);
+}
+
 /** The panel's line while a run is under way: its progress, never which machine. */
 export function runningLine(running: { done: number; total: number }): string {
   return `Refreshing prices: ${running.done} of ${running.total}`;

@@ -1,8 +1,13 @@
-import { createElement } from 'react';
+import { createElement, isValidElement, type ReactElement, type ReactNode } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { RefreshServiceState } from '../hooks/useRefreshService';
-import type { ServiceLastRun, ServiceRefreshStatus } from '../lib/localService';
+import {
+  stripRunLine,
+  type ServiceLastRun,
+  type ServiceRefreshStatus,
+  type StripPageRefresh,
+} from '../lib/localService';
 import { ServiceRefreshPanel } from './ServiceRefreshPanel';
 
 // A name that must never reach the page, wherever the service data carries it.
@@ -40,8 +45,41 @@ const service = (extra: Partial<RefreshServiceState>): RefreshServiceState => ({
   ...extra,
 });
 
-const render = (state: Partial<RefreshServiceState>) =>
-  renderToStaticMarkup(createElement(ServiceRefreshPanel, { service: service(state), uid: 'u1' }));
+const render = (state: Partial<RefreshServiceState>, pageRefresh?: StripPageRefresh) =>
+  renderToStaticMarkup(
+    createElement(ServiceRefreshPanel, { service: service(state), uid: 'u1', pageRefresh })
+  );
+
+const pageRefresh = (extra: Partial<StripPageRefresh> = {}): StripPageRefresh => ({
+  busy: false,
+  last: null,
+  run: () => {},
+  ...extra,
+});
+
+/** The Refresh now button's props, found by walking the panel's element tree (no DOM here). */
+function refreshButton(
+  state: Partial<RefreshServiceState>,
+  page?: StripPageRefresh
+): { onClick: () => void; disabled: boolean } {
+  const root = ServiceRefreshPanel({ service: service(state), uid: 'u1', pageRefresh: page });
+  const found: ReactElement<{ onClick?: () => void; disabled?: boolean; children?: ReactNode }>[] =
+    [];
+  const walk = (node: ReactNode): void => {
+    if (Array.isArray(node)) return node.forEach(walk);
+    if (!isValidElement(node)) return;
+    const el = node as ReactElement<{
+      onClick?: () => void;
+      disabled?: boolean;
+      children?: ReactNode;
+    }>;
+    if (el.type === 'button' && el.props.onClick) found.push(el);
+    walk(el.props.children);
+  };
+  walk(root);
+  const first = found[0];
+  return { onClick: first.props.onClick as () => void, disabled: first.props.disabled === true };
+}
 
 describe('the Refresh panel', () => {
   it('shows progress while a run is under way, without the machine', () => {
@@ -122,5 +160,69 @@ describe('the Refresh panel', () => {
       expect(html).not.toContain('quota');
       expect(html).not.toMatch(BUTTON_DISABLED);
     }
+  });
+
+  it('keeps Refresh now enabled while the quota is out when the page can run the refresh itself', () => {
+    const out = {
+      until: '2026-12-08T08:02:00.000Z',
+      text: 'Firebase quota used up, resumes about 09:02',
+    };
+    const html = render({ status: status({ quota: out, lastRun }) }, pageRefresh());
+    // The quota is still said plainly, and the button works: the page reads nothing from Firestore.
+    expect(html).toContain('Firebase quota used up, resumes about 09:02.');
+    expect(html).not.toMatch(BUTTON_DISABLED);
+    expect(html).toContain('saved on this device');
+  });
+});
+
+describe('Refresh now takes the same path as Update All (LT.REFRESH-STRIP.429)', () => {
+  it('runs the page path, not the service, when the page has planned sets', () => {
+    const refreshNow = vi.fn(async () => {});
+    const run = vi.fn();
+    const button = refreshButton({ refreshNow }, pageRefresh({ run }));
+    expect(button.disabled).toBe(false);
+    button.onClick();
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(refreshNow).not.toHaveBeenCalled();
+  });
+
+  it('asks the service only when the page has no planned sets, and then waits for the quota', () => {
+    const refreshNow = vi.fn(async () => {});
+    const button = refreshButton({ refreshNow });
+    expect(button.disabled).toBe(false);
+    button.onClick();
+    expect(refreshNow).toHaveBeenCalledTimes(1);
+
+    const out = {
+      until: '2026-12-08T08:02:00.000Z',
+      text: 'Firebase quota used up, resumes about 09:02',
+    };
+    expect(refreshButton({ status: status({ quota: out }) }).disabled).toBe(true);
+  });
+
+  it('shows the page run under way, disables the button, and never names the machine', () => {
+    const html = render({ status: status({ lastRun }) }, pageRefresh({ busy: true }));
+    expect(html).toContain('Refreshing prices in this window');
+    expect(html).toMatch(BUTTON_DISABLED);
+    expect(html).not.toContain(MACHINE);
+    expect(refreshButton({}, pageRefresh({ busy: true })).disabled).toBe(true);
+  });
+
+  it('reports the newer of the page run and the service run', () => {
+    const failed: ServiceLastRun = {
+      ...lastRun,
+      kind: 'manual',
+      outcome: 'failed',
+      note: 'Firestore refused the query (429)',
+      finishedAt: '2026-12-24T03:25:00.000Z',
+    };
+    // The strip used to keep showing this failure after Update All had worked.
+    const later = { finishedAt: '2026-12-24T07:00:00.000Z', sets: 41 };
+    expect(stripRunLine(later, failed)).toContain('41 sets');
+    expect(stripRunLine(later, failed)).not.toContain('429');
+    const earlier = { finishedAt: '2026-12-24T03:00:00.000Z', sets: 41 };
+    expect(stripRunLine(earlier, failed)).toContain('Firestore refused the query (429)');
+    expect(stripRunLine(null, null)).toBe('No refresh by the local service yet');
+    expect(stripRunLine(later, null)).toContain('41 sets');
   });
 });

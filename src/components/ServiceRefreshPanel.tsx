@@ -1,6 +1,13 @@
 import { Loader2, RefreshCcw, Server } from 'lucide-react';
 import type { RefreshServiceState } from '../hooks/useRefreshService';
-import { lastRunLine, notHereLine, quotaLine, runningLine } from '../lib/localService';
+import {
+  PAGE_RUNNING_LINE,
+  notHereLine,
+  quotaLine,
+  runningLine,
+  stripRunLine,
+  type StripPageRefresh,
+} from '../lib/localService';
 
 const BUTTON =
   'shrink-0 flex items-center gap-2 bg-white border-2 border-black px-3 py-1 rounded font-black uppercase text-[10px] disabled:opacity-50 disabled:cursor-not-allowed';
@@ -9,13 +16,22 @@ const BUTTON =
  * The website: the local service's 04:00 refresh (when it last ran and how it
  * went, or its progress while it runs) and Refresh now. It never names the PC
  * that does the work: that is not something the user needs.
+ *
+ * Refresh now runs the page's own Update All path (`pageRefresh`, LT.REFRESH-STRIP.429)
+ * whenever the page has planned sets loaded: that path reads nothing from Firestore
+ * and keeps its writes for later when Firestore is refusing (the free quota), where the
+ * service's own refresh reads the whole account first and fails. Without `pageRefresh`
+ * (no planned sets on the page) the service's refresh is asked, as before, and waits
+ * while the quota is used up.
  */
 export function ServiceRefreshPanel({
   service,
   uid,
+  pageRefresh,
 }: {
   service: RefreshServiceState;
   uid: string | null;
+  pageRefresh?: StripPageRefresh;
 }) {
   const { view, status, error, starting } = service;
   if (!view) return null;
@@ -29,7 +45,10 @@ export function ServiceRefreshPanel({
   }
 
   const running = status?.running ?? null;
+  const pageBusy = pageRefresh?.busy === true;
   const quota = quotaLine(status);
+  // The service's refresh would only be refused while the quota is out; the page's is not.
+  const blocked = quota != null && !pageRefresh;
   const other = status?.account && uid && status.account.uid !== uid ? status.account : null;
   return (
     <div
@@ -41,17 +60,23 @@ export function ServiceRefreshPanel({
           <Server size={14} className="shrink-0" />
           {running ? (
             <span>{runningLine(running)}</span>
+          ) : pageBusy ? (
+            <span>{PAGE_RUNNING_LINE}</span>
           ) : (
-            <span>{lastRunLine(status?.lastRun ?? null)}</span>
+            <span>{stripRunLine(pageRefresh?.last ?? null, status?.lastRun ?? null)}</span>
           )}
         </p>
         <button
-          onClick={() => void service.refreshNow()}
-          disabled={starting || running != null || quota != null}
+          onClick={() => (pageRefresh ? pageRefresh.run() : void service.refreshNow())}
+          disabled={starting || running != null || pageBusy || blocked}
           className={BUTTON}
-          title={quota ?? "Refresh every set's prices now"}
+          title={
+            quota && pageRefresh
+              ? 'Prices are read in this window and saved on this device, then sent when Firebase answers'
+              : (quota ?? "Refresh every set's prices now")
+          }
         >
-          {starting || running ? (
+          {starting || running || pageBusy ? (
             <Loader2 size={12} className="animate-spin" />
           ) : (
             <RefreshCcw size={12} />

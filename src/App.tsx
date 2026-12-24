@@ -79,6 +79,7 @@ import { TeachSourcePanel } from './components/TeachSourcePanel';
 import { SourceIdInput } from './components/SourceIdInput';
 import { detailsRefreshWrites, wantsMinifigures } from './lib/detailsRefresh';
 import { priceRefreshWrites, setsToPrice } from './lib/priceRefresh';
+import type { PageRun, StripPageRefresh } from './lib/localService';
 import { fetchSetFigures, isMinifigureSeries } from './lib/minifigureSeries';
 import { withSetDates } from './lib/setDates';
 import { compareSets } from './lib/sortSets';
@@ -206,6 +207,13 @@ const AVAILABLE_THEMES = [
   { id: 'friends', name: 'Friends' },
   { id: 'castle', name: 'Castle/City' },
 ];
+
+/** What a batch refresh covers: the sets in view (Update All), or the sets named, and with or without their details. */
+interface BatchRefreshOptions {
+  targets?: LegoSet[];
+  /** Skip the details, minifigure and image steps: the strip's Refresh now (LT.REFRESH-STRIP.429). */
+  pricesOnly?: boolean;
+}
 
 export default function App() {
   // undefined while a remembered session is being restored, then the user or null.
@@ -583,15 +591,24 @@ export default function App() {
   );
 
   /**
-   * Refreshes the details and the market prices of the sets in view. Resolves
+   * Refreshes the details and the market prices of the sets in view (Update All),
+   * or of `options.targets`. With `pricesOnly` the details, minifigure and image
+   * steps are skipped: the refresh strip's Refresh now (LT.REFRESH-STRIP.429) runs
+   * this same path over the planned sets, which reads nothing new from Firestore
+   * (the sets are already loaded) and writes through the SDK, so it works where the
+   * service's own full read of the account is refused (the free quota). Resolves
    * false if another refresh was already running or there is nothing to do.
    */
-  const handleBatchRefresh = async (): Promise<boolean> => {
-    const targets = filteredSets;
+  const handleBatchRefresh = async (options: BatchRefreshOptions = {}): Promise<boolean> => {
+    const pricesOnly = options.pricesOnly === true;
+    const targets = options.targets ?? filteredSets;
     // A purchased set's market price is not read (needsPriceRefresh): the details
     // phase covers every target, the price phase only the sets still on the wishlist.
     const priceTargets = setsToPrice(targets);
-    if (isBatchRefreshingRef.current || targets.length === 0) return false;
+    // What the details phase covers: nothing for a prices-only run.
+    const detailTargets = pricesOnly ? [] : targets;
+    if (isBatchRefreshingRef.current || (pricesOnly ? priceTargets : targets).length === 0)
+      return false;
     isBatchRefreshingRef.current = true;
     setIsBatchRefreshing(true);
     let release: (() => void) | undefined;
@@ -607,11 +624,11 @@ export default function App() {
       if (!localReader && (desktopReachable || (!driveBackend && (await checkDesktop())))) {
         setActiveOperation({
           setId: 'Bulk',
-          message: `Refreshing ${targets.length} sets on your PC (its own browser, no AI). This can take a while...`,
+          message: `Refreshing ${(pricesOnly ? priceTargets : targets).length} sets on your PC (its own browser, no AI). This can take a while...`,
         });
         const outcome = await delegateRefresh(
-          'all',
-          targets.map((s) => s.id)
+          pricesOnly ? 'prices' : 'all',
+          (pricesOnly ? priceTargets : targets).map((s) => s.id)
         );
         if (outcome === 'done') return true;
         if (outcome === 'failed')
@@ -629,17 +646,17 @@ export default function App() {
       // page would fail the same way, so the run stops there.
       let scraperDown: string | null = null;
 
-      setBatchProgress({ current: 0, total: targets.length });
+      if (detailTargets.length > 0) setBatchProgress({ current: 0, total: detailTargets.length });
       // Track which sets already have an image (pre-existing or fetched in the
       // loop below) so the remaining gaps can be filled with a single
       // /api/batch-images call afterwards.
       const imagesResolved = new Set<string>();
-      targets.forEach((s) => {
+      detailTargets.forEach((s) => {
         if (s.productImage) imagesResolved.add(s.setNumber);
       });
-      for (let i = 0; i < targets.length; i++) {
-        setBatchProgress({ current: i + 1, total: targets.length });
-        const set = targets[i];
+      for (let i = 0; i < detailTargets.length; i++) {
+        setBatchProgress({ current: i + 1, total: detailTargets.length });
+        const set = detailTargets[i];
 
         if (i > 0) {
           await new Promise((resolve) => setTimeout(resolve, 500));
@@ -688,7 +705,7 @@ export default function App() {
       // Gap-fill: any sets still without an image get one via a single batched
       // call (cheerio-first; misses go to Gemini on the web, the local browser
       // on desktop and through the local service).
-      const setsMissingImage = targets.filter((s) => !imagesResolved.has(s.setNumber));
+      const setsMissingImage = detailTargets.filter((s) => !imagesResolved.has(s.setNumber));
       if (setsMissingImage.length > 0 && !scraperDown) {
         try {
           setActiveOperation({ setId: 'Bulk', message: 'Fetching Missing Images...' });
@@ -821,6 +838,34 @@ export default function App() {
   useEffect(() => {
     batchRefreshRef.current = handleBatchRefresh;
   });
+
+  // The refresh strip's Refresh now (LT.REFRESH-STRIP.429) runs Update All's own path over the planned sets,
+  // prices only: the sets are already loaded here and the writes go through the SDK, which keeps them to send
+  // later when Firestore is refusing (the free quota). The service's own refresh reads the whole account
+  // from Firestore, which that refusal stops, so it is only the strip's way when this page has no planned sets.
+  const [stripRun, setStripRun] = useState<PageRun | null>(null);
+  const plannedToRefresh = useMemo(() => setsToPrice(activeSets), [activeSets]);
+  const stripRefresh = useMemo<StripPageRefresh | undefined>(
+    () =>
+      isDemoMode || plannedToRefresh.length === 0
+        ? undefined
+        : {
+            busy: isBatchRefreshing,
+            last: stripRun,
+            run: () => {
+              void batchRefreshRef
+                .current({ targets: plannedToRefresh, pricesOnly: true })
+                .then((ran) => {
+                  if (ran)
+                    setStripRun({
+                      finishedAt: new Date().toISOString(),
+                      sets: plannedToRefresh.length,
+                    });
+                });
+            },
+          },
+    [isDemoMode, plannedToRefresh, isBatchRefreshing, stripRun]
+  );
 
   // A quick action on the installed app's icon (pwa.config.ts) opens the one
   // screen with a query (src/lib/quickAction.ts). It is read once, at the first
@@ -1363,7 +1408,11 @@ export default function App() {
               </div>
             </div>
             {refreshServiceOn && (
-              <ServiceRefreshPanel service={refreshService} uid={firebaseUser?.uid ?? null} />
+              <ServiceRefreshPanel
+                service={refreshService}
+                uid={firebaseUser?.uid ?? null}
+                pageRefresh={stripRefresh}
+              />
             )}
 
             {/* Stats */}

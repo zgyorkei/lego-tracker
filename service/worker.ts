@@ -22,7 +22,7 @@ import {
   type RefreshRequest,
 } from '../src/lib/desktopWorker';
 import { isFirestoreQuotaError, type QuotaMemory } from '../src/lib/quotaReset';
-import type { FirestoreRest } from './firestoreRest';
+import type { FirestoreRest, RestDoc } from './firestoreRest';
 import type { RefreshJob } from './refresh';
 
 /**
@@ -31,11 +31,15 @@ import type { RefreshJob } from './refresh';
  * src/lib/desktopWorker.ts), or a request would be cancelled before the next poll could see it.
  */
 export const POLL_MS = 60_000;
+/** Old pending requests ended in one poll (see closeStale). */
+export const CLOSE_AT_MOST = 50;
+/** The day's fixed-id requests (dailyRequestId: `daily-<uid>-<day>`) are not closed here. */
+export const DAILY_PREFIX = 'daily-';
 
 export interface WorkerDeps {
   store: () => FirestoreRest;
   job: Pick<RefreshJob, 'account' | 'runRequest'>;
-  log: { warn(message: string): void };
+  log: { warn(message: string): void; info?(message: string): void };
   /** The service's own: aborted when it stops (the lease moved, or the service was turned off). */
   signal: AbortSignal;
   now?: () => Date;
@@ -87,6 +91,34 @@ export function startRequestWorker(deps: WorkerDeps) {
     }
   };
 
+  /**
+   * Ends the pending requests nobody will answer (LT.REFRESH-STRIP.429): the website gave up on them
+   * (it waits 90 s) but could not cancel them (the page was closed, or the write was held back by the
+   * quota), and a pending request is read again by every poll, so each one left behind costs a read a
+   * minute for good, 1,440 a day, and they pile up on the days the quota is out. Cancelled as the
+   * website's own cancel does it (status and finishedAt), on the version read, so a request a page is
+   * cancelling or a device is claiming right now is left to it. The day's fixed-id requests are left
+   * alone (dailyRunAction treats a stale pending one as "run it again", a cancelled one as "wait").
+   * At most CLOSE_AT_MOST a poll, so a long backlog is worked off over a few polls.
+   */
+  const closeStale = async (stale: RestDoc[]) => {
+    let closed = 0;
+    for (const doc of stale.slice(0, CLOSE_AT_MOST)) {
+      if (deps.signal.aborted || doc.id.startsWith(DAILY_PREFIX)) continue;
+      const done = await deps.store().commit([
+        {
+          path: `${REFRESH_REQUESTS_COLLECTION}/${doc.id}`,
+          fields: { status: 'cancelled', finishedAt: now().toISOString() },
+          mask: ['status', 'finishedAt'],
+          precondition: { version: doc.version },
+        },
+      ]);
+      if (done) closed++;
+    }
+    if (closed > 0)
+      deps.log.info?.(`prices: ended ${closed} old refresh request(s) nobody was waiting for`);
+  };
+
   let polling = false;
   const poll = async () => {
     if (deps.signal.aborted || !uid || polling || deps.quota?.out()) return;
@@ -96,18 +128,24 @@ export function startRequestWorker(deps: WorkerDeps) {
         userId: uid,
         status: 'pending',
       });
+      const stale: RestDoc[] = [];
       for (const doc of pending) {
         const { status, requestedAt } = doc.data;
         const fresh =
           typeof requestedAt === 'string' &&
           shouldClaim({ status: status as RefreshRequest['status'], requestedAt }, now().getTime());
-        if (handed.has(doc.id) || !fresh) continue;
+        if (handed.has(doc.id)) continue;
+        if (!fresh) {
+          stale.push(doc);
+          continue;
+        }
         handed.add(doc.id);
         void deps.job
           .runRequest(doc.id, deps.signal)
           .catch(() => {})
           .finally(() => handed.delete(doc.id));
       }
+      await closeStale(stale);
     } catch (e) {
       if (!isFirestoreQuotaError(e)) warn('the refresh requests could not be read', e);
     } finally {
