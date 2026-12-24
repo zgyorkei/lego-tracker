@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { MarketPrices, PriceQuote, PriceSource } from '../types';
 import {
+  batchRefreshPlan,
   dailyTargets,
   marketPricesDiffer,
   needsPriceRefresh,
@@ -355,5 +356,41 @@ describe('which sets get their market price read', () => {
 
   it('requestTargets ignores ids the account does not hold', () => {
     expect(requestTargets('prices', sets, ['gone', 'p1']).map((s) => s.id)).toEqual(['p1']);
+  });
+});
+
+describe('batchRefreshPlan: Update All and the strip run one path (LT.REFRESH-STRIP.429)', () => {
+  const planned = { id: 'p1', status: 'planned' as const };
+  const purchased = { id: 'o1', status: 'ordered' as const };
+  const planned2 = { id: 'p2', status: 'planned' as const };
+  const sets = [planned, purchased, planned2];
+  const ids = (list: { id: string }[]) => list.map((s) => s.id);
+
+  it('Update All: details for every target, prices for the planned ones, all handed to a PC', () => {
+    const plan = batchRefreshPlan(sets, false);
+    expect(ids(plan.detailTargets)).toEqual(['p1', 'o1', 'p2']);
+    expect(ids(plan.priceTargets)).toEqual(['p1', 'p2']);
+    expect(ids(plan.delegated)).toEqual(['p1', 'o1', 'p2']);
+    expect(plan.runnable).toBe(true);
+  });
+
+  it('the strip (prices only): no details phase, only planned sets priced and handed on', () => {
+    const plan = batchRefreshPlan(sets, true);
+    expect(plan.detailTargets).toEqual([]);
+    expect(ids(plan.priceTargets)).toEqual(['p1', 'p2']);
+    expect(ids(plan.delegated)).toEqual(['p1', 'p2']);
+    expect(plan.runnable).toBe(true);
+  });
+
+  it('a prices-only run over purchased sets alone has nothing to read, so it does not start', () => {
+    expect(batchRefreshPlan([purchased], true).runnable).toBe(false);
+    expect(batchRefreshPlan([], true).runnable).toBe(false);
+  });
+
+  it('Update All over purchased sets alone still runs (their details refresh), with no price phase', () => {
+    const plan = batchRefreshPlan([purchased], false);
+    expect(plan.runnable).toBe(true);
+    expect(plan.priceTargets).toEqual([]);
+    expect(batchRefreshPlan([], false).runnable).toBe(false);
   });
 });

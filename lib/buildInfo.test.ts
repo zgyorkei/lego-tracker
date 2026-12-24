@@ -1,13 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import express from 'express';
 import type { AddressInfo } from 'node:net';
-import {
-  buildLabel,
-  buildTime,
-  commitFromEnv,
-  compareBuilds,
-  shortCommit,
-} from './buildInfo.js';
+import { buildLabel, buildTime, commitFromEnv, compareBuilds, shortCommit } from './buildInfo.js';
 import { registerApiRoutes } from './server-api.js';
 
 const FULL = '9d2c91f03e5b8a4c1d7f6a2b9e0c3d4f5a6b7c8d';
@@ -63,14 +57,20 @@ describe('GET /api/version', () => {
     const server = app.listen(0, '127.0.0.1');
     await new Promise((r) => server.once('listening', r));
     try {
-      const res = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/version`);
-      return { status: res.status, cache: res.headers.get('cache-control'), body: await res.json() };
+      const res = await fetch(
+        `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/version`
+      );
+      return {
+        status: res.status,
+        cache: res.headers.get('cache-control'),
+        body: await res.json(),
+      };
     } finally {
       server.close();
     }
   }
 
-  it("answers the commit the deployment was built from, never cached", async () => {
+  it('answers the commit the deployment was built from, never cached', async () => {
     vi.stubEnv('VERCEL_GIT_COMMIT_SHA', FULL);
     expect(await get()).toEqual({ status: 200, cache: 'no-store', body: { commit: FULL } });
   });

@@ -79,7 +79,7 @@ import { PlannedListDialog } from './components/PlannedListDialog';
 import { TeachSourcePanel } from './components/TeachSourcePanel';
 import { SourceIdInput } from './components/SourceIdInput';
 import { detailsRefreshWrites, wantsMinifigures } from './lib/detailsRefresh';
-import { priceRefreshWrites, setsToPrice } from './lib/priceRefresh';
+import { batchRefreshPlan, priceRefreshWrites, setsToPrice } from './lib/priceRefresh';
 import type { PageRun, StripPageRefresh } from './lib/localService';
 import { fetchSetFigures, isMinifigureSeries } from './lib/minifigureSeries';
 import { withSetDates } from './lib/setDates';
@@ -604,12 +604,13 @@ export default function App() {
     const pricesOnly = options.pricesOnly === true;
     const targets = options.targets ?? filteredSets;
     // A purchased set's market price is not read (needsPriceRefresh): the details
-    // phase covers every target, the price phase only the sets still on the wishlist.
-    const priceTargets = setsToPrice(targets);
-    // What the details phase covers: nothing for a prices-only run.
-    const detailTargets = pricesOnly ? [] : targets;
-    if (isBatchRefreshingRef.current || (pricesOnly ? priceTargets : targets).length === 0)
-      return false;
+    // phase covers every target, the price phase only the sets still on the wishlist,
+    // and a prices-only run has no details phase (batchRefreshPlan).
+    const { priceTargets, detailTargets, delegated, runnable } = batchRefreshPlan(
+      targets,
+      pricesOnly
+    );
+    if (isBatchRefreshingRef.current || !runnable) return false;
     isBatchRefreshingRef.current = true;
     setIsBatchRefreshing(true);
     let release: (() => void) | undefined;
@@ -625,11 +626,11 @@ export default function App() {
       if (!localReader && (desktopReachable || (!driveBackend && (await checkDesktop())))) {
         setActiveOperation({
           setId: 'Bulk',
-          message: `Refreshing ${(pricesOnly ? priceTargets : targets).length} sets on your PC (its own browser, no AI). This can take a while...`,
+          message: `Refreshing ${delegated.length} sets on your PC (its own browser, no AI). This can take a while...`,
         });
         const outcome = await delegateRefresh(
           pricesOnly ? 'prices' : 'all',
-          (pricesOnly ? priceTargets : targets).map((s) => s.id)
+          delegated.map((s) => s.id)
         );
         if (outcome === 'done') return true;
         if (outcome === 'failed')

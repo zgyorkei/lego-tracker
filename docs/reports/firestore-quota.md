@@ -255,3 +255,32 @@ _Cheap and owned by the kit: do it after FIX-2 and FIX-1._
 - The allowlist rule read (`firestore.rules:19-24`): it costs 1 read per request, but removing it needs custom claims or an Admin SDK, and this app has neither by design. Accepted.
 - Everything under "not examined" in section 2.
 - The numbers are estimates. The console screenshot turns them into facts and may reorder the picks above.
+
+## 11. Measured since: when the quota actually ran out, and what spent it (LT.REFRESH-STRIP.429, 24 Dec 2026)
+
+This section is in the Markdown copy only; `firestore-quota.html` is the 22 Dec report and is not changed.
+
+**The measurement.** The lt-prices service log (desktop-kit's `service/logs`, times in UTC) shows the day's quota going out at these times. The quota resets at 08:00 UTC (midnight in Los Angeles), so the hours are counted from there, and an hourly rate is 50,000 reads over those hours.
+
+| Day (UTC) | Quota out at about | Hours after the 08:00 reset | Reads an hour if all 50,000 went in that time |
+| --- | --- | --- | --- |
+| 19 Dec | 17:20 | 9.3 | about 5,400 |
+| 20 Dec | 17:20 | 9.3 | about 5,400 |
+| 21 Dec | 18:20 | 10.3 | about 4,800 |
+| 22 Dec | 16:32 | 8.5 | about 5,900 |
+| 23 Dec | 21:35 | 13.6 | about 3,700 |
+
+So the project spent **3,700 to 5,900 reads an hour, steadily**, from the reset until it ran out. The model in sections 1 and 5 says about **410 an hour** on a quiet day (9,900 a day) and about 1,200 an hour on a heavy day (28,900). The measured rate is 3 to 14 times the model, so something not in the model spent most of the quota. **Caveat:** the quota is the project's (`gen-lang-client-0093247413`), not this service's; the log shows when it ran out, not who spent it. Only lego-tracker's `desktop-kit.app.json` names that project among the repositories in `C:/git_personal`, so another consumer is unproven, not ruled out.
+
+**The most likely multiplier (reasoned, not proven): stale pending refresh requests, re-read by every poll.** The request worker asks Firestore for the account's `refreshRequests` with `status == pending` on each poll, and a query is billed per document it returns. A request the website made and nobody claimed or cancelled stayed `pending` for ever: the service only claimed fresh ones, and the page cancels an unclaimed request itself only while that page is open and the write is accepted (it is not, while the quota is out). Each stale document was then read again by every poll. With the old 15 s poll (240 polls an hour, the code the running service still had) that is K x 240 reads an hour, and 3,700 to 5,900 an hour means **K of about 15 to 25 stale pending documents**, a count that website hand-offs from several days could well reach. It also feeds itself: when the quota is out the page's cancel is refused, so the pile does not shrink. K is not known (the Firebase console, or the meter below, would show it).
+
+**What changed (this item):**
+
+- **`service/worker.ts` `closeStale`.** A pending request that is too old to claim (`shouldClaim` false) is ended as `cancelled` with a version precondition (so a request another side just claimed is left alone), at most 50 a poll (`CLOSE_AT_MOST`), and the day's `daily-<uid>-<day>` requests are left to `service/refresh.ts` (`DAILY_PREFIX`). After the first poll K is 0, so a poll costs 1 read: at the 60 s poll that is **1,440 reads a day instead of K x 1,440** (28,800 at K = 20). Nothing is closed while the quota is out (the poll does not run), and each close is one write, once per document.
+- **`service/readMeter.ts`.** The service counts its own reads by collection (`onRead` in `service/firestoreRest.ts`: a get is 1, found or not; a query is one per document, or 1 when empty; a refused call is not counted), per quota period (it starts again at each 08:00 UTC reset), puts the tally in `/status` as `reads` and writes it to the log when the quota runs out (a line of the form "this service has read <total> documents since <time> (<collection> <n>, ..., other <n>)", the four biggest collections named). It is a count of what this service asked for, not Firestore's bill: the website, other PCs and other apps in the project are not in it. The next time the quota runs out the log answers whether this service was the spender, and which collection.
+
+**The strip.** The same quota explains the failure that started this item. The refresh strip's Refresh now asked the service to run, and the service's run **reads the whole account** over REST (`where sets userId`, N documents, plus the account and `userSettings`) and is refused with 429 when the free reads are out. Update All reads nothing new (the sets are loaded in the page) and writes through the SDK, which keeps the writes and sends them when Firestore accepts them. The strip now runs Update All's own path (`handleBatchRefresh` over the planned sets, prices only), so it costs no read of its own and fails where Update All does not; the service's Refresh now remains only for a page with no planned sets.
+
+**The missed 04:00 run (the retry).** `service/refresh.ts` already keeps a daily run the quota stops as `missedDaily` (FIX-8; the day is known from the start of the run, so even a 429 on its first read is recorded) and `lt-prices` makes it up once after the 08:00 UTC reset, while that refresh day is still today (`catchUpDaily`, a 60 s timer that reads nothing from Firestore while it waits). `service/refreshQuota.test.ts` covers it, including the quota being out at the start. The 24 Dec run was not recovered because the service then running was module code from before FIX-8 (it kept no `missedDaily`), and a manual run later overwrote `lastRun`; after the reset, Refresh now on the page does the day.
+
+**Which build is live.** `GET /api/version` and the footer marker (Version row in Storage settings) show the commit a deployment was built from (`lib/buildInfo.ts`, set by Vercel's `VERCEL_GIT_COMMIT_SHA`). Before this item nothing showed it; GitHub's deployments API listed the Production deployment of `9d2c91f` as `success` at 2026-12-23T11:01:55Z, read from the API, not from the live site.

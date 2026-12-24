@@ -93,7 +93,9 @@ export const openPricesStore = (
     token: target.token,
     ...(fetchImpl ? { fetch: fetchImpl } : {}),
     ...(quota ? { quota } : {}),
-    ...(meter ? { onRead: (collection: string, documents: number) => meter.add(collection, documents) } : {}),
+    ...(meter
+      ? { onRead: (collection: string, documents: number) => meter.add(collection, documents) }
+      : {}),
   });
 
 /**

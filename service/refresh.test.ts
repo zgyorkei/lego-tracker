@@ -396,7 +396,11 @@ describe('the local service refresh job', () => {
 
   it("carries the service's own read tally in its status when it keeps one, and not otherwise", async () => {
     const mem = memoryStore();
-    const tally = { since: NOW.toISOString(), total: 3, by: [{ collection: 'sets', documents: 3 }] };
+    const tally = {
+      since: NOW.toISOString(),
+      total: 3,
+      by: [{ collection: 'sets', documents: 3 }],
+    };
     const make = (reads?: () => typeof tally) =>
       createRefreshJob({
         store: () => mem.store,

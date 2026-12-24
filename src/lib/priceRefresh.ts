@@ -145,6 +145,29 @@ export const needsPriceRefresh = (set: { status?: LegoSet['status'] }): boolean 
 export const setsToPrice = <T extends { status?: LegoSet['status'] }>(sets: T[]): T[] =>
   sets.filter(needsPriceRefresh);
 
+/**
+ * What the page's batch refresh covers (App.tsx `handleBatchRefresh`): Update All
+ * runs the details phase over every target and the price phase over the planned
+ * ones; the refresh strip's Refresh now (LT.REFRESH-STRIP.429) is `pricesOnly`,
+ * which has no details phase, and a run with nothing to read does not start.
+ * `delegated` is the sets a hand-off to a PC names: the planned ones for a
+ * prices-only run, every target otherwise (the 'all' kind keeps purchased sets
+ * for the details phase).
+ */
+export const batchRefreshPlan = <T extends { status?: LegoSet['status'] }>(
+  targets: T[],
+  pricesOnly: boolean
+): { priceTargets: T[]; detailTargets: T[]; delegated: T[]; runnable: boolean } => {
+  const priceTargets = setsToPrice(targets);
+  const delegated = pricesOnly ? priceTargets : targets;
+  return {
+    priceTargets,
+    detailTargets: pricesOnly ? [] : targets,
+    delegated,
+    runnable: delegated.length > 0,
+  };
+};
+
 /** The 04:00 run: the planned sets of the whole account, whatever view is open. */
 export const dailyTargets = <T extends { status?: LegoSet['status'] }>(sets: T[]): T[] =>
   setsToPrice(sets);

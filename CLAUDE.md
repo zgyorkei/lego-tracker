@@ -150,8 +150,22 @@ not held to the rules and that check is the authorisation; an id that does not e
 is skipped, not a failure. The daily run and Refresh now still read all the account's
 sets with one query. The website shows it (`useRefreshService`,
 `ServiceRefreshPanel`): the progress of a run under way ("Refreshing prices:
-12 of 64") or the last run and how it went, with Refresh now on the lease
-holder. The panel never names the PC that ran or runs the refresh (the user:
+12 of 64") or the last run and how it went, with Refresh now. **Refresh now
+runs Update All's own path in the page, not the service**
+(LT.REFRESH-STRIP.429): `handleBatchRefresh({ targets, pricesOnly: true })` in
+`App.tsx` over `setsToPrice(activeSets)`, handed to the panel as `pageRefresh`
+(`StripPageRefresh`, `src/lib/localService.ts`). The service's run reads the whole
+account (`where sets userId`: N reads, plus the account and `userSettings`) over REST
+and is refused with 429 when Firestore's free reads are out; Update All reads
+nothing new (the sets are loaded) and writes through the SDK, which keeps the
+writes and sends them later, so the strip costs no read of its own and works
+where Update All does. `batchRefreshPlan` (`src/lib/priceRefresh.ts`) is the one
+rule for what each path covers (prices only skips the details, figure and image
+steps); `src/stripWiring.test.ts` reads `App.tsx` for the wiring. The service's
+POST `/refresh` is the strip's way only when the page has no planned sets (and
+Demo Mode has no strip). The strip's line is the newer of the page's run and the
+service's last run (`stripRunLine`), so an old service failure does not stay
+on it. The panel never names the PC that ran or runs the refresh (the user:
 the machine is irrelevant); `ServiceLastRun.machine` and
 `ServiceRefreshStatus.machine` stay in the service's own data but no page text
 reads them (`ServiceRefreshPanel.test.ts` asserts it). `npm run test:service-browser` runs
@@ -454,7 +468,14 @@ exclusive.
   `RefreshJob.runRequest` claims one only when its turn
   in the one-browser queue comes (a single write on the version it read,
   the REST form of the transaction), so a busy service lets the website
-  fall back at 90 s like a busy desktop. Details go through
+  fall back at 90 s like a busy desktop. **A poll reads every pending request
+  there is, so a stale one costs a read every poll for ever:** `closeStale`
+  (`service/worker.ts`, LT.REFRESH-STRIP.429) ends a pending request too old to
+  claim as `cancelled` (version precondition, so a request another side just
+  claimed is left alone; at most `CLOSE_AT_MOST` = 50 a poll; the day's `daily-`
+  ids are left to `service/refresh.ts`), which an idle poll then reads as 1
+  read. Measured exhaustion times and the reasoning are in
+  `docs/reports/firestore-quota.md` section 11. Details go through
   `setDetailsViaBrowser` / `minifiguresViaBrowser` / `scrapeSetImages`
   (the routes' browser path) and `detailsRefreshWrites`
   (`src/lib/detailsRefresh.ts`, shared with App), and set writes keep to
@@ -491,6 +512,29 @@ exclusive.
   one in `App.tsx`, gated on `isDesktopApp`, went with the Electron app,
   LT.FIRESTORE-QUOTA.FIX-9). The web app refreshes only when asked, so it does
   not spend Gemini quota per open tab.
+- **The lt-prices service counts its own Firestore reads**
+  (LT.REFRESH-STRIP.429, `service/readMeter.ts`): `createFirestoreRest`'s
+  `onRead` hook reports each answered read by collection (a get is 1, found or
+  not; a query one per document, or 1 when empty; a refused call not counted),
+  the meter keeps them per quota period (it starts again at each reset, with
+  `nextQuotaReset`), `/status` carries them as `reads`, and the service logs the
+  tally when the quota runs out. It counts what this service asked for, not
+  Firestore's bill (the website, other PCs and other apps in the project are not
+  in it). Any new read path in `service/` goes through `FirestoreRest`, so it is
+  counted without more code.
+- **A deployed copy says which commit it is** (LT.REFRESH-STRIP.429): the page
+  shows `Build <short hash>, <time>` at the foot of the main view
+  (`BuildMarker`, `LiveBuildMarker`) and as the Version row in
+  `WebStorageDialog`, from `__BUILD_COMMIT__` / `__BUILD_TIME__` that
+  `vite.config.ts` defines at build time (`commitFromEnv` in `lib/buildInfo.ts`:
+  Vercel's `VERCEL_GIT_COMMIT_SHA`, else `GITHUB_SHA`, else the checkout's
+  `git rev-parse HEAD`; a dev server says `dev`). `GET /api/version` (no-store,
+  in `lib/server-api.ts` so Vercel and `server.ts` both have it) answers the
+  commit the server was deployed from, and `compareBuilds` marks a page whose
+  bundle differs from its server (a stale installed copy), never a dev build.
+  Check a deployment against origin/main by comparing that hash with
+  `git rev-parse --short origin/main`. Keep it in step with a new hosting
+  environment's variable in `commitFromEnv`.
 - **A purchased set (`status: 'ordered'`) is never priced.** One rule,
   `needsPriceRefresh` (`src/lib/priceRefresh.ts`, with `setsToPrice`,
   `dailyTargets` and `requestTargets`), behind every price read: the service's
