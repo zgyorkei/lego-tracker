@@ -1,11 +1,34 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
+import { execFileSync } from 'child_process';
 import { existsSync } from 'fs';
 import path from 'path';
 import { pwa } from 'pwa-kit/vite';
 import { defineConfig, loadEnv, type PluginOption } from 'vite';
 import pwaConfig from './pwa.config';
+import { commitFromEnv } from './lib/buildInfo';
 import { CLIENT_ENV_PREFIXES, ENV_NAMES, readEnv } from './lib/envSettings';
+
+/**
+ * The commit a build is made from: the host's own (Vercel, GitHub Actions), else the
+ * checkout's HEAD, else 'unknown'. Shown on the page (src/lib/build.ts) so a deployed
+ * copy can be checked against origin/main.
+ */
+function buildCommit(): string {
+  const fromEnv = commitFromEnv(process.env);
+  if (fromEnv) return fromEnv;
+  try {
+    return (
+      execFileSync('git', ['rev-parse', 'HEAD'], {
+        cwd: __dirname,
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'ignore'],
+      }).trim() || 'unknown'
+    );
+  } catch {
+    return 'unknown';
+  }
+}
 
 /**
  * Stops a website build that has nowhere to keep sets: it would deploy fine
@@ -37,6 +60,11 @@ export default defineConfig(({ command, mode }) => {
   return {
     // Only these prefixes reach the page: VITE_* and the client id's other name.
     envPrefix: CLIENT_ENV_PREFIXES,
+    // Which commit this bundle is (a dev server is 'dev'); see src/lib/build.ts.
+    define: {
+      __BUILD_COMMIT__: JSON.stringify(command === 'build' ? buildCommit() : 'dev'),
+      __BUILD_TIME__: JSON.stringify(new Date().toISOString()),
+    },
     // The PWA (manifest, head tags, precaching worker) is built from pwa.config.ts.
     plugins: [
       react(),

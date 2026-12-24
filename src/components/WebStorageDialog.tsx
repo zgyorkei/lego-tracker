@@ -1,4 +1,5 @@
 import { Modal } from './Modal';
+import { BUILD_LABEL } from '../lib/build';
 import type { DataSource, SourcePreference } from '../lib/dataSource';
 import { newestPriceRefresh, shortWhen } from '../lib/storageSummary';
 import type { LegoSet } from '../types';
@@ -53,6 +54,8 @@ export function WebStorageDialog(p: Props) {
           <dd>{p.signedIn ? p.sets.length : 'not signed in'}</dd>
           <dt className="font-bold">Prices refreshed</dt>
           <dd>{newest === null ? 'not yet' : shortWhen(newest)}</dd>
+          <dt className="font-bold">Version</dt>
+          <dd className="font-mono text-xs">{BUILD_LABEL}</dd>
           {p.source === 'firestore' && p.projectId && (
             <>
               <dt className="font-bold">Firebase project</dt>

@@ -13,6 +13,7 @@ import { createTesco } from './tesco.js';
 import { createAlza, type AlzaMemory, type AlzaPrice } from './alza.js';
 import { builtInLookupOf, type BuiltInLookup } from './priceSources.js';
 import { SET_NUMBER_RE } from './setNumber.js';
+import { commitFromEnv } from './buildInfo.js';
 import {
   LAST_CHANCE_TTL_MS,
   LAST_CHANCE_USER_AGENT,
@@ -2229,6 +2230,13 @@ Return ONLY a JSON object mapping each set number to its image URL. Example form
       return { status: r.status, body: typeof r.data === 'string' ? r.data : '' };
     });
   const lastChance = createLastChanceCache(() => readLastChance(lastChanceFetcher));
+  // Which commit this deployment was built from (LT.REFRESH-STRIP.429), so a deployed website can be
+  // checked against origin/main and an installed copy's own bundle against its server. Vercel sets the
+  // variable; a local server answers null. Never cached: the point is the current answer.
+  app.get('/api/version', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ commit: commitFromEnv(process.env) });
+  });
   app.get('/api/last-chance', async (_req, res) => {
     try {
       const { setNumbers, readAt } = await lastChance.get();

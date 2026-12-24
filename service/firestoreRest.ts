@@ -55,6 +55,13 @@ export interface FirestoreRestOptions {
    * FirestoreQuotaError, whose message says when the quota is back.
    */
   quota?: QuotaMemory;
+  /**
+   * Told how many documents each answered read cost, by the collection read (LT.REFRESH-STRIP.429):
+   * a get is one read (found or not), a query one per document it returns and one when it returns
+   * none, which is how Firestore bills them. A refused call is not counted. It is how the service
+   * says, in its log, what it spent of the free daily reads (service/readMeter.ts).
+   */
+  onRead?: (collection: string, documents: number) => void;
 }
 
 /** A JSON value in Firestore's REST form. Undefined fields of a map are left out, as the SDK leaves them out. */
@@ -162,8 +169,10 @@ export function createFirestoreRest(o: FirestoreRestOptions): FirestoreRest {
       const r = await call('GET', `${base}/${segments(p)}`);
       const e = errorOf(r);
       // A missing document is NOT_FOUND; a missing database says "does not exist" and is an error.
-      if (r.status === 404 && e.status === 'NOT_FOUND' && !/does not exist/i.test(e.message))
+      if (r.status === 404 && e.status === 'NOT_FOUND' && !/does not exist/i.test(e.message)) {
+        o.onRead?.(p.split('/')[0], 1);
         return null;
+      }
       if (
         r.status !== 200 ||
         !r.json ||
@@ -171,6 +180,7 @@ export function createFirestoreRest(o: FirestoreRestOptions): FirestoreRest {
         typeof r.json.updateTime !== 'string'
       )
         throw refused('read', r);
+      o.onRead?.(p.split('/')[0], 1);
       return docOf(r.json);
     },
 
@@ -187,7 +197,9 @@ export function createFirestoreRest(o: FirestoreRestOptions): FirestoreRest {
         },
       });
       if (r.status !== 200 || !Array.isArray(r.json)) throw refused('query', r);
-      return r.json.flatMap((row) => (row?.document ? [docOf(row.document)] : []));
+      const docs = r.json.flatMap((row) => (row?.document ? [docOf(row.document)] : []));
+      o.onRead?.(collection, Math.max(1, docs.length));
+      return docs;
     },
 
     async commit(writes) {

@@ -21,6 +21,7 @@ import { useSets } from './hooks/useSets';
 import { useSession } from './hooks/useSession';
 import { WebStorageDialog } from './components/WebStorageDialog';
 import { ServiceRefreshPanel } from './components/ServiceRefreshPanel';
+import { LiveBuildMarker } from './components/BuildMarker';
 import { usePlannedList } from './hooks/usePlannedList';
 import { useRetiringWatch } from './hooks/useRetiringWatch';
 import { useTrayService } from './hooks/useTrayService';
@@ -1501,6 +1502,7 @@ export default function App() {
             )}
           </>
         )}
+        <LiveBuildMarker />
       </main>
 
       {/* Replaces the blocking window.alert() calls that previously served as

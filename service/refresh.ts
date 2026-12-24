@@ -32,6 +32,7 @@ import { isScraperUnavailable } from '../lib/scraperErrors.js';
 import { mapWithConcurrency } from '../lib/server-api.js';
 import { SET_NUMBER_RE } from '../lib/setNumber.js';
 import { quotaDay } from '../src/lib/dailyRun';
+import type { ReadTally } from './readMeter';
 import {
   detailsRefreshWrites,
   wantsMinifigures,
@@ -130,6 +131,11 @@ export interface RefreshStatus {
   quota: { until: string; text: string } | null;
   /** The day's run the quota stopped, which runs once after the reset. */
   missedDaily: { day: string; until: string } | null;
+  /**
+   * What this service has read from Firestore since the quota last reset, by collection
+   * (service/readMeter.ts): its own share of the free 50,000 reads, for whoever looks at /status.
+   */
+  reads?: ReadTally;
 }
 
 export interface RefreshDeps {
@@ -140,6 +146,8 @@ export interface RefreshDeps {
    * Firestore store, service/firestoreRest.ts). Without it a quota failure is any other.
    */
   quota?: QuotaMemory;
+  /** This service's own count of what it read since the quota last reset (service/readMeter.ts). */
+  reads?: () => ReadTally;
   /** The sets' market prices from the sources, as POST /api/prices-batch answers (lib/server-api.ts). */
   prices: (setNumbers: string[], sources: PriceSource[]) => Promise<Record<string, MarketPrices>>;
   /** For the website's requests that ask for set details. */
@@ -754,6 +762,7 @@ export function createRefreshJob(deps: RefreshDeps) {
           missedDaily && missedDaily.day === quotaDay(now())
             ? { day: missedDaily.day, until: missedDaily.until }
             : null,
+        ...(deps.reads ? { reads: deps.reads() } : {}),
       };
     },
     /**

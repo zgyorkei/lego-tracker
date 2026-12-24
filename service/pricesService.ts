@@ -33,6 +33,7 @@ import { isValidDocId } from '../lib/data/ids.js';
 import { createQuotaMemory, type QuotaMemory } from '../src/lib/quotaReset';
 import type { MarketPrices } from '../src/types';
 import { createFirestoreRest, type FirestoreRest } from './firestoreRest';
+import { createReadMeter, type ReadMeter } from './readMeter';
 import {
   DATABASE_VARIABLE,
   KEY_VARIABLE,
@@ -83,7 +84,8 @@ export const pricesFirestore = (
 export const openPricesStore = (
   target: FirestoreTarget,
   fetchImpl?: typeof fetch,
-  quota?: QuotaMemory
+  quota?: QuotaMemory,
+  meter?: ReadMeter
 ): FirestoreRest =>
   createFirestoreRest({
     projectId: target.projectId,
@@ -91,6 +93,7 @@ export const openPricesStore = (
     token: target.token,
     ...(fetchImpl ? { fetch: fetchImpl } : {}),
     ...(quota ? { quota } : {}),
+    ...(meter ? { onRead: (collection: string, documents: number) => meter.add(collection, documents) } : {}),
   });
 
 /**
@@ -198,12 +201,16 @@ export function startPrices(ctx: ServiceContext, env: Env = process.env, fetchIm
     },
     fetchImpl ? { fetch: fetchImpl } : {}
   );
+  // What this service reads, by collection, since the last reset: said when the quota runs out, so the
+  // log shows how much of the day's free reads were this service's (the console is the only other place).
+  const meter = createReadMeter();
   // The free quota being used up: one memory for the store, the worker and the job, said once in the
   // log and in the status line when it changes (the host shows the line beside the service).
   const quota = createQuotaMemory({
     onChange: (state) => {
       if (state) {
         ctx.log.warn(`prices: ${state.text}; nothing is read or written until then`);
+        ctx.log.info(`prices: ${meter.line()}`);
         ctx.status(state.text);
       } else {
         ctx.log.info('prices: the Firebase quota is back');
@@ -215,7 +222,7 @@ export function startPrices(ctx: ServiceContext, env: Env = process.env, fetchIm
   const storeOf = (): FirestoreRest => {
     if (!target) throw new Error(problem);
     // The key file's or the lease's service account: only the kit reads the key file, to sign in.
-    store ??= openPricesStore(target, fetchImpl, quota);
+    store ??= openPricesStore(target, fetchImpl, quota, meter);
     return store;
   };
 
@@ -232,6 +239,7 @@ export function startPrices(ctx: ServiceContext, env: Env = process.env, fetchIm
   const job = createRefreshJob({
     store: storeOf,
     quota,
+    reads: meter.tally,
     prices: async (setNumbers, sources) =>
       (await batchMarketPrices(setNumbers, sources, { scraper, alzaMemory })) as Record<
         string,

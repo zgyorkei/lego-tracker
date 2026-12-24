@@ -394,6 +394,24 @@ describe('the local service refresh job', () => {
     await expect(job.runDaily()).rejects.toThrow(NO_ACCOUNT);
   });
 
+  it("carries the service's own read tally in its status when it keeps one, and not otherwise", async () => {
+    const mem = memoryStore();
+    const tally = { since: NOW.toISOString(), total: 3, by: [{ collection: 'sets', documents: 3 }] };
+    const make = (reads?: () => typeof tally) =>
+      createRefreshJob({
+        store: () => mem.store,
+        prices: vi.fn(),
+        machine: { id: 'm1', name: 'PC' },
+        dataDir,
+        log: { info: vi.fn(), warn: vi.fn() },
+        env: { [UID_VARIABLE]: 'user1' },
+        now: () => NOW,
+        ...(reads ? { reads } : {}),
+      });
+    expect((await make(() => tally).status()).reads).toEqual(tally);
+    expect('reads' in (await make().status())).toBe(false);
+  });
+
   it('takes the account from BRICK_TRACKER_UID over the one the app named', async () => {
     const { job, prices } = setup(
       { ...sets(1), 'sets/e0': { userId: 'fromEnv', setNumber: '20000', name: 'Env set' } },
