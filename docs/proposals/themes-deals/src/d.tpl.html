@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Choice D: A shelf of line tiles and a Deals dashboard | Brick Tracker</title>
+<style>
+/*COMMON_CSS*/
+.shelf{display:grid;grid-template-columns:repeat(auto-fill,minmax(134px,1fr));gap:10px;margin-bottom:16px}
+.tile{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:0 10px 8px;min-height:66px;border:3px solid #000;border-radius:10px;background:#fff;box-shadow:3px 3px 0 #000;text-align:left;overflow:hidden}
+.tile .band{display:block;height:9px;margin:0 -10px 6px;width:calc(100% + 20px);border-bottom:2px solid #000}
+.tile b{font-size:11px;font-weight:900;text-transform:uppercase;line-height:1.15}
+.tile .n{font-size:11px;font-weight:700;color:#4b5563}
+.tile .tb{position:absolute;right:6px;top:15px;background:var(--red);color:#fff;border-radius:999px;font-size:9px;font-weight:900;padding:1px 6px;border:1.5px solid #fff}
+.tile.on{background:var(--yellow);transform:translate(2px,2px);box-shadow:1px 1px 0 #000}
+.tile.z{opacity:.45}
+.tile.dealt{background:var(--deal);color:#fff;border-color:#000}
+.tile.dealt .n{color:#fee2e2}
+.tile.dealt .big{font-size:22px;font-weight:900;line-height:1}
+.tile.dealt.on{background:#991b1b;transform:translate(2px,2px);box-shadow:1px 1px 0 #000}
+.phone .shelf{display:flex;overflow-x:auto;gap:8px;padding:2px 2px 10px;margin:0 -2px 6px}
+.phone .tile{flex:none;width:112px}
+.dash{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:18px;align-items:end;background:#fff;border:3px solid #000;border-radius:12px;box-shadow:5px 5px 0 #000;padding:16px 18px;margin-bottom:18px}
+.phone .dash{grid-template-columns:1fr;gap:10px;padding:12px}
+.dash .big{font-size:44px;font-weight:900;line-height:1;letter-spacing:-.03em;color:var(--deal)}
+.dash .big small{font-size:14px;font-weight:900;color:#4b5563;letter-spacing:0}
+.dash .cap{font-size:12px;font-weight:700;color:#4b5563;margin:4px 0 10px}
+.dash .cap b{color:#111}
+.dash input[type=range]{width:100%;accent-color:var(--deal);height:26px}
+.dash .ticks{display:flex;justify-content:space-between;font-size:10px;font-weight:800;color:#9ca3af;text-transform:uppercase}
+.hist{display:flex;align-items:flex-end;gap:6px;height:92px;border-bottom:3px solid #000;padding:0 2px}
+.hist .col{flex:1;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:3px;min-width:0}
+.hist .bar2{width:100%;border:2px solid #000;border-bottom:0;border-radius:4px 4px 0 0;background:#d1d5db;min-height:2px}
+.hist .bar2.hot{background:var(--deal)}.hist .bar2.part{background:linear-gradient(90deg,#d1d5db 50%,var(--deal) 50%)}
+.hist .col span{font-size:10px;font-weight:900}
+.hlabels{display:flex;gap:6px;padding:3px 2px 0;font-size:9px;font-weight:800;color:#6b7280}
+.hlabels span{flex:1;text-align:center}
+.dash .hcap{font-size:10px;font-weight:900;text-transform:uppercase;color:#6b7280;margin-bottom:6px}
+</style>
+</head>
+<body>
+<div class="page">
+<!--NAV-->
+
+<section class="panel">
+  <h1>Choice D: a shelf of line tiles, and a Deals dashboard</h1>
+  <p>The shelf is the new way around. A row of <b>tiles above the list</b>: the first is the red <b>Deals</b> tile, then one tile per <b>product line</b> with how many sets it holds and a red badge for the deals inside it. Tap a line to narrow the list, tap Deals for the <b>dashboard</b>: one big percentage with a slider, a small histogram of how your planned sets are discounted, and the deals as cards that carry their own percentage stepper.</p>
+  <p>The status bar (All / Planned / Purchased) is unchanged. The filter is called <b>Product line</b> and its tiles say "line", never "Themes", which stays the palette button for the app's look.</p>
+  <div class="try"><span>Try on both screens:</span>
+    <button data-set-global="15">Global 15%</button><button data-set-global="20">Global 20%</button><button data-set-global="25">Global 25%</button><button data-set-global="30">Global 30%</button><button data-reset-own>Reset the own percentages</button>
+  </div>
+</section>
+
+<figure>
+  <figcaption>PC layout (the app's 72rem width, same in the Chrome app): the Deals dashboard</figcaption>
+  <div class="screen" id="desk"></div>
+</figure>
+
+<div class="row2">
+  <figure>
+    <figcaption>Phone layout (390 px): the shelf scrolls sideways</figcaption>
+    <div class="screen phone" id="phone"></div>
+  </figure>
+  <section class="panel">
+    <h2>How choice D behaves</h2>
+    <ul>
+      <li><span class="ab">a</span><b>Line filter:</b> the tiles. A tile shows the line's colour band, its name, the number of sets in it and a red badge with its deals. Tap one to narrow the list (and the Deals dashboard) to that line; tap it again, or "All" in the status bar, to clear. The empty ones fade. On the phone the shelf is one scrolling row above the cards.</li>
+      <li><span class="ab">b</span><b>Deals:</b> the red tile with the count. It opens the dashboard: the slider sets the global percentage and the histogram shows how many planned sets sit at each discount (the red bars are the ones that qualify), then the deals as cards, best first, each with a corner flag.</li>
+      <li><span class="ab">c</span><b>The global percentage</b> is the big number and its slider (drag the slider, or type it in the field under it). <b>A set's own percentage</b> is edited right on its card in the dashboard: "Deal at [&minus;] 25 [+] %" which turns violet when it is the set's own, with "Use global 20%" to drop it. Outside the dashboard a set with its own value carries a violet pinned chip.</li>
+      <li><b>Try it:</b> drag the slider from 20% to 12%: the histogram turns more bars red and the cards fill in. Barad-d&ucirc;r keeps its own 30% and is judged by that.</li>
+    </ul>
+  </section>
+</div>
+
+<div class="two">
+  <section class="panel pros"><h2>Good</h2>
+    <ul><li>The only design where the lines and the deals are one picture: each tile tells how many deals are in that line.</li>
+    <li>The slider with the histogram makes choosing the percentage a decision you can see (how many sets pass at 12%, at 25%).</li>
+    <li>Editing a set's own percentage happens on its card, no dialog.</li></ul></section>
+  <section class="panel cons"><h2>Less good</h2>
+    <ul><li>The shelf takes two rows on a PC (about 140 px) above the list before the first card; it could be made collapsible.</li>
+    <li>The slider is coarse for a precise number, so there is also a typed field, and the dashboard is a bigger piece of new UI than the other three.</li>
+    <li>Tile colours add ten more colours to a screen that already uses yellow, blue, green and red for status.</li></ul></section>
+</div>
+
+<!--FOOT-->
+</div>
+
+<script>
+/*COMMON_JS*/
+const cfg = {
+  ui: { tab: 'all', line: null, view: 'deals' },
+  main: (ctx) => view(ctx),
+  bottom: (ctx) => LT.bottom(ctx.ui.view === 'deals' ? null : ctx.ui.tab, LT.counts(ctx.ui.line), false),
+  act: (a, el, ctx) => {
+    if (a === 'deals-open') { ctx.ui.view = 'deals'; ctx.redraw(); ctx.scrollTop(); }
+  },
+  input: (t, ctx) => {
+    if (t.matches('[data-slider]')) { LT.S.global = Math.max(1, Math.min(60, Number(t.value))); paint(ctx); }
+  },
+  change: (t, ctx) => {
+    if (t.matches('[data-slider]')) { LT.S.global = Math.max(1, Math.min(60, Number(t.value))); LT.changed(); }
+  },
+};
+function shelf(ctx) {
+  const tab = ctx.ui.view === 'deals' ? 'planned' : ctx.ui.tab;
+  const dealsAll = LT.counts(null).deals;
+  const tiles = LT.LINES.map((l) => {
+    const n = LT.lineCount(l.k, tab === 'all' ? 'all' : tab), d = LT.lineCount(l.k, 'deals');
+    return '<button type="button" class="tile' + (ctx.ui.line === l.k ? ' on' : '') + (n ? '' : ' z') + '" data-act="line" data-k="' + (ctx.ui.line === l.k ? '' : l.k) + '"><i class="band" style="background:' + l.color + '"></i><b>' + LT.esc(l.label) + '</b><span class="n">' + n + (n === 1 ? ' set' : ' sets') + '</span>' + (d ? '<span class="tb">' + d + (d === 1 ? ' deal' : ' deals') + '</span>' : '') + '</button>';
+  }).join('');
+  return '<div class="shelf" aria-label="Product line"><button type="button" class="tile dealt' + (ctx.ui.view === 'deals' ? ' on' : '') + '" data-act="deals-open"><i class="band" style="background:#fff"></i><span class="big">' + dealsAll + '</span><span class="n">Deals, at least ' + LT.S.global + '%</span></button>' + tiles + '</div>';
+}
+const BUCKETS = [[0, 5], [5, 10], [10, 15], [15, 20], [20, 25], [25, 30], [30, 99]];
+function hist(ctx) {
+  const planned = LT.visible('planned', ctx.ui.line), g = LT.S.global;
+  const counts = BUCKETS.map(([a, b]) => planned.filter((s) => LT.disc(s) >= a && LT.disc(s) < b).length);
+  const max = Math.max(1, ...counts);
+  return '<div class="hist">' + BUCKETS.map(([a, b], i) => '<div class="col"><span>' + counts[i] + '</span><div class="bar2' + (a >= g ? ' hot' : g > a && g < b ? ' part' : '') + '" style="height:' + Math.round((counts[i] / max) * 62) + 'px"></div></div>').join('') + '</div>' +
+    '<div class="hlabels">' + BUCKETS.map(([a, b]) => '<span>' + (b === 99 ? a + '+' : a + '-' + b) + '</span>').join('') + '</div>';
+}
+function dashHtml(ctx) {
+  const line = ctx.ui.line, planned = LT.visible('planned', line), deals = LT.visible('deals', line), own = planned.filter(LT.hasOwn).length;
+  return '<div class="dash" data-dash><div><div class="big"><span data-val>' + LT.S.global + '</span><small>% below lego.com</small></div>' +
+    '<div class="cap" data-cap><b>' + deals.length + '</b> of ' + planned.length + ' planned sets' + (line ? ' in ' + LT.esc(LT.lineOf(line).label) : '') + ' pass' + (own ? ' (' + own + ' judged by their own percentage)' : '') + '.</div>' +
+    '<input type="range" min="1" max="60" step="1" value="' + LT.S.global + '" data-slider aria-label="Global deal percentage"><div class="ticks"><span>1%</span><span>20%</span><span>40%</span><span>60%</span></div>' +
+    '<div style="margin-top:8px;font-size:12px;font-weight:800">Or type it: ' + LT.globalStep() + '</div></div>' +
+    '<div><div class="hcap">Planned sets by discount below lego.com (red: at or above the global percentage)</div><div data-hist>' + hist(ctx) + '</div></div></div>';
+}
+function paint(ctx) {
+  const d = ctx.root.querySelector('[data-dash]');
+  if (!d) return;
+  const line = ctx.ui.line, planned = LT.visible('planned', line), deals = LT.visible('deals', line), own = planned.filter(LT.hasOwn).length;
+  d.querySelector('[data-val]').textContent = LT.S.global;
+  d.querySelector('[data-cap]').innerHTML = '<b>' + deals.length + '</b> of ' + planned.length + ' planned sets' + (line ? ' in ' + LT.esc(LT.lineOf(line).label) : '') + ' pass' + (own ? ' (' + own + ' judged by their own percentage)' : '') + '.';
+  d.querySelector('[data-hist]').innerHTML = hist(ctx);
+  const g = d.querySelector('[data-g]'); if (g) g.value = LT.S.global;
+}
+function view(ctx) {
+  const line = ctx.ui.line;
+  if (ctx.ui.view === 'deals') {
+    const list = LT.visible('deals', line);
+    return shelf(ctx) + dashHtml(ctx) + '<div class="cards">' + (list.length ? list.map((s) => LT.card(s, { line: !line, pct: 'none', flag: true, mini: true })).join('') : '<div class="empty">No planned set' + (line ? ' in ' + LT.esc(LT.lineOf(line).label) : '') + ' passes ' + LT.S.global + '%. Drag the slider down.</div>') + '</div>';
+  }
+  const tab = ctx.ui.tab, cnt = LT.counts(line), list = LT.visible(tab, line);
+  const body = list.length ? list.map((s) => LT.card(s, { line: !line, pct: 'own' })).join('') : '<div class="empty">No sets here. <button type="button" class="lnk" data-act="line" data-k="">Show all lines</button></div>';
+  return (ctx.phone ? '' : LT.toolbar(ctx, LT.seg(tab, { all: cnt.all, planned: cnt.planned, purchased: cnt.purchased }, false), tab === 'planned' ? LT.rightPills : '')) + shelf(ctx) + (ctx.phone ? LT.toolbar(ctx, '', '') : LT.stats(list)) + '<div class="cards">' + body + '</div>';
+}
+LT.mount(document.getElementById('desk'), cfg);
+LT.mount(document.getElementById('phone'), cfg);
+</script>
+</body>
+</html>

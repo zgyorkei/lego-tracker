@@ -1,0 +1,339 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Questions and your answers | Product line filter and Deals tab | Brick Tracker</title>
+<style>
+:root{--yellow:#ffd500;--red:#e3000b;--blue:#006cb7;--deal:#dc2626;--own:#5b21b6;--ink:#212121}
+*{box-sizing:border-box}
+body{margin:0;font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#f3f4f6 radial-gradient(#d1d5db 1px,transparent 1px);background-size:20px 20px;color:#111827}
+button{font:inherit;cursor:pointer;color:inherit}
+input,select,textarea{font:inherit}
+.page{max-width:1240px;margin:0 auto;padding:24px}
+
+/* the proposal page around the screens */
+.nav{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:18px}
+.nav a{padding:6px 12px;border:2px solid #000;border-radius:8px;background:#fff;font-weight:900;font-size:12px;text-transform:uppercase;color:#111;text-decoration:none;box-shadow:3px 3px 0 #000}
+.nav a.here{background:var(--yellow)}
+.nav a.qs{background:var(--blue);color:#fff}
+.nav span{font-size:11px;font-weight:900;text-transform:uppercase;color:#6b7280}
+.panel{background:#fff;border:2px solid #000;border-radius:10px;box-shadow:4px 4px 0 #000;padding:16px 20px;margin-bottom:22px}
+.panel h1{margin:0 0 6px;font-size:22px;font-weight:900;text-transform:uppercase;letter-spacing:-.01em}
+.panel h2{margin:0 0 8px;font-size:15px;font-weight:900;text-transform:uppercase}
+.panel p,.panel li{font-size:14px;color:#374151;line-height:1.5}
+.panel p{margin:6px 0}.panel ul{margin:6px 0;padding-left:20px}
+.panel .ab{display:inline-block;min-width:22px;text-align:center;font-weight:900;font-size:11px;padding:1px 6px;border:1.5px solid #000;border-radius:5px;background:var(--yellow);margin-right:4px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+@media(max-width:900px){.two{grid-template-columns:1fr}}
+.pros li::marker{color:#16a34a}.cons li::marker{color:#dc2626}
+.try{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+.try span{font-size:11px;font-weight:900;text-transform:uppercase;color:#6b7280}
+.try button{padding:5px 10px;border:2px solid #000;border-radius:999px;background:#fff;font-size:12px;font-weight:800;box-shadow:2px 2px 0 #000}
+.try button:hover{background:var(--yellow)}
+figure{margin:0 0 22px}
+figcaption{font-size:11px;font-weight:900;text-transform:uppercase;color:#6b7280;margin:0 0 8px;letter-spacing:.04em}
+.screen{position:relative;border:3px solid #000;border-radius:12px;overflow:hidden;box-shadow:6px 6px 0 #000;background:#f3f4f6 radial-gradient(#d1d5db 1px,transparent 1px);background-size:20px 20px;height:700px}
+.screen.phone{width:390px;height:800px;border-radius:30px;border-width:6px}
+.row2{display:grid;grid-template-columns:390px minmax(0,1fr);gap:28px;align-items:start}
+@media(max-width:900px){.row2{grid-template-columns:1fr}}
+
+/* the app, as App.tsx and SetCard.tsx draw it (Classic look) */
+.app{height:100%;overflow:auto;position:relative}
+.hdr{background:var(--yellow);border-bottom:4px solid #000;padding:12px 18px;position:sticky;top:0;z-index:40;box-shadow:0 4px 6px rgba(0,0,0,.1)}
+.hdr .in{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.logo{display:flex;align-items:center;gap:10px;flex:none}
+.logo .box{padding:6px;background:#fff;border:2px solid #000;border-radius:4px;box-shadow:2px 2px 0 #000;display:flex}
+.logo b{font-size:22px;font-weight:900;text-transform:uppercase;letter-spacing:-.04em}
+.hsearch{flex:1;max-width:340px;display:flex;align-items:center;gap:8px;background:#fff;border:2px solid #000;border-radius:8px;height:36px;padding:0 10px;box-shadow:3px 3px 0 #000;color:#6b7280;font-weight:700;font-size:13px;white-space:nowrap;overflow:hidden}
+.hctl{display:flex;align-items:center;gap:8px;flex:none}
+.sel{padding:5px 8px;background:#f3f4f6;border:2px solid #000;border-radius:4px;font-weight:900;font-size:10px;text-transform:uppercase}
+.hbtn{position:relative;padding:6px 10px;background:#000;color:#fff;border:0;border-radius:4px;font-weight:900;font-size:10px;text-transform:uppercase;display:flex;gap:6px;align-items:center;white-space:nowrap}
+.hbtn.on{background:var(--red)}
+.hbtn .bdg,.bdg{display:inline-block;min-width:18px;padding:0 5px;border-radius:999px;background:var(--red);color:#fff;font-size:10px;line-height:17px;text-align:center;border:1.5px solid #fff}
+.hbtn.on .bdg{background:#fff;color:var(--red);border-color:#fff}
+.bell{display:flex;padding:6px}
+.user{font-weight:900;font-size:12px;text-transform:uppercase;display:flex;gap:6px;align-items:center}
+.mn{padding:20px 24px 40px}
+.phone .hdr{padding:10px 10px}.phone .logo b,.phone .hsearch,.phone .hbtn span.t,.phone .user span{display:none}
+.phone .hsearch-ic{display:flex}
+.hsearch-ic{display:none;padding:6px}
+.phone .hctl{gap:2px}.phone .hbtn{padding:7px 8px}.phone .sel{padding:4px 5px}
+.phone .mn{padding:12px 12px 110px}
+
+.bar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px}
+.bar .grp{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+.seg{display:flex;gap:6px;padding:4px;background:#fff;border:2px solid #000;border-radius:8px;box-shadow:4px 4px 0 #000}
+.seg button{padding:6px 14px;font-size:12px;font-weight:900;text-transform:uppercase;border-radius:4px;color:#6b7280;background:none;border:0;white-space:nowrap}
+.seg .on[data-tab=all]{background:var(--blue);color:#fff}.seg .on[data-tab=planned]{background:var(--yellow);color:#000}.seg .on[data-tab=purchased]{background:#22c55e;color:#fff}.seg .on[data-tab=deals]{background:var(--deal);color:#fff}
+.seg .c{display:inline-block;min-width:18px;margin-left:6px;padding:0 5px;border-radius:999px;background:rgba(0,0,0,.14);font-size:10px;line-height:16px}
+.seg .c.z{opacity:.4}
+.pill{padding:7px 12px;font-size:12px;font-weight:900;text-transform:uppercase;border-radius:8px;border:2px solid #000;box-shadow:4px 4px 0 #000;background:#fff;display:inline-flex;gap:6px;align-items:center;white-space:nowrap}
+.pill.on{background:var(--blue);color:#fff}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px}
+.stat{background:#fff;padding:10px 14px;border-radius:8px;border:4px solid var(--yellow);box-shadow:0 10px 15px -3px rgba(0,0,0,.1)}
+.stat.g{border-color:#22c55e}.stat .l{font-size:11px;font-weight:900;text-transform:uppercase;opacity:.5}.stat .v{font-size:16px;font-weight:900}
+.phone .stats{display:none}
+
+.cards{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.card{background:#fff;border-radius:8px;border:4px solid var(--yellow);box-shadow:0 10px 15px -3px rgba(0,0,0,.1);display:flex;overflow:hidden;position:relative}
+.card.purchased{border-color:#22c55e}
+.card .img{width:112px;min-width:112px;min-height:120px;display:flex;align-items:center;justify-content:center;border-right:1px solid #f3f4f6;position:relative}
+.card .img svg{width:78px;height:78px}
+.prio{position:absolute;top:6px;left:6px;padding:3px 7px;border-radius:4px;font-size:9px;font-weight:900;text-transform:uppercase;color:#fff}
+.prio.high{background:#ef4444}.prio.medium{background:#fb923c}.prio.low{background:#9ca3af}
+.card .body{flex:1;padding:11px 12px;min-width:0;display:flex;flex-direction:column;justify-content:space-between;gap:8px}
+.card h3{margin:0;font-size:14px;line-height:1.15;font-weight:900;text-transform:uppercase;padding-right:6px}
+.card .num{font-size:12px;font-weight:700;color:#3b82f6;margin-top:3px}
+.tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;align-items:center}
+.prs{display:flex;gap:16px;flex-wrap:wrap;padding-top:8px;border-top:1px solid #f3f4f6}
+.lbl{font-size:9px;text-transform:uppercase;font-weight:900;color:#9ca3af;letter-spacing:.05em}
+.price{font-size:13px;font-weight:900;color:var(--blue)}
+.price.low{color:#15803d}
+.price s{color:#9ca3af;font-weight:700}
+.foot{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.buy{background:#22c55e;color:#fff;font-size:10px;font-weight:900;text-transform:uppercase;padding:6px 12px;border-radius:999px;white-space:nowrap;border:0}
+.dp{display:inline-block;font-size:10px;font-weight:900;padding:1px 6px;border-radius:4px;background:#dcfce7;color:#166534;margin-left:4px;vertical-align:1px}
+.dp.hot{background:var(--deal);color:#fff}
+.dflag{position:absolute;right:0;top:0;z-index:3;background:var(--deal);color:#fff;font-size:12px;font-weight:900;padding:4px 10px;border-bottom-left-radius:8px}
+.lt{display:inline-flex;align-items:center;gap:5px;font-size:10px;font-weight:900;padding:2px 8px;border-radius:999px;border:1.5px solid #000;background:#fff;white-space:nowrap}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;border:1.5px solid #000;flex:none}
+.b{display:inline-flex;align-items:center;gap:4px;font-size:9px;font-weight:900;text-transform:uppercase;padding:2px 7px;border-radius:999px;border:1.5px solid #000;white-space:nowrap}
+.b.purchased{background:#22c55e;color:#fff}
+.b.ret{background:#fee2e2;color:#991b1b}
+
+/* the deal percentage: global (grey) or this set's own (violet, pinned) */
+.dpct{display:inline-flex;align-items:center;gap:5px;border:1.5px solid #000;border-radius:999px;padding:3px 9px;font-size:10px;font-weight:900;text-transform:uppercase;background:#f3f4f6;color:#4b5563;white-space:nowrap}
+.dpct.own{background:#ede9fe;color:var(--own);box-shadow:2px 2px 0 var(--own)}
+.dpct:hover{background:#fff}
+.dpct small{font-size:9px;opacity:.75;font-weight:800}
+
+.fab{position:absolute;right:18px;bottom:18px;width:46px;height:46px;border-radius:50%;background:var(--red);color:#fff;border:2px solid #000;box-shadow:4px 4px 0 #000;display:flex;align-items:center;justify-content:center;z-index:45}
+.fab.pal{bottom:74px;background:#fff;color:var(--blue)}
+.phone .fab{right:12px;bottom:92px;width:42px;height:42px}.phone .fab.pal{bottom:142px}
+.toast{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);background:rgba(0,0,0,.9);color:#fff;padding:10px 16px;border-radius:10px;font-size:12px;font-weight:700;z-index:95;max-width:86%;display:none;text-align:center}
+.phone .toast{bottom:96px}
+
+/* the phone's bottom menu (StatusFilterBottomBar) */
+.bbar{position:absolute;left:0;right:0;bottom:0;z-index:50;display:flex;gap:4px;padding:4px 6px 14px;background:#fff;border-top:4px solid #000;box-shadow:0 -4px 8px rgba(0,0,0,.12)}
+.bbar button{flex:1;min-width:0;min-height:48px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border-radius:8px;border:2px solid transparent;background:none;font-weight:900;text-transform:uppercase;font-size:10px;color:#4b5563;position:relative}
+.bbar .on{border-color:#000}
+.bbar .on[data-tab=all]{background:var(--blue);color:#fff}.bbar .on[data-tab=planned]{background:var(--yellow);color:#000}.bbar .on[data-tab=purchased]{background:#22c55e;color:#fff}.bbar .on[data-tab=deals]{background:var(--deal);color:#fff}
+.bbar .bdg{position:absolute;top:-2px;right:8px;font-size:9px;line-height:15px;min-width:16px}
+
+/* modal, as Modal.tsx draws it */
+.modal{position:absolute;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:90}
+.modal.open{display:flex}
+.modal .box{background:#fff;border:4px solid #000;border-radius:16px;padding:18px;width:min(380px,92%);box-shadow:0 25px 50px -12px rgba(0,0,0,.4);max-height:92%;overflow:auto}
+.modal h4{margin:0 0 4px;font-size:18px;font-weight:900;text-transform:uppercase}
+.modal .sub{font-size:12px;color:#6b7280;font-weight:700;margin:0 0 12px}
+.mbtns{display:flex;gap:8px;margin-top:14px}
+.mbtns button{flex:1;padding:10px 0;border:2px solid #000;border-radius:8px;font-weight:900;text-transform:uppercase;font-size:12px;background:#fff}
+.mbtns button.go{background:var(--blue);color:#fff;box-shadow:4px 4px 0 #000}
+.step{display:inline-flex;align-items:center;border:2px solid #000;border-radius:8px;overflow:hidden;background:#fff}
+.step button{width:30px;height:32px;border:0;background:#f3f4f6;font-weight:900;font-size:16px}
+.step input{width:52px;height:32px;text-align:center;border:0;border-left:2px solid #000;border-right:2px solid #000;font-weight:900;font-size:15px;-moz-appearance:textfield}
+.step input::-webkit-outer-spin-button,.step input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.step span{padding:0 8px;font-weight:900;font-size:13px}
+.hint{font-size:12px;color:#92400e;background:#fef3c7;border-radius:6px;padding:6px 8px;margin:8px 0 0;font-weight:600}
+.hint.ok{color:#166534;background:#dcfce7}
+.empty{grid-column:1/-1;background:#fffbeb;border:4px dashed #f59e0b;border-radius:10px;padding:20px;font-weight:700;font-size:13px;color:#78350f}
+.lines-lbl{font-size:10px;font-weight:900;text-transform:uppercase;color:#6b7280;letter-spacing:.06em}
+
+/* added with the pages: phone cards, sheets, the inline percentage, shared bits */
+.phone .cards{grid-template-columns:1fr;gap:14px}
+.phone .card .img{width:84px;min-width:84px}.phone .card .img svg{width:60px;height:60px}
+.phone .bar .grp+.grp{display:none}
+.phone .bar{margin-bottom:10px}
+.card.dim{opacity:.55}
+.opt{display:flex;gap:8px;align-items:center;font-size:13px;font-weight:700;padding:6px 0;cursor:pointer}
+.lnk{background:none;border:0;padding:0;color:var(--blue);font-weight:800;font-size:11px;text-decoration:underline}
+.mini{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:10px;font-weight:900;text-transform:uppercase;color:#4b5563}
+.mini .step.own{border-color:var(--own);background:#ede9fe}
+.mini .step.own input{background:#ede9fe;color:var(--own)}
+.sheetbg{position:absolute;inset:0;background:rgba(0,0,0,.45);display:none;align-items:flex-end;z-index:92}
+.sheetbg.open{display:flex}
+.sheet{width:100%;max-height:78%;overflow:auto;background:#fff;border-top:4px solid #000;border-radius:18px 18px 0 0;padding:14px 14px 22px}
+.sheet h4{margin:0 0 8px;font-size:15px;font-weight:900;text-transform:uppercase}
+.badge-new{display:inline-block;font-size:9px;font-weight:900;text-transform:uppercase;padding:1px 6px;border-radius:4px;background:var(--red);color:#fff;margin-left:6px;vertical-align:2px}
+.gbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;background:#fff;border:3px solid #000;border-radius:10px;box-shadow:4px 4px 0 #000;padding:10px 14px;margin-bottom:16px}
+.gbar b{font-size:13px;font-weight:900;text-transform:uppercase}
+.gbar .sp{flex:1}
+.gbar .meta{font-size:12px;font-weight:700;color:#4b5563}
+.gbar button.rs{padding:5px 10px;border:2px solid #000;border-radius:8px;background:#fff;font-weight:900;font-size:11px;text-transform:uppercase}
+.phone .gbar{padding:8px 10px;gap:6px}
+.near{background:#fff;border:2px dashed #9ca3af;border-radius:10px;padding:10px 14px;margin-top:16px;font-size:12px;font-weight:700;color:#4b5563}
+.near b{color:#111}
+.near li{margin:3px 0}
+
+.q{padding:14px 0;border-bottom:1px solid #e5e7eb}
+.q:last-of-type{border-bottom:0}
+.q h3{margin:0 0 4px;font-size:14px;font-weight:900}
+.q .why{font-size:12px;color:#6b7280;margin:0 0 8px;line-height:1.45}
+.q label.opt{align-items:flex-start;font-weight:600;color:#1f2937;padding:3px 0;font-size:13px}
+.q label.opt input{margin-top:3px}
+.q .cl{display:block;font-size:11px;font-weight:800;color:#6b7280;margin-top:8px;text-transform:uppercase;letter-spacing:.04em}
+.q textarea,#extra{display:block;width:100%;min-height:56px;margin-top:4px;border:2px solid #000;border-radius:8px;padding:8px;font-size:13px;resize:vertical}
+.actions{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap;align-items:center}
+.actions button{padding:9px 14px;border:2px solid #000;border-radius:8px;font-weight:900;text-transform:uppercase;font-size:12px;box-shadow:3px 3px 0 #000;background:var(--blue);color:#fff}
+.actions .done{font-size:12px;font-weight:800;color:#166534}
+pre#out{white-space:pre-wrap;background:#f9fafb;border:1px dashed #9ca3af;border-radius:8px;padding:10px 12px;font:12px/1.45 ui-monospace,Consolas,monospace;margin-top:12px;color:#374151}
+table.src{width:100%;border-collapse:collapse;font-size:12px;margin:8px 0}
+table.src th{background:#000;color:#fff;text-align:left;padding:6px 8px;font-size:10px;text-transform:uppercase}
+table.src td{border-top:1px solid #e5e7eb;padding:7px 8px;vertical-align:top;line-height:1.4}
+table.src tr.rec td{background:#fffbeb}
+.mini-nav a{margin-right:10px;font-weight:800;font-size:12px}
+@media(max-width:700px){table.src{display:block;overflow-x:auto}}
+</style>
+</head>
+<body>
+<div class="page">
+<nav class="nav"><span>Brick Tracker: product line filter and Deals tab</span><a href="a-chips-deals-view.html" class="">A Chips + Deals view</a><a href="b-sidebar-fourth-tab.html" class="">B Sidebar + 4th tab</a><a href="c-dropdown-table.html" class="">C Dropdown + table</a><a href="d-shelf-tiles.html" class="">D Shelf tiles</a><a href="questions.html" class="qs here">Questions and your answers</a></nav>
+
+<section class="panel">
+  <h1>Questions and your answers</h1>
+  <p>The four designs show the same two features: a <b>product line filter</b> (IDEAS, Star Wars, DC / Batman, Marvel, Creator 3-in-1 ...) and a <b>Deals</b> tab for planned sets that are at least X% below the official lego.com price, with X set once for all sets or per set (the per-set value wins for that set only). They differ in where things sit. The questions below are the ones the designs cannot answer by looking at them. Every question has an optional comment box; the last box is for anything else.</p>
+  <p class="mini-nav">Designs: <a href="a-chips-deals-view.html">A Chips + Deals view</a><a href="b-sidebar-fourth-tab.html">B Sidebar + 4th tab</a><a href="c-dropdown-table.html">C Dropdown + table</a><a href="d-shelf-tiles.html">D Shelf tiles</a></p>
+</section>
+
+<section class="panel">
+  <h2>Where could the line names come from? (short research)</h2>
+  <p>The app stores no theme or line today: <code>parseBricksetSetPage</code> reads a set's name, image and RRP, and <code>parseLegoProductPage</code> its name, price and image. Whatever the source, the line would be <b>one more field on the set's own document</b>, filled when the details are read (the same pass that fills the lego.com price), so a price refresh costs <b>no extra Firestore read</b> and the page's filter works on the sets already loaded. It does need <code>SET_UPDATABLE_FIELDS</code> and the sets update rule in <code>firestore.rules</code> to allow the field (the rules are synced to the Firebase store by hand), and the sets you have get theirs on their next details refresh. The two percentages need the same kind of room: the global one in your <code>userSettings</code> document (already read), the own one as a field on the set.</p>
+  <table class="src">
+    <thead><tr><th>Source</th><th>What it gives</th><th>Key and limits</th><th>Cost for the app</th></tr></thead>
+    <tbody>
+    <tr class="rec"><td><b>Brickset's set page</b>, which the app already fetches</td><td>The page's details list also names the set's Theme and Subtheme, next to the RRP the code reads now (to be confirmed against a stored page when it is built). Names are Brickset's: "Batman" and "DC Comics Super Heroes" are two themes there.</td><td>No key, no new request. Same fragility as the parsing it already does (a page change breaks it, and the field simply stays empty).</td><td>None beyond one parser line. Works on the website and in the local service alike.</td></tr>
+    <tr><td><b>Brickset API v3</b> (getSets)</td><td>theme, themeGroup and subtheme as clean fields, in one call for many sets.</td><td>Free key per user. The starting allowance I found is 100 getSets calls a day, higher on request (older pages, to confirm). The key would be a server-side environment variable, like the Gemini key.</td><td>A quota and a secret to manage for something the page already shows.</td></tr>
+    <tr><td><b>Rebrickable</b></td><td>A set lookup gives a theme id; a themes list gives the names with a parent for each (a tree, so "Batman" can sit under "DC"). Also free CSV downloads of sets and themes, refreshed regularly.</td><td>Free API key from an account. I did not find its rate limit documented. The CSV needs no key but is a file to fetch and parse.</td><td>A new dependency; its names are its own and not always LEGO's wording.</td></tr>
+    <tr><td><b>LEGO.com</b> (official)</td><td>The product page and the last-chance listing sit under a theme on lego.com, the names you see in the shop ("Star Wars", "Marvel", "IDEAS").</td><td>No key. The app reads LEGO.com only through the local browser (the service), never from the website. Not parsed today and I have not checked the markup.</td><td>Only filled on a PC with the service on; the web alone would have gaps.</td></tr>
+    <tr><td><b>You choose it</b></td><td>A "Line" box on the add form and the card, with a list.</td><td>None.</td><td>Always right, never automatic: 64 sets by hand is a chore.</td></tr>
+    </tbody>
+  </table>
+  <p><b>My lean:</b> the Brickset page the app already reads, normalised through a small table in the code (so DC and Batman can be one line), with your own choice always winning over the automatic one. No key, no extra request, no extra read.</p>
+  <p>Brickset's API: <a href="https://brickset.com/article/52664/api-version-3-documentation">brickset.com/article/52664</a> &middot; Rebrickable's: <a href="https://rebrickable.com/api/v3/docs/">rebrickable.com/api/v3/docs</a>.</p>
+</section>
+
+<section class="panel" id="qs" data-title="Brick Tracker: product line filter and Deals tab">
+  <h2>Your answers</h2>
+  <div id="qlist"></div>
+  <span style="display:block;font-size:11px;font-weight:800;color:#6b7280;margin-top:14px;text-transform:uppercase">Additional comments</span>
+  <textarea id="extra" aria-label="Additional comments"></textarea>
+  <div class="actions">
+    <button type="button" id="copy">Copy answers</button>
+    <button type="button" id="save">Save answers (.txt)</button>
+    <span class="done" id="done" role="status"></span>
+  </div>
+  <pre id="out"></pre>
+</section>
+</div>
+
+<script>
+const QS = [
+  { t: '1. Which design do you pick?', why: 'Open each page: they differ in where the line filter and the Deals tab sit, not in what they do.', o: [
+    'A: line chips under the status bar, a Deals view from a header button',
+    'B: a side list of lines, Deals as a fourth tab (overrules the "no fourth segment" rule in CLAUDE.md)',
+    'C: a Line menu and Deals as a table, in two views under the header',
+    'D: a shelf of line tiles and a Deals dashboard with a slider',
+    'A mix (say which parts in the comment)',
+    'None of them (say what is wrong in the comment)' ] },
+  { t: '2. Which sets does the Deals tab cover?', why: 'The designs draw planned sets only: a set you have bought has no deal left to catch. A purchased set could instead show how far under lego.com you paid.', o: [
+    'Planned sets only (as drawn)',
+    'Planned sets, and purchased sets in a second list showing what I saved against lego.com (no alerts)',
+    'Both, mixed in one list' ] },
+  { t: '3. Which price counts as the deal price?', why: 'Drawn: the lowest of the tracked prices on the card (including a live Clubcard price), the number the card already calls the best price.', o: [
+    'The lowest tracked source (as drawn)',
+    'A source I pick, one for all sets in the settings',
+    'A source I pick per set, the lowest by default',
+    'The lowest source that has the set in stock only' ] },
+  { t: '4. Where should the line names come from?', why: 'See the short research above: cost, keys and limits are there. All options store the line on the set, so no extra Firestore reads on each refresh.', o: [
+    'Brickset set page the app already reads (my lean), with my own choice winning',
+    'Brickset API with a key',
+    'Rebrickable (key or CSV)',
+    'LEGO.com through the local browser',
+    'I choose the line myself, no automatic source' ] },
+  { t: '5. How do lines group?', why: 'Sources differ: Brickset has DC Comics Super Heroes and Batman as two themes, and LEGO calls Creator 3-in-1 a product type. The pages draw DC and Batman as one line and Creator 3-in-1 on its own.', o: [
+    'A small table of mine: DC and Batman merged, Creator 3-in-1 on its own, the rest as the source names them (as drawn)',
+    'The source names exactly as they are, no merging',
+    'Two levels: a line, then a sub-line (DC, then Batman; Star Wars, then UCS)' ] },
+  { t: '6. May a set belong to more than one line?', why: 'A Batman set is also DC; a Star Wars set that began as an IDEAS vote is both. One line is simplest to count; several make the filter show a set under each.', o: [
+    'One line per set (as drawn)',
+    'One main line, and I can add extra tags myself',
+    'Several lines per set, and a filter that shows it under each' ] },
+  { t: '7. What should the filter be called?', why: 'The app already has a palette button called Themes that switches its look (Classic Space, Ninjago skins). The pages call the new one Product line (chip label Line).', o: [
+    'Product line, and Themes stays as it is (as drawn)',
+    'Theme (LEGO’s word), and the palette button is renamed Looks',
+    'Franchise',
+    'Something else (say below)' ] },
+  { t: '8. How is the percentage set, and where does it start?', why: 'Drawn: a stepper in 1 point steps, 1 to 90, with the number typeable, starting at 20% (the designs also keep it per set). Design D adds a slider.', o: [
+    'A stepper in 1 point steps, global starts at 20% (as drawn)',
+    'A stepper, starting at 25%',
+    'A stepper, starting at 30%',
+    'Only a few fixed choices (10, 15, 20, 25, 30, 40%)' ] },
+  { t: '9. The existing green "great deal" tile (at least 30% below lego.com)', why: 'A price tile on a card already turns green at 30% below, hard-coded. With a percentage you set, the two can disagree.', o: [
+    'Make it follow that set’s percentage (its own, else the global)',
+    'Leave it at 30%, separate from Deals',
+    'Remove it, Deals replaces it' ] },
+  { t: '10. Should a set that becomes a deal tell you?', why: 'Retiring sets already join the header bell once each. A deal alert could do the same when a set first crosses its percentage.', o: [
+    'Yes, in the bell once per set (a new crossing after it dropped out counts again)',
+    'Yes, in the bell and as a system notification while the page is hidden',
+    'No, I look at the Deals tab myself' ] },
+  { t: '11. How should deals be ordered?', why: '', o: [
+    'Biggest percentage below lego.com first (as drawn)',
+    'Biggest saving in forints first',
+    'Newest deal first',
+    'Grouped by line' ] },
+];
+
+const list = document.getElementById('qlist');
+QS.forEach((q, i) => {
+  const d = document.createElement('div');
+  d.className = 'q'; d.dataset.q = q.t;
+  const h = document.createElement('h3'); h.textContent = q.t; d.appendChild(h);
+  if (q.why) { const p = document.createElement('p'); p.className = 'why'; p.textContent = q.why; d.appendChild(p); }
+  q.o.forEach((o) => {
+    const l = document.createElement('label'); l.className = 'opt';
+    const r = document.createElement('input'); r.type = 'radio'; r.name = 'q' + i; r.value = o;
+    l.appendChild(r); l.appendChild(document.createTextNode(' ' + o)); d.appendChild(l);
+  });
+  const c = document.createElement('span'); c.className = 'cl'; c.textContent = 'Comment (optional)'; d.appendChild(c);
+  const ta = document.createElement('textarea'); ta.setAttribute('aria-label', 'Comment on ' + q.t); d.appendChild(ta);
+  list.appendChild(d);
+});
+
+const qs = document.getElementById('qs');
+function answers() {
+  const lines = [qs.dataset.title, 'Answered ' + new Date().toLocaleString('en-GB'), ''];
+  const chosen = list.firstElementChild.querySelector('input:checked');
+  lines.push('Chosen design: ' + (chosen ? chosen.value : '(none picked yet)'), '');
+  qs.querySelectorAll('.q').forEach((q) => {
+    const picked = [...q.querySelectorAll('input:checked')].map((x) => x.value);
+    lines.push(q.dataset.q);
+    lines.push('  Answer: ' + (picked.length ? picked.join('; ') : '(none)'));
+    lines.push('  Comment on "' + q.dataset.q + '": ' + (q.querySelector('textarea').value.trim() || '(none)'));
+    lines.push('');
+  });
+  lines.push('Additional comments: ' + (document.getElementById('extra').value.trim() || '(none)'));
+  return lines.join('\n');
+}
+const out = document.getElementById('out');
+const refresh = () => (out.textContent = answers());
+qs.addEventListener('input', refresh);
+qs.addEventListener('change', refresh);
+refresh();
+const done = (msg) => { const d = document.getElementById('done'); d.textContent = msg; setTimeout(() => (d.textContent = ''), 3000); };
+document.getElementById('copy').addEventListener('click', async () => {
+  const text = answers();
+  try { await navigator.clipboard.writeText(text); done('Copied.'); }
+  catch { const t = document.createElement('textarea'); t.value = text; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); done('Copied.'); }
+});
+document.getElementById('save').addEventListener('click', () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([answers()], { type: 'text/plain' }));
+  a.download = 'lt-themes-deals-answers.txt';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  done('Saved.');
+});
+</script>
+</body>
+</html>

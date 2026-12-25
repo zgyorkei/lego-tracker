@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Questions and your answers | Product line filter and Deals tab | Brick Tracker</title>
+<style>
+/*COMMON_CSS*/
+.q{padding:14px 0;border-bottom:1px solid #e5e7eb}
+.q:last-of-type{border-bottom:0}
+.q h3{margin:0 0 4px;font-size:14px;font-weight:900}
+.q .why{font-size:12px;color:#6b7280;margin:0 0 8px;line-height:1.45}
+.q label.opt{align-items:flex-start;font-weight:600;color:#1f2937;padding:3px 0;font-size:13px}
+.q label.opt input{margin-top:3px}
+.q .cl{display:block;font-size:11px;font-weight:800;color:#6b7280;margin-top:8px;text-transform:uppercase;letter-spacing:.04em}
+.q textarea,#extra{display:block;width:100%;min-height:56px;margin-top:4px;border:2px solid #000;border-radius:8px;padding:8px;font-size:13px;resize:vertical}
+.actions{display:flex;gap:10px;margin-top:14px;flex-wrap:wrap;align-items:center}
+.actions button{padding:9px 14px;border:2px solid #000;border-radius:8px;font-weight:900;text-transform:uppercase;font-size:12px;box-shadow:3px 3px 0 #000;background:var(--blue);color:#fff}
+.actions .done{font-size:12px;font-weight:800;color:#166534}
+pre#out{white-space:pre-wrap;background:#f9fafb;border:1px dashed #9ca3af;border-radius:8px;padding:10px 12px;font:12px/1.45 ui-monospace,Consolas,monospace;margin-top:12px;color:#374151}
+table.src{width:100%;border-collapse:collapse;font-size:12px;margin:8px 0}
+table.src th{background:#000;color:#fff;text-align:left;padding:6px 8px;font-size:10px;text-transform:uppercase}
+table.src td{border-top:1px solid #e5e7eb;padding:7px 8px;vertical-align:top;line-height:1.4}
+table.src tr.rec td{background:#fffbeb}
+.mini-nav a{margin-right:10px;font-weight:800;font-size:12px}
+@media(max-width:700px){table.src{display:block;overflow-x:auto}}
+</style>
+</head>
+<body>
+<div class="page">
+<!--NAV-->
+
+<section class="panel">
+  <h1>Questions and your answers</h1>
+  <p>The four designs show the same two features: a <b>product line filter</b> (IDEAS, Star Wars, DC / Batman, Marvel, Creator 3-in-1 ...) and a <b>Deals</b> tab for planned sets that are at least X% below the official lego.com price, with X set once for all sets or per set (the per-set value wins for that set only). They differ in where things sit. The questions below are the ones the designs cannot answer by looking at them. Every question has an optional comment box; the last box is for anything else.</p>
+  <p class="mini-nav">Designs: <a href="a-chips-deals-view.html">A Chips + Deals view</a><a href="b-sidebar-fourth-tab.html">B Sidebar + 4th tab</a><a href="c-dropdown-table.html">C Dropdown + table</a><a href="d-shelf-tiles.html">D Shelf tiles</a></p>
+</section>
+
+<section class="panel">
+  <h2>Where could the line names come from? (short research)</h2>
+  <p>The app stores no theme or line today: <code>parseBricksetSetPage</code> reads a set's name, image and RRP, and <code>parseLegoProductPage</code> its name, price and image. Whatever the source, the line would be <b>one more field on the set's own document</b>, filled when the details are read (the same pass that fills the lego.com price), so a price refresh costs <b>no extra Firestore read</b> and the page's filter works on the sets already loaded. It does need <code>SET_UPDATABLE_FIELDS</code> and the sets update rule in <code>firestore.rules</code> to allow the field (the rules are synced to the Firebase store by hand), and the sets you have get theirs on their next details refresh. The two percentages need the same kind of room: the global one in your <code>userSettings</code> document (already read), the own one as a field on the set.</p>
+  <table class="src">
+    <thead><tr><th>Source</th><th>What it gives</th><th>Key and limits</th><th>Cost for the app</th></tr></thead>
+    <tbody>
+    <tr class="rec"><td><b>Brickset's set page</b>, which the app already fetches</td><td>The page's details list also names the set's Theme and Subtheme, next to the RRP the code reads now (to be confirmed against a stored page when it is built). Names are Brickset's: "Batman" and "DC Comics Super Heroes" are two themes there.</td><td>No key, no new request. Same fragility as the parsing it already does (a page change breaks it, and the field simply stays empty).</td><td>None beyond one parser line. Works on the website and in the local service alike.</td></tr>
+    <tr><td><b>Brickset API v3</b> (getSets)</td><td>theme, themeGroup and subtheme as clean fields, in one call for many sets.</td><td>Free key per user. The starting allowance I found is 100 getSets calls a day, higher on request (older pages, to confirm). The key would be a server-side environment variable, like the Gemini key.</td><td>A quota and a secret to manage for something the page already shows.</td></tr>
+    <tr><td><b>Rebrickable</b></td><td>A set lookup gives a theme id; a themes list gives the names with a parent for each (a tree, so "Batman" can sit under "DC"). Also free CSV downloads of sets and themes, refreshed regularly.</td><td>Free API key from an account. I did not find its rate limit documented. The CSV needs no key but is a file to fetch and parse.</td><td>A new dependency; its names are its own and not always LEGO's wording.</td></tr>
+    <tr><td><b>LEGO.com</b> (official)</td><td>The product page and the last-chance listing sit under a theme on lego.com, the names you see in the shop ("Star Wars", "Marvel", "IDEAS").</td><td>No key. The app reads LEGO.com only through the local browser (the service), never from the website. Not parsed today and I have not checked the markup.</td><td>Only filled on a PC with the service on; the web alone would have gaps.</td></tr>
+    <tr><td><b>You choose it</b></td><td>A "Line" box on the add form and the card, with a list.</td><td>None.</td><td>Always right, never automatic: 64 sets by hand is a chore.</td></tr>
+    </tbody>
+  </table>
+  <p><b>My lean:</b> the Brickset page the app already reads, normalised through a small table in the code (so DC and Batman can be one line), with your own choice always winning over the automatic one. No key, no extra request, no extra read.</p>
+  <p>Brickset's API: <a href="https://brickset.com/article/52664/api-version-3-documentation">brickset.com/article/52664</a> &middot; Rebrickable's: <a href="https://rebrickable.com/api/v3/docs/">rebrickable.com/api/v3/docs</a>.</p>
+</section>
+
+<section class="panel" id="qs" data-title="Brick Tracker: product line filter and Deals tab">
+  <h2>Your answers</h2>
+  <div id="qlist"></div>
+  <span style="display:block;font-size:11px;font-weight:800;color:#6b7280;margin-top:14px;text-transform:uppercase">Additional comments</span>
+  <textarea id="extra" aria-label="Additional comments"></textarea>
+  <div class="actions">
+    <button type="button" id="copy">Copy answers</button>
+    <button type="button" id="save">Save answers (.txt)</button>
+    <span class="done" id="done" role="status"></span>
+  </div>
+  <pre id="out"></pre>
+</section>
+</div>
+
+<script>
+const QS = [
+  { t: '1. Which design do you pick?', why: 'Open each page: they differ in where the line filter and the Deals tab sit, not in what they do.', o: [
+    'A: line chips under the status bar, a Deals view from a header button',
+    'B: a side list of lines, Deals as a fourth tab (overrules the "no fourth segment" rule in CLAUDE.md)',
+    'C: a Line menu and Deals as a table, in two views under the header',
+    'D: a shelf of line tiles and a Deals dashboard with a slider',
+    'A mix (say which parts in the comment)',
+    'None of them (say what is wrong in the comment)' ] },
+  { t: '2. Which sets does the Deals tab cover?', why: 'The designs draw planned sets only: a set you have bought has no deal left to catch. A purchased set could instead show how far under lego.com you paid.', o: [
+    'Planned sets only (as drawn)',
+    'Planned sets, and purchased sets in a second list showing what I saved against lego.com (no alerts)',
+    'Both, mixed in one list' ] },
+  { t: '3. Which price counts as the deal price?', why: 'Drawn: the lowest of the tracked prices on the card (including a live Clubcard price), the number the card already calls the best price.', o: [
+    'The lowest tracked source (as drawn)',
+    'A source I pick, one for all sets in the settings',
+    'A source I pick per set, the lowest by default',
+    'The lowest source that has the set in stock only' ] },
+  { t: '4. Where should the line names come from?', why: 'See the short research above: cost, keys and limits are there. All options store the line on the set, so no extra Firestore reads on each refresh.', o: [
+    'Brickset set page the app already reads (my lean), with my own choice winning',
+    'Brickset API with a key',
+    'Rebrickable (key or CSV)',
+    'LEGO.com through the local browser',
+    'I choose the line myself, no automatic source' ] },
+  { t: '5. How do lines group?', why: 'Sources differ: Brickset has DC Comics Super Heroes and Batman as two themes, and LEGO calls Creator 3-in-1 a product type. The pages draw DC and Batman as one line and Creator 3-in-1 on its own.', o: [
+    'A small table of mine: DC and Batman merged, Creator 3-in-1 on its own, the rest as the source names them (as drawn)',
+    'The source names exactly as they are, no merging',
+    'Two levels: a line, then a sub-line (DC, then Batman; Star Wars, then UCS)' ] },
+  { t: '6. May a set belong to more than one line?', why: 'A Batman set is also DC; a Star Wars set that began as an IDEAS vote is both. One line is simplest to count; several make the filter show a set under each.', o: [
+    'One line per set (as drawn)',
+    'One main line, and I can add extra tags myself',
+    'Several lines per set, and a filter that shows it under each' ] },
+  { t: '7. What should the filter be called?', why: 'The app already has a palette button called Themes that switches its look (Classic Space, Ninjago skins). The pages call the new one Product line (chip label Line).', o: [
+    'Product line, and Themes stays as it is (as drawn)',
+    'Theme (LEGO’s word), and the palette button is renamed Looks',
+    'Franchise',
+    'Something else (say below)' ] },
+  { t: '8. How is the percentage set, and where does it start?', why: 'Drawn: a stepper in 1 point steps, 1 to 90, with the number typeable, starting at 20% (the designs also keep it per set). Design D adds a slider.', o: [
+    'A stepper in 1 point steps, global starts at 20% (as drawn)',
+    'A stepper, starting at 25%',
+    'A stepper, starting at 30%',
+    'Only a few fixed choices (10, 15, 20, 25, 30, 40%)' ] },
+  { t: '9. The existing green "great deal" tile (at least 30% below lego.com)', why: 'A price tile on a card already turns green at 30% below, hard-coded. With a percentage you set, the two can disagree.', o: [
+    'Make it follow that set’s percentage (its own, else the global)',
+    'Leave it at 30%, separate from Deals',
+    'Remove it, Deals replaces it' ] },
+  { t: '10. Should a set that becomes a deal tell you?', why: 'Retiring sets already join the header bell once each. A deal alert could do the same when a set first crosses its percentage.', o: [
+    'Yes, in the bell once per set (a new crossing after it dropped out counts again)',
+    'Yes, in the bell and as a system notification while the page is hidden',
+    'No, I look at the Deals tab myself' ] },
+  { t: '11. How should deals be ordered?', why: '', o: [
+    'Biggest percentage below lego.com first (as drawn)',
+    'Biggest saving in forints first',
+    'Newest deal first',
+    'Grouped by line' ] },
+];
+
+const list = document.getElementById('qlist');
+QS.forEach((q, i) => {
+  const d = document.createElement('div');
+  d.className = 'q'; d.dataset.q = q.t;
+  const h = document.createElement('h3'); h.textContent = q.t; d.appendChild(h);
+  if (q.why) { const p = document.createElement('p'); p.className = 'why'; p.textContent = q.why; d.appendChild(p); }
+  q.o.forEach((o) => {
+    const l = document.createElement('label'); l.className = 'opt';
+    const r = document.createElement('input'); r.type = 'radio'; r.name = 'q' + i; r.value = o;
+    l.appendChild(r); l.appendChild(document.createTextNode(' ' + o)); d.appendChild(l);
+  });
+  const c = document.createElement('span'); c.className = 'cl'; c.textContent = 'Comment (optional)'; d.appendChild(c);
+  const ta = document.createElement('textarea'); ta.setAttribute('aria-label', 'Comment on ' + q.t); d.appendChild(ta);
+  list.appendChild(d);
+});
+
+const qs = document.getElementById('qs');
+function answers() {
+  const lines = [qs.dataset.title, 'Answered ' + new Date().toLocaleString('en-GB'), ''];
+  const chosen = list.firstElementChild.querySelector('input:checked');
+  lines.push('Chosen design: ' + (chosen ? chosen.value : '(none picked yet)'), '');
+  qs.querySelectorAll('.q').forEach((q) => {
+    const picked = [...q.querySelectorAll('input:checked')].map((x) => x.value);
+    lines.push(q.dataset.q);
+    lines.push('  Answer: ' + (picked.length ? picked.join('; ') : '(none)'));
+    lines.push('  Comment on "' + q.dataset.q + '": ' + (q.querySelector('textarea').value.trim() || '(none)'));
+    lines.push('');
+  });
+  lines.push('Additional comments: ' + (document.getElementById('extra').value.trim() || '(none)'));
+  return lines.join('\n');
+}
+const out = document.getElementById('out');
+const refresh = () => (out.textContent = answers());
+qs.addEventListener('input', refresh);
+qs.addEventListener('change', refresh);
+refresh();
+const done = (msg) => { const d = document.getElementById('done'); d.textContent = msg; setTimeout(() => (d.textContent = ''), 3000); };
+document.getElementById('copy').addEventListener('click', async () => {
+  const text = answers();
+  try { await navigator.clipboard.writeText(text); done('Copied.'); }
+  catch { const t = document.createElement('textarea'); t.value = text; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); done('Copied.'); }
+});
+document.getElementById('save').addEventListener('click', () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([answers()], { type: 'text/plain' }));
+  a.download = 'lt-themes-deals-answers.txt';
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  done('Saved.');
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Choice A: Line chips and a Deals view | Brick Tracker</title>
+<style>
+/*COMMON_CSS*/
+.chips{display:flex;align-items:center;gap:8px;overflow-x:auto;padding:4px 4px 12px;margin:0 -4px 6px;scrollbar-width:thin}
+.chip{flex:none;display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border:2px solid #000;border-radius:999px;background:#fff;font-size:11px;font-weight:900;text-transform:uppercase;box-shadow:2px 2px 0 #000;white-space:nowrap}
+.chip b{font-size:10px;padding:0 6px;border-radius:999px;background:#f3f4f6;line-height:16px;color:#111}
+.chip.on{background:#000;color:#fff}.chip.on b{background:#fff}
+.chip.z{opacity:.4}
+.phone .chips{padding-bottom:10px}
+.dealsbtn.hbtn{background:var(--red)}
+.dealsbtn .bdg{background:#fff;color:var(--red);border-color:#fff}
+</style>
+</head>
+<body>
+<div class="page">
+<!--NAV-->
+
+<section class="panel">
+  <h1>Choice A: line chips, and a Deals view of its own</h1>
+  <p>The least change to today's screen. The All / Planned / Purchased bar stays exactly as it is (three segments, three cells on the phone). Two things are added: a row of <b>line chips</b> under it, and a red <b>Deals</b> button in the header that opens a <b>Deals view</b>, the way Magazines does today.</p>
+  <p>The new filter is called <b>Product line</b> (chip row label "Line"), so it is never confused with the <b>Themes</b> palette button, which switches the app's look.</p>
+  <div class="try"><span>Try on both screens:</span>
+    <button data-set-global="15">Global 15%</button><button data-set-global="20">Global 20%</button><button data-set-global="25">Global 25%</button><button data-set-global="30">Global 30%</button><button data-reset-own>Reset the own percentages</button>
+  </div>
+</section>
+
+<figure>
+  <figcaption>PC layout (the app's 72rem width, same in the Chrome app)</figcaption>
+  <div class="screen" id="desk"></div>
+</figure>
+
+<div class="row2">
+  <figure>
+    <figcaption>Phone layout (390 px)</figcaption>
+    <div class="screen phone" id="phone"></div>
+  </figure>
+  <section class="panel">
+    <h2>How choice A behaves</h2>
+    <ul>
+      <li><span class="ab">a</span><b>Line filter:</b> one chip per product line under the status bar, with the number of sets in the open tab. It narrows the list and the two totals. On the phone the row scrolls sideways and sits above the cards, the bottom menu is unchanged.</li>
+      <li><span class="ab">b</span><b>Deals:</b> the red Deals button in the header (with the count) opens the Deals view: the planned sets whose lowest tracked price is at least your percentage below lego.com, biggest discount first, each with a red corner flag. "&larr; Sets" goes back. The same line chips work there.</li>
+      <li><span class="ab">c</span><b>The global percentage</b> is the stepper at the top of the Deals view (type a number or use &minus; and +). <b>A set's own percentage</b>: tap the small chip on its card ("Global 20%"), a dialog offers "Use the global" or "This set only" with a stepper, and says at once whether the set then shows. A set with its own value carries a violet pinned chip ("Own 10%", the global one in small print) on its card everywhere, including the Planned tab.</li>
+      <li><b>Try it:</b> Red Dragon's Tale is 13.8% below lego.com and has its own 10%, so it shows at a global 20%. Barad-d&ucirc;r is 23.1% below but has its own 30%, so it is held back; it appears under "Close, not yet".</li>
+    </ul>
+  </section>
+</div>
+
+<div class="two">
+  <section class="panel pros"><h2>Good</h2>
+    <ul><li>Keeps the status bar and the phone's bottom menu exactly as they are, and so keeps the rule in CLAUDE.md not to add a fourth segment.</li>
+    <li>Chips show all lines at once, one tap to filter, counts visible.</li>
+    <li>The Deals view has room for its own controls (the percentage) without crowding the main toolbar.</li></ul></section>
+  <section class="panel cons"><h2>Less good</h2>
+    <ul><li>The header gets a third coloured button; on the phone it is an icon with a badge among five others.</li>
+    <li>Ten or more chips scroll sideways on the phone; the later ones are easy to miss.</li>
+    <li>Deals is a place you go to, not a filter you can combine with All / Planned / Purchased.</li></ul></section>
+</div>
+
+<!--FOOT-->
+</div>
+
+<script>
+/*COMMON_JS*/
+const cfg = {
+  ui: { tab: 'all', line: null, view: null },
+  header: (ctx) => '<button type="button" class="hbtn dealsbtn" data-act="deals-open" title="Deals">' + LT.ICON.tag + '<span class="t">Deals</span><span class="bdg">' + LT.counts(null).deals + '</span></button>',
+  main: (ctx) => (ctx.ui.view === 'deals' ? dealsView(ctx) : listView(ctx)),
+  bottom: (ctx) => LT.bottom(ctx.ui.view === 'deals' ? null : ctx.ui.tab, LT.counts(ctx.ui.line), false),
+  act: (a, el, ctx) => {
+    if (a === 'deals-open') { ctx.ui.view = 'deals'; ctx.redraw(); ctx.scrollTop(); }
+    else if (a === 'deals-back') { ctx.ui.view = null; ctx.redraw(); ctx.scrollTop(); }
+  },
+};
+function chips(ctx, tab) {
+  const all = LT.visible(tab, null).length;
+  return '<div class="chips"><span class="lines-lbl">Line</span><button type="button" class="chip' + (ctx.ui.line ? '' : ' on') + '" data-act="line" data-k="">All lines <b>' + all + '</b></button>' +
+    LT.LINES.map((l) => { const n = LT.lineCount(l.k, tab); return '<button type="button" class="chip' + (ctx.ui.line === l.k ? ' on' : '') + (n ? '' : ' z') + '" data-act="line" data-k="' + l.k + '"><i class="dot" style="background:' + l.color + '"></i>' + LT.esc(l.label) + ' <b>' + n + '</b></button>'; }).join('') + '</div>';
+}
+function listView(ctx) {
+  const tab = ctx.ui.tab, line = ctx.ui.line, cnt = LT.counts(line), list = LT.visible(tab, line);
+  const body = list.length ? list.map((s) => LT.card(s, { line: !line, pct: 'own' })).join('') : '<div class="empty">No ' + (tab === 'all' ? '' : tab + ' ') + 'sets in ' + LT.esc(LT.lineOf(line).label) + '. <button type="button" class="lnk" data-act="line" data-k="">Show all lines</button></div>';
+  return (ctx.phone ? '' : LT.toolbar(ctx, LT.seg(tab, { all: cnt.all, planned: cnt.planned, purchased: cnt.purchased }, false), tab === 'planned' ? LT.rightPills : '')) +
+    (ctx.phone ? LT.toolbar(ctx, '', '') : '') + chips(ctx, tab) + (ctx.phone ? '' : LT.stats(list)) + '<div class="cards">' + body + '</div>';
+}
+function dealsView(ctx) {
+  const line = ctx.ui.line, list = LT.visible('deals', line), best = list.length ? LT.disc(list[0]) : 0, near = LT.near(line);
+  const body = list.length ? list.map((s) => LT.card(s, { line: !line, pct: 'always', flag: true })).join('') :
+    '<div class="empty">No planned set' + (line ? ' in ' + LT.esc(LT.lineOf(line).label) : '') + ' is at least its percentage below lego.com. Lower the global percentage above, or open a set’s own percentage.</div>';
+  return '<div class="gbar"><button type="button" class="rs" data-act="deals-back">' + LT.ICON.back + ' Sets</button><b>Deals</b>' +
+    '<span class="meta">at least</span>' + LT.globalStep() + '<span class="meta">below lego.com</span><span class="sp"></span>' +
+    '<span class="meta">' + list.length + ' of ' + LT.visible('planned', line).length + ' planned' + (best ? ', best &minus;' + best.toFixed(1) + '%' : '') + '</span></div>' +
+    chips(ctx, 'deals') + '<div class="cards">' + body + '</div>' +
+    (near.length ? '<div class="near"><b>Close, not yet</b><ul>' + near.map((s) => '<li>' + LT.esc(s.name) + ': &minus;' + LT.disc(s).toFixed(1) + '%, needs ' + LT.thr(s) + '%' + (LT.hasOwn(s) ? ' (its own)' : '') + ' <button type="button" class="lnk" data-act="own-open" data-n="' + s.n + '">Change</button></li>').join('') + '</ul></div>' : '');
+}
+LT.mount(document.getElementById('desk'), cfg);
+LT.mount(document.getElementById('phone'), cfg);
+</script>
+</body>
+</html>

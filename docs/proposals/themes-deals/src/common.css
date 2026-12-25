@@ -132,3 +132,29 @@ figcaption{font-size:11px;font-weight:900;text-transform:uppercase;color:#6b7280
 .hint.ok{color:#166534;background:#dcfce7}
 .empty{grid-column:1/-1;background:#fffbeb;border:4px dashed #f59e0b;border-radius:10px;padding:20px;font-weight:700;font-size:13px;color:#78350f}
 .lines-lbl{font-size:10px;font-weight:900;text-transform:uppercase;color:#6b7280;letter-spacing:.06em}
+
+/* added with the pages: phone cards, sheets, the inline percentage, shared bits */
+.phone .cards{grid-template-columns:1fr;gap:14px}
+.phone .card .img{width:84px;min-width:84px}.phone .card .img svg{width:60px;height:60px}
+.phone .bar .grp+.grp{display:none}
+.phone .bar{margin-bottom:10px}
+.card.dim{opacity:.55}
+.opt{display:flex;gap:8px;align-items:center;font-size:13px;font-weight:700;padding:6px 0;cursor:pointer}
+.lnk{background:none;border:0;padding:0;color:var(--blue);font-weight:800;font-size:11px;text-decoration:underline}
+.mini{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:10px;font-weight:900;text-transform:uppercase;color:#4b5563}
+.mini .step.own{border-color:var(--own);background:#ede9fe}
+.mini .step.own input{background:#ede9fe;color:var(--own)}
+.sheetbg{position:absolute;inset:0;background:rgba(0,0,0,.45);display:none;align-items:flex-end;z-index:92}
+.sheetbg.open{display:flex}
+.sheet{width:100%;max-height:78%;overflow:auto;background:#fff;border-top:4px solid #000;border-radius:18px 18px 0 0;padding:14px 14px 22px}
+.sheet h4{margin:0 0 8px;font-size:15px;font-weight:900;text-transform:uppercase}
+.badge-new{display:inline-block;font-size:9px;font-weight:900;text-transform:uppercase;padding:1px 6px;border-radius:4px;background:var(--red);color:#fff;margin-left:6px;vertical-align:2px}
+.gbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;background:#fff;border:3px solid #000;border-radius:10px;box-shadow:4px 4px 0 #000;padding:10px 14px;margin-bottom:16px}
+.gbar b{font-size:13px;font-weight:900;text-transform:uppercase}
+.gbar .sp{flex:1}
+.gbar .meta{font-size:12px;font-weight:700;color:#4b5563}
+.gbar button.rs{padding:5px 10px;border:2px solid #000;border-radius:8px;background:#fff;font-weight:900;font-size:11px;text-transform:uppercase}
+.phone .gbar{padding:8px 10px;gap:6px}
+.near{background:#fff;border:2px dashed #9ca3af;border-radius:10px;padding:10px 14px;margin-top:16px;font-size:12px;font-weight:700;color:#4b5563}
+.near b{color:#111}
+.near li{margin:3px 0}

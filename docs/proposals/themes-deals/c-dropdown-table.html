@@ -1,0 +1,604 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Choice C: Line menu and a Deals table | Brick Tracker</title>
+<style>
+:root{--yellow:#ffd500;--red:#e3000b;--blue:#006cb7;--deal:#dc2626;--own:#5b21b6;--ink:#212121}
+*{box-sizing:border-box}
+body{margin:0;font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#f3f4f6 radial-gradient(#d1d5db 1px,transparent 1px);background-size:20px 20px;color:#111827}
+button{font:inherit;cursor:pointer;color:inherit}
+input,select,textarea{font:inherit}
+.page{max-width:1240px;margin:0 auto;padding:24px}
+
+/* the proposal page around the screens */
+.nav{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:18px}
+.nav a{padding:6px 12px;border:2px solid #000;border-radius:8px;background:#fff;font-weight:900;font-size:12px;text-transform:uppercase;color:#111;text-decoration:none;box-shadow:3px 3px 0 #000}
+.nav a.here{background:var(--yellow)}
+.nav a.qs{background:var(--blue);color:#fff}
+.nav span{font-size:11px;font-weight:900;text-transform:uppercase;color:#6b7280}
+.panel{background:#fff;border:2px solid #000;border-radius:10px;box-shadow:4px 4px 0 #000;padding:16px 20px;margin-bottom:22px}
+.panel h1{margin:0 0 6px;font-size:22px;font-weight:900;text-transform:uppercase;letter-spacing:-.01em}
+.panel h2{margin:0 0 8px;font-size:15px;font-weight:900;text-transform:uppercase}
+.panel p,.panel li{font-size:14px;color:#374151;line-height:1.5}
+.panel p{margin:6px 0}.panel ul{margin:6px 0;padding-left:20px}
+.panel .ab{display:inline-block;min-width:22px;text-align:center;font-weight:900;font-size:11px;padding:1px 6px;border:1.5px solid #000;border-radius:5px;background:var(--yellow);margin-right:4px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+@media(max-width:900px){.two{grid-template-columns:1fr}}
+.pros li::marker{color:#16a34a}.cons li::marker{color:#dc2626}
+.try{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+.try span{font-size:11px;font-weight:900;text-transform:uppercase;color:#6b7280}
+.try button{padding:5px 10px;border:2px solid #000;border-radius:999px;background:#fff;font-size:12px;font-weight:800;box-shadow:2px 2px 0 #000}
+.try button:hover{background:var(--yellow)}
+figure{margin:0 0 22px}
+figcaption{font-size:11px;font-weight:900;text-transform:uppercase;color:#6b7280;margin:0 0 8px;letter-spacing:.04em}
+.screen{position:relative;border:3px solid #000;border-radius:12px;overflow:hidden;box-shadow:6px 6px 0 #000;background:#f3f4f6 radial-gradient(#d1d5db 1px,transparent 1px);background-size:20px 20px;height:700px}
+.screen.phone{width:390px;height:800px;border-radius:30px;border-width:6px}
+.row2{display:grid;grid-template-columns:390px minmax(0,1fr);gap:28px;align-items:start}
+@media(max-width:900px){.row2{grid-template-columns:1fr}}
+
+/* the app, as App.tsx and SetCard.tsx draw it (Classic look) */
+.app{height:100%;overflow:auto;position:relative}
+.hdr{background:var(--yellow);border-bottom:4px solid #000;padding:12px 18px;position:sticky;top:0;z-index:40;box-shadow:0 4px 6px rgba(0,0,0,.1)}
+.hdr .in{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.logo{display:flex;align-items:center;gap:10px;flex:none}
+.logo .box{padding:6px;background:#fff;border:2px solid #000;border-radius:4px;box-shadow:2px 2px 0 #000;display:flex}
+.logo b{font-size:22px;font-weight:900;text-transform:uppercase;letter-spacing:-.04em}
+.hsearch{flex:1;max-width:340px;display:flex;align-items:center;gap:8px;background:#fff;border:2px solid #000;border-radius:8px;height:36px;padding:0 10px;box-shadow:3px 3px 0 #000;color:#6b7280;font-weight:700;font-size:13px;white-space:nowrap;overflow:hidden}
+.hctl{display:flex;align-items:center;gap:8px;flex:none}
+.sel{padding:5px 8px;background:#f3f4f6;border:2px solid #000;border-radius:4px;font-weight:900;font-size:10px;text-transform:uppercase}
+.hbtn{position:relative;padding:6px 10px;background:#000;color:#fff;border:0;border-radius:4px;font-weight:900;font-size:10px;text-transform:uppercase;display:flex;gap:6px;align-items:center;white-space:nowrap}
+.hbtn.on{background:var(--red)}
+.hbtn .bdg,.bdg{display:inline-block;min-width:18px;padding:0 5px;border-radius:999px;background:var(--red);color:#fff;font-size:10px;line-height:17px;text-align:center;border:1.5px solid #fff}
+.hbtn.on .bdg{background:#fff;color:var(--red);border-color:#fff}
+.bell{display:flex;padding:6px}
+.user{font-weight:900;font-size:12px;text-transform:uppercase;display:flex;gap:6px;align-items:center}
+.mn{padding:20px 24px 40px}
+.phone .hdr{padding:10px 10px}.phone .logo b,.phone .hsearch,.phone .hbtn span.t,.phone .user span{display:none}
+.phone .hsearch-ic{display:flex}
+.hsearch-ic{display:none;padding:6px}
+.phone .hctl{gap:2px}.phone .hbtn{padding:7px 8px}.phone .sel{padding:4px 5px}
+.phone .mn{padding:12px 12px 110px}
+
+.bar{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px}
+.bar .grp{display:flex;flex-wrap:wrap;align-items:center;gap:12px}
+.seg{display:flex;gap:6px;padding:4px;background:#fff;border:2px solid #000;border-radius:8px;box-shadow:4px 4px 0 #000}
+.seg button{padding:6px 14px;font-size:12px;font-weight:900;text-transform:uppercase;border-radius:4px;color:#6b7280;background:none;border:0;white-space:nowrap}
+.seg .on[data-tab=all]{background:var(--blue);color:#fff}.seg .on[data-tab=planned]{background:var(--yellow);color:#000}.seg .on[data-tab=purchased]{background:#22c55e;color:#fff}.seg .on[data-tab=deals]{background:var(--deal);color:#fff}
+.seg .c{display:inline-block;min-width:18px;margin-left:6px;padding:0 5px;border-radius:999px;background:rgba(0,0,0,.14);font-size:10px;line-height:16px}
+.seg .c.z{opacity:.4}
+.pill{padding:7px 12px;font-size:12px;font-weight:900;text-transform:uppercase;border-radius:8px;border:2px solid #000;box-shadow:4px 4px 0 #000;background:#fff;display:inline-flex;gap:6px;align-items:center;white-space:nowrap}
+.pill.on{background:var(--blue);color:#fff}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px}
+.stat{background:#fff;padding:10px 14px;border-radius:8px;border:4px solid var(--yellow);box-shadow:0 10px 15px -3px rgba(0,0,0,.1)}
+.stat.g{border-color:#22c55e}.stat .l{font-size:11px;font-weight:900;text-transform:uppercase;opacity:.5}.stat .v{font-size:16px;font-weight:900}
+.phone .stats{display:none}
+
+.cards{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.card{background:#fff;border-radius:8px;border:4px solid var(--yellow);box-shadow:0 10px 15px -3px rgba(0,0,0,.1);display:flex;overflow:hidden;position:relative}
+.card.purchased{border-color:#22c55e}
+.card .img{width:112px;min-width:112px;min-height:120px;display:flex;align-items:center;justify-content:center;border-right:1px solid #f3f4f6;position:relative}
+.card .img svg{width:78px;height:78px}
+.prio{position:absolute;top:6px;left:6px;padding:3px 7px;border-radius:4px;font-size:9px;font-weight:900;text-transform:uppercase;color:#fff}
+.prio.high{background:#ef4444}.prio.medium{background:#fb923c}.prio.low{background:#9ca3af}
+.card .body{flex:1;padding:11px 12px;min-width:0;display:flex;flex-direction:column;justify-content:space-between;gap:8px}
+.card h3{margin:0;font-size:14px;line-height:1.15;font-weight:900;text-transform:uppercase;padding-right:6px}
+.card .num{font-size:12px;font-weight:700;color:#3b82f6;margin-top:3px}
+.tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px;align-items:center}
+.prs{display:flex;gap:16px;flex-wrap:wrap;padding-top:8px;border-top:1px solid #f3f4f6}
+.lbl{font-size:9px;text-transform:uppercase;font-weight:900;color:#9ca3af;letter-spacing:.05em}
+.price{font-size:13px;font-weight:900;color:var(--blue)}
+.price.low{color:#15803d}
+.price s{color:#9ca3af;font-weight:700}
+.foot{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.buy{background:#22c55e;color:#fff;font-size:10px;font-weight:900;text-transform:uppercase;padding:6px 12px;border-radius:999px;white-space:nowrap;border:0}
+.dp{display:inline-block;font-size:10px;font-weight:900;padding:1px 6px;border-radius:4px;background:#dcfce7;color:#166534;margin-left:4px;vertical-align:1px}
+.dp.hot{background:var(--deal);color:#fff}
+.dflag{position:absolute;right:0;top:0;z-index:3;background:var(--deal);color:#fff;font-size:12px;font-weight:900;padding:4px 10px;border-bottom-left-radius:8px}
+.lt{display:inline-flex;align-items:center;gap:5px;font-size:10px;font-weight:900;padding:2px 8px;border-radius:999px;border:1.5px solid #000;background:#fff;white-space:nowrap}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;border:1.5px solid #000;flex:none}
+.b{display:inline-flex;align-items:center;gap:4px;font-size:9px;font-weight:900;text-transform:uppercase;padding:2px 7px;border-radius:999px;border:1.5px solid #000;white-space:nowrap}
+.b.purchased{background:#22c55e;color:#fff}
+.b.ret{background:#fee2e2;color:#991b1b}
+
+/* the deal percentage: global (grey) or this set's own (violet, pinned) */
+.dpct{display:inline-flex;align-items:center;gap:5px;border:1.5px solid #000;border-radius:999px;padding:3px 9px;font-size:10px;font-weight:900;text-transform:uppercase;background:#f3f4f6;color:#4b5563;white-space:nowrap}
+.dpct.own{background:#ede9fe;color:var(--own);box-shadow:2px 2px 0 var(--own)}
+.dpct:hover{background:#fff}
+.dpct small{font-size:9px;opacity:.75;font-weight:800}
+
+.fab{position:absolute;right:18px;bottom:18px;width:46px;height:46px;border-radius:50%;background:var(--red);color:#fff;border:2px solid #000;box-shadow:4px 4px 0 #000;display:flex;align-items:center;justify-content:center;z-index:45}
+.fab.pal{bottom:74px;background:#fff;color:var(--blue)}
+.phone .fab{right:12px;bottom:92px;width:42px;height:42px}.phone .fab.pal{bottom:142px}
+.toast{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);background:rgba(0,0,0,.9);color:#fff;padding:10px 16px;border-radius:10px;font-size:12px;font-weight:700;z-index:95;max-width:86%;display:none;text-align:center}
+.phone .toast{bottom:96px}
+
+/* the phone's bottom menu (StatusFilterBottomBar) */
+.bbar{position:absolute;left:0;right:0;bottom:0;z-index:50;display:flex;gap:4px;padding:4px 6px 14px;background:#fff;border-top:4px solid #000;box-shadow:0 -4px 8px rgba(0,0,0,.12)}
+.bbar button{flex:1;min-width:0;min-height:48px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border-radius:8px;border:2px solid transparent;background:none;font-weight:900;text-transform:uppercase;font-size:10px;color:#4b5563;position:relative}
+.bbar .on{border-color:#000}
+.bbar .on[data-tab=all]{background:var(--blue);color:#fff}.bbar .on[data-tab=planned]{background:var(--yellow);color:#000}.bbar .on[data-tab=purchased]{background:#22c55e;color:#fff}.bbar .on[data-tab=deals]{background:var(--deal);color:#fff}
+.bbar .bdg{position:absolute;top:-2px;right:8px;font-size:9px;line-height:15px;min-width:16px}
+
+/* modal, as Modal.tsx draws it */
+.modal{position:absolute;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:90}
+.modal.open{display:flex}
+.modal .box{background:#fff;border:4px solid #000;border-radius:16px;padding:18px;width:min(380px,92%);box-shadow:0 25px 50px -12px rgba(0,0,0,.4);max-height:92%;overflow:auto}
+.modal h4{margin:0 0 4px;font-size:18px;font-weight:900;text-transform:uppercase}
+.modal .sub{font-size:12px;color:#6b7280;font-weight:700;margin:0 0 12px}
+.mbtns{display:flex;gap:8px;margin-top:14px}
+.mbtns button{flex:1;padding:10px 0;border:2px solid #000;border-radius:8px;font-weight:900;text-transform:uppercase;font-size:12px;background:#fff}
+.mbtns button.go{background:var(--blue);color:#fff;box-shadow:4px 4px 0 #000}
+.step{display:inline-flex;align-items:center;border:2px solid #000;border-radius:8px;overflow:hidden;background:#fff}
+.step button{width:30px;height:32px;border:0;background:#f3f4f6;font-weight:900;font-size:16px}
+.step input{width:52px;height:32px;text-align:center;border:0;border-left:2px solid #000;border-right:2px solid #000;font-weight:900;font-size:15px;-moz-appearance:textfield}
+.step input::-webkit-outer-spin-button,.step input::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+.step span{padding:0 8px;font-weight:900;font-size:13px}
+.hint{font-size:12px;color:#92400e;background:#fef3c7;border-radius:6px;padding:6px 8px;margin:8px 0 0;font-weight:600}
+.hint.ok{color:#166534;background:#dcfce7}
+.empty{grid-column:1/-1;background:#fffbeb;border:4px dashed #f59e0b;border-radius:10px;padding:20px;font-weight:700;font-size:13px;color:#78350f}
+.lines-lbl{font-size:10px;font-weight:900;text-transform:uppercase;color:#6b7280;letter-spacing:.06em}
+
+/* added with the pages: phone cards, sheets, the inline percentage, shared bits */
+.phone .cards{grid-template-columns:1fr;gap:14px}
+.phone .card .img{width:84px;min-width:84px}.phone .card .img svg{width:60px;height:60px}
+.phone .bar .grp+.grp{display:none}
+.phone .bar{margin-bottom:10px}
+.card.dim{opacity:.55}
+.opt{display:flex;gap:8px;align-items:center;font-size:13px;font-weight:700;padding:6px 0;cursor:pointer}
+.lnk{background:none;border:0;padding:0;color:var(--blue);font-weight:800;font-size:11px;text-decoration:underline}
+.mini{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:10px;font-weight:900;text-transform:uppercase;color:#4b5563}
+.mini .step.own{border-color:var(--own);background:#ede9fe}
+.mini .step.own input{background:#ede9fe;color:var(--own)}
+.sheetbg{position:absolute;inset:0;background:rgba(0,0,0,.45);display:none;align-items:flex-end;z-index:92}
+.sheetbg.open{display:flex}
+.sheet{width:100%;max-height:78%;overflow:auto;background:#fff;border-top:4px solid #000;border-radius:18px 18px 0 0;padding:14px 14px 22px}
+.sheet h4{margin:0 0 8px;font-size:15px;font-weight:900;text-transform:uppercase}
+.badge-new{display:inline-block;font-size:9px;font-weight:900;text-transform:uppercase;padding:1px 6px;border-radius:4px;background:var(--red);color:#fff;margin-left:6px;vertical-align:2px}
+.gbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;background:#fff;border:3px solid #000;border-radius:10px;box-shadow:4px 4px 0 #000;padding:10px 14px;margin-bottom:16px}
+.gbar b{font-size:13px;font-weight:900;text-transform:uppercase}
+.gbar .sp{flex:1}
+.gbar .meta{font-size:12px;font-weight:700;color:#4b5563}
+.gbar button.rs{padding:5px 10px;border:2px solid #000;border-radius:8px;background:#fff;font-weight:900;font-size:11px;text-transform:uppercase}
+.phone .gbar{padding:8px 10px;gap:6px}
+.near{background:#fff;border:2px dashed #9ca3af;border-radius:10px;padding:10px 14px;margin-top:16px;font-size:12px;font-weight:700;color:#4b5563}
+.near b{color:#111}
+.near li{margin:3px 0}
+
+.vtabs{display:flex;gap:6px;border-bottom:4px solid #000;margin:-4px 0 16px}
+.vtab{padding:8px 20px;border:3px solid #000;border-bottom:0;border-radius:10px 10px 0 0;background:#e5e7eb;font-weight:900;text-transform:uppercase;font-size:12px;margin-bottom:-4px;display:inline-flex;gap:8px;align-items:center}
+.vtab.on{background:var(--yellow)}
+.vtab.deals.on{background:var(--deal);color:#fff}
+.vtab .c{min-width:18px;padding:0 5px;border-radius:999px;background:rgba(0,0,0,.14);font-size:10px;line-height:16px;text-align:center}
+.phone .vtab{flex:1;justify-content:center;padding:8px 6px}
+.dd{position:relative;display:inline-block}
+.menu{position:absolute;top:calc(100% + 8px);left:0;z-index:60;width:270px;background:#fff;border:3px solid #000;border-radius:10px;box-shadow:4px 4px 0 #000;padding:8px;text-align:left}
+.phone .menu{left:0;right:0;width:auto}.phone .bar .grp{width:100%}.phone .dd{flex:1}.phone .dd .pill{width:100%;justify-content:center}.trow .l3{flex-wrap:wrap}
+.menu input[type=search]{width:100%;padding:7px 9px;border:2px solid #000;border-radius:8px;font-weight:700;font-size:12px;margin-bottom:6px}
+.menu .mfoot{font-size:10px;font-weight:700;color:#6b7280;margin:6px 4px 0;line-height:1.35}
+.menu-list{max-height:250px;overflow:auto}
+.srow{width:100%;display:flex;align-items:center;gap:8px;padding:6px 8px;border:2px solid transparent;border-radius:8px;background:none;font-size:12px;font-weight:800;text-align:left}
+.srow span{flex:1;min-width:0}
+.srow b{font-size:10px;padding:0 6px;border-radius:999px;background:#f3f4f6;line-height:16px}
+.srow:hover{background:#f9fafb}.srow.on{border-color:#000;background:var(--yellow)}.srow.z{opacity:.4}
+.tbl{width:100%;border-collapse:separate;border-spacing:0;background:#fff;border:3px solid #000;border-radius:10px;overflow:hidden;box-shadow:4px 4px 0 #000;font-size:12px}
+.tbl th{background:#000;color:#fff;text-align:left;padding:8px 10px;font-size:10px;text-transform:uppercase;letter-spacing:.05em;white-space:nowrap}
+.tbl td{padding:8px 10px;border-top:1px solid #e5e7eb;vertical-align:middle}
+.tbl tr.dim td{opacity:.5}
+.tbl .nm{font-weight:900;text-transform:uppercase;font-size:12px;line-height:1.15}
+.tbl .nn{font-size:11px;font-weight:700;color:#3b82f6}
+.tbl .r{text-align:right;white-space:nowrap}
+.meter{position:relative;width:96px;height:14px;background:#f3f4f6;border:1.5px solid #000;border-radius:7px}
+.meter i{display:block;height:100%;background:#9ca3af;border-radius:5px 0 0 5px}
+.meter.hot i{background:var(--deal)}
+.meter u{position:absolute;top:-3px;bottom:-3px;width:3px;background:#000;border-radius:2px}
+.dcell{display:flex;align-items:center;gap:8px;font-weight:900;font-size:12px;white-space:nowrap}
+.ok{display:inline-block;padding:2px 8px;border-radius:999px;background:var(--deal);color:#fff;font-size:10px;font-weight:900;text-transform:uppercase}
+.no{display:inline-block;padding:2px 8px;border-radius:999px;background:#e5e7eb;color:#4b5563;font-size:10px;font-weight:900;text-transform:uppercase}
+.tbl .step input{width:42px}
+.tbl small{font-size:10px;font-weight:800;color:#6b7280;margin-left:6px}
+.trow{background:#fff;border:3px solid #000;border-radius:10px;padding:10px;margin-bottom:10px;box-shadow:3px 3px 0 #000}
+.trow.dim{opacity:.55}
+.trow h3{margin:0;font-size:13px;font-weight:900;text-transform:uppercase;line-height:1.15}
+.trow .l2{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}
+.trow .l3{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px}
+.tgl{display:inline-flex;gap:6px;align-items:center;font-size:11px;font-weight:900;text-transform:uppercase}
+.tgl input{width:16px;height:16px}
+</style>
+</head>
+<body>
+<div class="page">
+<nav class="nav"><span>Brick Tracker: product line filter and Deals tab</span><a href="a-chips-deals-view.html" class="">A Chips + Deals view</a><a href="b-sidebar-fourth-tab.html" class="">B Sidebar + 4th tab</a><a href="c-dropdown-table.html" class="here">C Dropdown + table</a><a href="d-shelf-tiles.html" class="">D Shelf tiles</a><a href="questions.html" class="qs ">Questions and your answers</a></nav>
+
+<section class="panel">
+  <h1>Choice C: a Line menu, and Deals as a table</h1>
+  <p>For people who think in lists, not tiles. Two <b>views</b> under the header (<b>Collection</b> and <b>Deals</b>), so the status bar stays as it is. The product lines are one <b>Line menu</b> (a searchable drop-down in the toolbar, one button, any number of lines). The Deals view is a <b>table</b>: every planned set on a row with its prices, a bar that shows how far it is below lego.com against its own percentage, and the percentage you can edit right in the row.</p>
+  <p>The filter is called <b>Product line</b> (the menu button reads "Line: ..."), never "Themes", which stays the palette button that changes the app's look.</p>
+  <div class="try"><span>Try on both screens:</span>
+    <button data-set-global="15">Global 15%</button><button data-set-global="20">Global 20%</button><button data-set-global="25">Global 25%</button><button data-set-global="30">Global 30%</button><button data-reset-own>Reset the own percentages</button>
+  </div>
+</section>
+
+<figure>
+  <figcaption>PC layout (the app's 72rem width, same in the Chrome app): the Deals view</figcaption>
+  <div class="screen" id="desk"></div>
+</figure>
+
+<div class="row2">
+  <figure>
+    <figcaption>Phone layout (390 px): the table becomes one row card per set</figcaption>
+    <div class="screen phone" id="phone"></div>
+  </figure>
+  <section class="panel">
+    <h2>How choice C behaves</h2>
+    <ul>
+      <li><span class="ab">a</span><b>Line filter:</b> the "Line: All" button in the toolbar opens a menu with a search field and every line with its count in the open view. One line at a time; "All lines" clears it. It filters the Collection and the Deals table alike. On the phone it is a full-width menu above the cards.</li>
+      <li><span class="ab">b</span><b>Deals:</b> the second view tab, red when open, with the count. The table lists planned sets, best discount first. "Show all planned" adds the sets that are not deals yet, greyed, which is how you see how close each is. Columns: set, line, lego.com, lowest tracked price and its shop, the discount bar (a black tick marks the percentage the set needs), the percentage, Deal or Not yet.</li>
+      <li><span class="ab">c</span><b>The global percentage</b> is the stepper above the table. <b>A set's own percentage</b> is the stepper in its row: type or step a number and the row turns violet with a "global 20%" note and a "global" link to go back; clear the box to follow the global. The phone has no room for that, so a row card shows the percentage chip ("Own 10%" violet, "Global 20%" grey) and a tap opens the small dialog.</li>
+      <li><b>Try it:</b> open Deals, tick "Show all planned", then step Venator's own percentage down to 17: it turns into a deal (17.6% below). Barad-d&ucirc;r has its own 30% so it stays "Not yet".</li>
+    </ul>
+  </section>
+</div>
+
+<div class="two">
+  <section class="panel pros"><h2>Good</h2>
+    <ul><li>The status bar and the phone's bottom menu are untouched; the Line menu copes with any number of lines (and a search for them).</li>
+    <li>The table is the only design that lets you see the near misses and edit every set's percentage in one place.</li>
+    <li>The bar with the black tick shows at a glance how far a set is from its own bar.</li></ul></section>
+  <section class="panel cons"><h2>Less good</h2>
+    <ul><li>A table is a different look from the app's cards; the cards' pictures and tags are gone from Deals.</li>
+    <li>The Line menu hides the lines behind one click, so the lines are not visible at a glance.</li>
+    <li>Two view tabs add a row to the header area, and the phone needs the dialog for the per-set percentage.</li></ul></section>
+</div>
+
+<section class="panel"><h2>Next</h2><p>Look at the other three, then give your pick and answer the open questions on <a href="questions.html"><b>the questions page</b></a>. It returns your choice with every comment.</p></section>
+</div>
+
+<script>
+// Shared by the four design pages: the mock data, the deal rule, the set card, the app shell
+// (header, status filter, phone bottom menu, add/palette buttons, toast) and the per-set percentage dialog.
+// Every number here is mock data, drawn to show the screens; nothing is read from the shop sites.
+const LT = (() => {
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const fmt = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ' Ft';
+  const clamp = (v) => Math.max(1, Math.min(90, Math.round(Number(v) || 0)));
+
+  // The product lines as drawn: DC and Batman merged, Creator 3-in-1 on its own (both are questions).
+  const LINES = [
+    { k: 'sw', label: 'Star Wars', color: '#facc15', note: 'with Ultimate Collector Series' },
+    { k: 'ideas', label: 'IDEAS', color: '#0ea5e9', note: 'fan-designed sets' },
+    { k: 'dc', label: 'DC / Batman', color: '#1d4ed8', note: 'two names at the sources, one line here' },
+    { k: 'marvel', label: 'Marvel', color: '#dc2626', note: 'Avengers, Spider-Man' },
+    { k: 'c3', label: 'Creator 3-in-1', color: '#f59e0b', note: 'its own line, not under Creator' },
+    { k: 'icons', label: 'Icons', color: '#7c3aed', note: 'was Creator Expert' },
+    { k: 'technic', label: 'Technic', color: '#475569', note: '' },
+    { k: 'hp', label: 'Harry Potter', color: '#92400e', note: '' },
+    { k: 'lotr', label: 'Lord of the Rings', color: '#15803d', note: '' },
+    { k: 'cmf', label: 'Minifigures', color: '#db2777', note: 'collectible series' },
+  ];
+  // list, lego = the official lego.com price (legoPriceHuf), best = the lowest tracked source, paid = purchased sets.
+  const SETS = [
+    { n: '75192', name: 'Millennium Falcon', line: 'sw', list: 'planned', prio: 'high', lego: 279990, best: 209990, src: 'kocka.hu', color: '#374151' },
+    { n: '75367', name: 'Venator-Class Republic Attack Cruiser', line: 'sw', list: 'planned', prio: 'medium', lego: 169990, best: 139990, src: 'alza.hu', color: '#9ca3af' },
+    { n: '21348', name: "Dungeons & Dragons: Red Dragon's Tale", line: 'ideas', list: 'planned', prio: 'high', lego: 144990, best: 124990, src: 'BrickLink', color: '#b91c1c' },
+    { n: '21330', name: 'Home Alone', line: 'ideas', list: 'planned', prio: 'medium', lego: 99990, best: 94990, src: 'Tesco', color: '#b45309' },
+    { n: '76252', name: 'Batcave - The Shadow Box', line: 'dc', list: 'planned', prio: 'medium', lego: 69990, best: 52990, src: 'alza.hu', color: '#1f2937' },
+    { n: '76271', name: 'Batman: The Animated Series Gotham City', line: 'dc', list: 'planned', prio: 'low', lego: 99990, best: 79990, src: 'kocka.hu', color: '#312e81' },
+    { n: '76269', name: 'Avengers Tower', line: 'marvel', list: 'planned', prio: 'high', lego: 149990, best: 109990, src: 'kockaaruhaz.hu', color: '#b91c1c' },
+    { n: '31120', name: 'Medieval Castle', line: 'c3', list: 'planned', prio: 'medium', lego: 24990, best: 18990, src: 'kocka.hu', color: '#78716c' },
+    { n: '31129', name: 'Majestic Tiger', line: 'c3', list: 'planned', prio: 'low', lego: 9990, best: 8490, src: 'Tesco', color: '#f97316' },
+    { n: '31393', name: 'Forest Animals: Gray Wolf', line: 'c3', list: 'planned', prio: 'medium', lego: 18990, best: 13990, src: 'kockaaruhaz.hu', color: '#9ca3af' },
+    { n: '10333', name: 'The Lord of the Rings: Barad-dûr', line: 'lotr', list: 'planned', prio: 'low', lego: 194990, best: 149990, src: 'kocka.hu', color: '#374151' },
+    { n: '76419', name: 'Hogwarts Castle and Grounds', line: 'hp', list: 'planned', prio: 'high', lego: 54990, best: 39990, src: 'alza.hu', color: '#92400e' },
+    { n: '42143', name: 'Ferrari Daytona SP3', line: 'technic', list: 'planned', prio: 'medium', lego: 139990, best: 134990, src: 'BrickLink', color: '#dc2626' },
+    { n: '71047', name: 'Dungeons & Dragons Minifigures', line: 'cmf', list: 'planned', prio: 'medium', lego: 1690, best: 1690, src: 'Tesco', color: '#7c3aed' },
+    { n: '10305', name: "Lion Knights' Castle", line: 'icons', list: 'purchased', prio: 'high', lego: 154990, paid: 129990, color: '#6b7280' },
+    { n: '76210', name: 'Hulkbuster', line: 'marvel', list: 'purchased', prio: 'low', lego: 64990, paid: 49990, color: '#b91c1c' },
+  ];
+  // The percentage: one global value, and an own value for a few sets that wins for that set only.
+  const S = { global: 20, own: { '21348': 10, '10333': 30 } };
+  const OWN0 = JSON.stringify(S.own);
+
+  const lineOf = (k) => LINES.find((l) => l.k === k);
+  const setOf = (n) => SETS.find((s) => s.n === n);
+  const disc = (s) => {
+    const p = s.list === 'planned' ? s.best : s.paid;
+    return s.lego > 0 && p > 0 ? Math.round(((s.lego - p) / s.lego) * 1000) / 10 : 0;
+  };
+  const hasOwn = (s) => S.own[s.n] != null;
+  const thr = (s) => (hasOwn(s) ? S.own[s.n] : S.global);
+  const isDeal = (s) => s.list === 'planned' && disc(s) > 0 && disc(s) >= thr(s);
+  const byDisc = (a, b) => disc(b) - disc(a);
+  const sum = (a, k) => a.reduce((t, s) => t + (s[k] || 0), 0);
+
+  /** The sets for a status tab (all, planned, purchased, deals) narrowed to one line (or none). */
+  const visible = (tab, line) => {
+    const base = line ? SETS.filter((s) => s.line === line) : SETS.slice();
+    if (tab === 'deals') return base.filter(isDeal).sort(byDisc);
+    return tab === 'all' ? base : base.filter((s) => s.list === tab);
+  };
+  const counts = (line) => ({
+    all: visible('all', line).length,
+    planned: visible('planned', line).length,
+    purchased: visible('purchased', line).length,
+    deals: visible('deals', line).length,
+  });
+  const lineCount = (k, tab) => visible(tab || 'all', k).length;
+
+  const ICON = {
+    search: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
+    plus: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+    palette: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="12" r="9"/><circle cx="8" cy="10" r="1.5" fill="currentColor"/><circle cx="12" cy="7.5" r="1.5" fill="currentColor"/><circle cx="16" cy="10" r="1.5" fill="currentColor"/></svg>',
+    bag: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M6 7h12l1 13H5zM9 7a3 3 0 0 1 6 0"/></svg>',
+    book: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2zM4 19V5"/></svg>',
+    tag: '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round"><path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.4" fill="currentColor"/></svg>',
+    bell: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7M10 20a2 2 0 0 0 4 0"/></svg>',
+    out: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg>',
+    brick: '<svg width="22" height="22" viewBox="0 0 24 24"><rect x="2" y="10" width="20" height="10" rx="1.5" fill="#e3000b" stroke="#000" stroke-width="1.5"/><rect x="5" y="6" width="5" height="4" rx="1" fill="#e3000b" stroke="#000" stroke-width="1.5"/><rect x="14" y="6" width="5" height="4" rx="1" fill="#e3000b" stroke="#000" stroke-width="1.5"/></svg>',
+    all: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><rect x="4" y="4" width="6.5" height="6.5" rx="1.2"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.2"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.2"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.2"/></svg>',
+    planned: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><path d="M6 3h12v18l-6-4-6 4z"/></svg>',
+    purchased: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg>',
+    deals: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"><path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.4" fill="currentColor"/></svg>',
+    pin: '<svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l3 7 7 1-5 5 1 7-6-4-6 4 1-7-5-5 7-1z"/></svg>',
+    back: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>',
+    filter: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M3 5h18M6 12h12M10 19h4"/></svg>',
+  };
+  const brick = (c) =>
+    '<svg viewBox="0 0 100 100" aria-hidden="true"><rect x="14" y="44" width="72" height="38" rx="4" fill="' + c + '"/><rect x="14" y="44" width="72" height="8" rx="3" fill="#fff" opacity=".25"/><g fill="' + c + '"><rect x="24" y="30" width="16" height="16" rx="3"/><rect x="42" y="30" width="16" height="16" rx="3"/><rect x="60" y="30" width="16" height="16" rx="3"/></g><g fill="#000" opacity=".15"><rect x="24" y="40" width="16" height="6"/><rect x="42" y="40" width="16" height="6"/><rect x="60" y="40" width="16" height="6"/></g></svg>';
+
+  const lineChip = (l) => '<span class="lt"><i class="dot" style="background:' + l.color + '"></i>' + esc(l.label) + '</span>';
+  const pctChip = (s, both) => {
+    const own = hasOwn(s);
+    return (
+      '<button type="button" class="dpct' + (own ? ' own' : '') + '" data-act="own-open" data-n="' + s.n + '" title="The deal percentage for this set">' +
+      (own ? ICON.pin + 'Own ' + S.own[s.n] + '%' + (both ? '<small>global ' + S.global + '%</small>' : '') : 'Global ' + S.global + '%') +
+      '</button>'
+    );
+  };
+  const stepper = (cls, attrs, value, own) =>
+    '<span class="step' + (own ? ' own' : '') + '"><button type="button" ' + attrs + ' data-d="-1" aria-label="Lower">&minus;</button><input type="number" min="1" max="90" value="' + value + '" aria-label="Percent"><span>%</span><button type="button" ' + attrs + ' data-d="1" aria-label="Higher">+</button></span>';
+  /** The per-set stepper on a card: shows what applies, violet when it is this set's own. */
+  const miniStep = (s) =>
+    '<div class="mini">Deal at ' +
+    '<span class="step' + (hasOwn(s) ? ' own' : '') + '"><button type="button" data-act="row-step" data-n="' + s.n + '" data-d="-1" aria-label="Lower">&minus;</button>' +
+    '<input type="number" min="1" max="90" value="' + thr(s) + '" data-own-in="' + s.n + '" aria-label="Deal percentage for ' + esc(s.name) + '"><span>%</span>' +
+    '<button type="button" data-act="row-step" data-n="' + s.n + '" data-d="1" aria-label="Higher">+</button></span>' +
+    (hasOwn(s) ? '<button type="button" class="lnk" data-act="own-clear" data-n="' + s.n + '">Use global ' + S.global + '%</button>' : '<span>(global)</span>') +
+    '</div>';
+
+  /** A set card. o.line: line chip (default on); o.pct: 'always' | 'own' | 'none'; o.flag: corner flag on deals; o.mini: inline stepper. */
+  function card(s, o = {}) {
+    const d = disc(s), deal = isDeal(s), tags = [];
+    if (o.line !== false) tags.push(lineChip(lineOf(s.line)));
+    if (s.list === 'planned' && (o.pct === 'always' || (o.pct === 'own' && hasOwn(s)))) tags.push(pctChip(s, true));
+    const flag = o.flag && deal ? '<div class="dflag">&minus;' + d.toFixed(1) + '%</div>' : '';
+    const prs =
+      s.list === 'planned'
+        ? '<div><div class="lbl">lego.com</div><div class="price">' + fmt(s.lego) + '</div></div><div><div class="lbl">Lowest &middot; ' + esc(s.src) + '</div><div class="price low">' + fmt(s.best) + (d > 0 ? '<span class="dp' + (deal ? ' hot' : '') + '">&minus;' + d.toFixed(1) + '%</span>' : '') + '</div></div>'
+        : '<div><div class="lbl">lego.com</div><div class="price">' + fmt(s.lego) + '</div></div><div><div class="lbl">Paid</div><div class="price low">' + fmt(s.paid) + '</div></div>';
+    const foot = o.mini && s.list === 'planned' ? miniStep(s) : s.list === 'planned' ? '<span class="buy">Purchased</span>' : '<span class="b purchased">Purchased</span>';
+    return (
+      '<article class="card' + (s.list === 'purchased' ? ' purchased' : '') + (o.dim ? ' dim' : '') + '" data-n="' + s.n + '">' + flag +
+      '<div class="img">' + brick(s.color) + '<span class="prio ' + s.prio + '">' + s.prio + '</span></div>' +
+      '<div class="body"><div><h3>' + esc(s.name) + '</h3><div class="num">#' + s.n + ' &#8599;</div><div class="tags">' + tags.join('') + '</div></div>' +
+      '<div class="prs">' + prs + '</div><div class="foot">' + foot + '</div></div></article>'
+    );
+  }
+
+  const seg = (tab, cnt, withDeals) => {
+    const T = [['all', 'All'], ['planned', 'Planned'], ['purchased', 'Purchased']];
+    if (withDeals) T.push(['deals', 'Deals']);
+    return '<div class="seg">' + T.map(([k, l]) => '<button type="button" data-act="tab" data-tab="' + k + '" class="' + (tab === k ? 'on' : '') + '">' + l + '<span class="c' + (cnt[k] ? '' : ' z') + '">' + cnt[k] + '</span></button>').join('') + '</div>';
+  };
+  const bottom = (tab, cnt, withDeals) => {
+    const T = [['all', 'All'], ['planned', 'Planned'], ['purchased', 'Purchased']];
+    if (withDeals) T.push(['deals', 'Deals']);
+    return '<nav class="bbar" aria-label="Show">' + T.map(([k, l]) => '<button type="button" data-act="tab" data-tab="' + k + '" class="' + (tab === k ? 'on' : '') + '">' + ICON[k] + l + (k === 'deals' && cnt.deals ? '<span class="bdg">' + cnt.deals + '</span>' : '') + '</button>').join('') + '</nav>';
+  };
+  const toolbar = (ctx, left, right, noSort) =>
+    '<div class="bar"><div class="grp">' + (left || '') + (noSort ? '' : '<span class="pill">Date (Newest) &#9662;</span>') + '</div><div class="grp">' + (right || '') + '</div></div>';
+  const rightPills = '<span class="pill">Gift Registry</span><span class="pill">API</span><span class="pill on">Update all</span>';
+  const stats = (list) => {
+    const pl = list.filter((s) => s.list === 'planned'), pu = list.filter((s) => s.list === 'purchased');
+    return '<div class="stats"><div class="stat"><div class="l">Planned</div><div class="v">' + fmt(sum(pl, 'best')) + ' / ' + fmt(sum(pl, 'lego')) + '</div></div><div class="stat g"><div class="l">Purchased</div><div class="v">' + fmt(sum(pu, 'paid')) + '</div></div></div>';
+  };
+  const globalStep = () => '<span class="step"><button type="button" data-act="g-step" data-d="-1" aria-label="Lower">&minus;</button><input type="number" min="1" max="90" value="' + S.global + '" data-g aria-label="Global deal percentage"><span>%</span><button type="button" data-act="g-step" data-d="1" aria-label="Higher">+</button></span>';
+  /** The line "Near misses": planned sets that are under their percentage, nearest first. */
+  const near = (line) => visible('planned', line).filter((s) => !isDeal(s) && disc(s) > 0).sort(byDisc).slice(0, 4);
+
+  const screens = [];
+  const FABS =
+    '<button class="fab pal" type="button" aria-label="Themes (the app’s look)" title="Themes (the app’s look)">' + ICON.palette + '</button><button class="fab add" type="button" aria-label="Add a set">' + ICON.plus + '</button>';
+
+  function headerInner(ctx, cfg) {
+    const extra = cfg.header ? cfg.header(ctx) : '';
+    return (
+      '<div class="in"><div class="logo"><span class="box">' + ICON.brick + '</span><b>Brick Tracker</b></div>' +
+      '<div class="hsearch">' + ICON.search + 'Search sets...</div><span class="hsearch-ic">' + ICON.search + '</span>' +
+      '<div class="hctl"><span class="sel">HUF &#9662;</span>' +
+      '<button type="button" class="hbtn">' + ICON.bag + '<span class="t">Sources</span></button>' +
+      '<button type="button" class="hbtn">' + ICON.book + '<span class="t">Magazines</span></button>' + extra +
+      '<span class="bell">' + ICON.bell + '</span><span class="user"><span>Anna</span>' + ICON.out + '</span></div></div>'
+    );
+  }
+
+  function drawModal(ctx) {
+    const m = ctx.m, s = setOf(m.n), d = disc(s), eff = m.mode === 'own' ? m.val : S.global, ok = d >= eff && d > 0;
+    ctx.root.querySelector('.modal .box').innerHTML =
+      '<h4>Deal percentage</h4><p class="sub">' + esc(s.name) + ' &middot; #' + s.n + '</p>' +
+      '<label class="opt"><input type="radio" name="mm" data-act="m-mode" data-v="global"' + (m.mode === 'global' ? ' checked' : '') + '> Use the global percentage <b>' + S.global + '%</b></label>' +
+      '<label class="opt"><input type="radio" name="mm" data-act="m-mode" data-v="own"' + (m.mode === 'own' ? ' checked' : '') + '> This set only: ' +
+      '<span class="step' + (m.mode === 'own' ? ' own' : '') + '"><button type="button" data-act="m-step" data-d="-1" aria-label="Lower">&minus;</button><input type="number" min="1" max="90" value="' + m.val + '" data-m-in aria-label="Own percentage"><span>%</span><button type="button" data-act="m-step" data-d="1" aria-label="Higher">+</button></span></label>' +
+      '<p class="hint' + (ok ? ' ok' : '') + '" data-m-hint>' + hintText(s, d, eff, ok) + '</p>' +
+      '<div class="mbtns"><button type="button" data-act="m-cancel">Cancel</button><button type="button" class="go" data-act="m-save">Save</button></div>';
+  }
+  const hintText = (s, d, eff, ok) =>
+    'Now ' + d.toFixed(1) + '% below lego.com. At ' + eff + '% this set ' + (ok ? 'shows in Deals.' : 'stays out of Deals.') + ' The global percentage is not changed.';
+
+  function mount(root, cfg) {
+    const phone = root.classList.contains('phone');
+    const ctx = { root, phone, ui: Object.assign({}, cfg.ui), m: null };
+    root.innerHTML =
+      '<div class="app"><header class="hdr"></header><main class="mn"></main></div><div class="bottom"></div>' + FABS +
+      '<div class="toast" role="status"></div><div class="modal"><div class="box"></div></div><div class="sheetbg"><div class="sheet"></div></div>';
+    const q = (s) => root.querySelector(s);
+    const app = q('.app'), hdr = q('.hdr'), mn = q('.mn'), bot = q('.bottom'), toastEl = q('.toast'), modal = q('.modal'), sheetBg = q('.sheetbg'), sheetEl = q('.sheet');
+    ctx.redraw = () => {
+      const y = app.scrollTop;
+      hdr.innerHTML = headerInner(ctx, cfg);
+      mn.innerHTML = cfg.main(ctx);
+      bot.innerHTML = phone && cfg.bottom ? cfg.bottom(ctx) : '';
+      if (cfg.after) cfg.after(ctx);
+      app.scrollTop = y;
+    };
+    let tt;
+    ctx.toast = (msg) => {
+      toastEl.textContent = msg;
+      toastEl.style.display = 'block';
+      clearTimeout(tt);
+      tt = setTimeout(() => (toastEl.style.display = 'none'), 2800);
+    };
+    ctx.sheet = (html) => {
+      if (html == null) sheetBg.classList.remove('open');
+      else { sheetEl.innerHTML = html; sheetBg.classList.add('open'); }
+    };
+    ctx.open = (n) => {
+      const s = setOf(n);
+      ctx.m = { n, mode: hasOwn(s) ? 'own' : 'global', val: hasOwn(s) ? S.own[n] : S.global };
+      drawModal(ctx);
+      modal.classList.add('open');
+    };
+    ctx.scrollTop = () => (app.scrollTop = 0);
+    const setOwn = (n, v) => {
+      if (v == null) delete S.own[n]; else S.own[n] = clamp(v);
+      changed();
+    };
+    root.addEventListener('click', (e) => {
+      if (e.target === sheetBg) return ctx.sheet(null);
+      const el = e.target.closest('[data-act]');
+      if (!el) return;
+      const a = el.dataset.act, n = el.dataset.n, d = Number(el.dataset.d || 0);
+      if (a === 'tab') { ctx.ui.tab = el.dataset.tab; ctx.ui.view = null; ctx.sheet(null); ctx.redraw(); ctx.scrollTop(); }
+      else if (a === 'line') { ctx.ui.line = el.dataset.k || null; ctx.ui.menu = false; ctx.sheet(null); ctx.redraw(); }
+      else if (a === 'sheet-close') ctx.sheet(null);
+      else if (a === 'g-step') { S.global = clamp(S.global + d); changed(); }
+      else if (a === 'own-open') ctx.open(n);
+      else if (a === 'own-clear') { setOwn(n, null); ctx.toast('#' + n + ' follows the global ' + S.global + '% again.'); }
+      else if (a === 'row-step') { const s = setOf(n); setOwn(n, thr(s) + d); }
+      else if (a === 'm-mode') { ctx.m.mode = el.dataset.v; drawModal(ctx); }
+      else if (a === 'm-step') { ctx.m.mode = 'own'; ctx.m.val = clamp(ctx.m.val + d); drawModal(ctx); }
+      else if (a === 'm-cancel') modal.classList.remove('open');
+      else if (a === 'm-save') {
+        const m = ctx.m;
+        modal.classList.remove('open');
+        if (m.mode === 'own') { setOwn(m.n, m.val); ctx.toast('Saved: #' + m.n + ' now uses its own ' + m.val + '%.'); }
+        else { setOwn(m.n, null); ctx.toast('Saved: #' + m.n + ' follows the global ' + S.global + '%.'); }
+      }
+      else if (cfg.act) cfg.act(a, el, ctx, e);
+    });
+    root.addEventListener('change', (e) => {
+      const t = e.target;
+      if (t.matches('[data-g]')) { S.global = clamp(t.value); changed(); }
+      else if (t.matches('[data-own-in]')) { const v = String(t.value).trim(); const s = setOf(t.dataset.ownIn); if (v === '' ) setOwn(s.n, null); else setOwn(s.n, v); }
+      else if (t.matches('[data-m-in]')) { ctx.m.mode = 'own'; ctx.m.val = clamp(t.value); drawModal(ctx); }
+      else if (cfg.change) cfg.change(t, ctx);
+    });
+    root.addEventListener('input', (e) => {
+      if (e.target.matches('[data-m-in]')) {
+        const s = setOf(ctx.m.n), v = clamp(e.target.value), d = disc(s), ok = d >= v && d > 0;
+        ctx.m.val = v;
+        const h = modal.querySelector('[data-m-hint]');
+        h.className = 'hint' + (ok ? ' ok' : '');
+        h.innerHTML = hintText(s, d, v, ok);
+      }
+      else if (cfg.input) cfg.input(e.target, ctx);
+    });
+    q('.fab.add').addEventListener('click', () => ctx.toast('Mock: the add form would open here.'));
+    q('.fab.pal').addEventListener('click', () => ctx.toast('Mock: this is the Themes switcher for the app’s look, a different thing from the product line.'));
+    screens.push(ctx);
+    ctx.redraw();
+    return ctx;
+  }
+  function changed() { screens.forEach((c) => c.redraw()); }
+
+  // Page-level buttons that drive the drawn percentage (so each screen can be tried quickly).
+  document.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-set-global],[data-reset-own]');
+    if (!b) return;
+    if (b.dataset.setGlobal) S.global = clamp(b.dataset.setGlobal);
+    if (b.hasAttribute('data-reset-own')) S.own = JSON.parse(OWN0);
+    changed();
+  });
+
+  return { esc, fmt, LINES, SETS, S, lineOf, setOf, disc, thr, hasOwn, isDeal, visible, counts, lineCount, near, byDisc, ICON, brick, lineChip, pctChip, stepper, miniStep, card, seg, bottom, toolbar, rightPills, stats, globalStep, mount, changed, sum };
+})();
+
+const cfg = {
+  ui: { tab: 'all', line: null, view: 'collection', menu: false, q: '', all: true },
+  main: (ctx) => (ctx.ui.view === 'deals' ? dealsView(ctx) : collectionView(ctx)),
+  bottom: (ctx) => (ctx.ui.view === 'deals' ? '' : LT.bottom(ctx.ui.tab, LT.counts(ctx.ui.line), false)),
+  act: (a, el, ctx) => {
+    if (a === 'vt') { ctx.ui.view = el.dataset.v; ctx.ui.menu = false; ctx.redraw(); ctx.scrollTop(); }
+    else if (a === 'menu') { ctx.ui.menu = !ctx.ui.menu; ctx.ui.q = ''; ctx.redraw(); }
+    else if (a === 'show-all') { ctx.ui.all = !ctx.ui.all; ctx.redraw(); }
+  },
+  input: (t, ctx) => {
+    if (t.matches('[data-q]')) { ctx.ui.q = t.value; ctx.root.querySelector('.menu-list').innerHTML = menuList(ctx); }
+  },
+};
+const tabOf = (ctx) => (ctx.ui.view === 'deals' ? 'deals' : ctx.ui.tab);
+function menuList(ctx) {
+  const tab = tabOf(ctx), q = ctx.ui.q.trim().toLowerCase();
+  const rows = LT.LINES.filter((l) => !q || l.label.toLowerCase().includes(q)).map((l) => { const n = LT.lineCount(l.k, tab); return '<button type="button" class="srow' + (ctx.ui.line === l.k ? ' on' : '') + (n ? '' : ' z') + '" data-act="line" data-k="' + l.k + '"><i class="dot" style="background:' + l.color + '"></i><span>' + LT.esc(l.label) + '</span><b>' + n + '</b></button>'; }).join('');
+  return '<button type="button" class="srow' + (ctx.ui.line ? '' : ' on') + '" data-act="line" data-k=""><span>All lines</span><b>' + LT.visible(tab, null).length + '</b></button>' + (rows || '<div class="mfoot">No line is called that.</div>');
+}
+function lineMenu(ctx) {
+  const l = ctx.ui.line ? LT.lineOf(ctx.ui.line) : null;
+  return '<div class="dd"><button type="button" class="pill' + (l ? ' on' : '') + '" data-act="menu">' + LT.ICON.filter + ' Line: ' + (l ? LT.esc(l.label) : 'All') + ' &#9662;</button>' +
+    (ctx.ui.menu ? '<div class="menu"><input type="search" data-q placeholder="Find a line..." value="' + LT.esc(ctx.ui.q) + '" aria-label="Find a product line"><div class="menu-list">' + menuList(ctx) + '</div><div class="mfoot">Lines come from the set’s data; DC and Batman are merged as one line here.</div></div>' : '') + '</div>';
+}
+function vtabs(ctx) {
+  const d = LT.counts(null).deals, c = LT.counts(null).all;
+  return '<div class="vtabs"><button type="button" class="vtab' + (ctx.ui.view !== 'deals' ? ' on' : '') + '" data-act="vt" data-v="collection">Collection<span class="c">' + c + '</span></button><button type="button" class="vtab deals' + (ctx.ui.view === 'deals' ? ' on' : '') + '" data-act="vt" data-v="deals">' + LT.ICON.tag + ' Deals<span class="c">' + d + '</span></button></div>';
+}
+function collectionView(ctx) {
+  const tab = ctx.ui.tab, line = ctx.ui.line, cnt = LT.counts(line), list = LT.visible(tab, line);
+  const body = list.length ? list.map((s) => LT.card(s, { line: !line, pct: 'own' })).join('') : '<div class="empty">No sets here. <button type="button" class="lnk" data-act="line" data-k="">Show all lines</button></div>';
+  return vtabs(ctx) + (ctx.phone ? LT.toolbar(ctx, lineMenu(ctx), '') : LT.toolbar(ctx, LT.seg(tab, { all: cnt.all, planned: cnt.planned, purchased: cnt.purchased }, false) + lineMenu(ctx), tab === 'planned' ? LT.rightPills : '')) + (ctx.phone ? '' : LT.stats(list)) + '<div class="cards">' + body + '</div>';
+}
+function rowsFor(ctx) {
+  const line = ctx.ui.line;
+  const all = LT.visible('planned', line).sort(LT.byDisc);
+  const deals = all.filter(LT.isDeal), rest = all.filter((s) => !LT.isDeal(s));
+  return ctx.ui.all ? deals.concat(rest) : deals;
+}
+const meter = (s) => { const d = LT.disc(s), t = LT.thr(s); return '<div class="meter' + (LT.isDeal(s) ? ' hot' : '') + '" title="' + d.toFixed(1) + '% below, needs ' + t + '%"><i style="width:' + Math.min(100, (d / 40) * 100) + '%"></i><u style="left:calc(' + Math.min(100, (t / 40) * 100) + '% - 1px)"></u></div>'; };
+const pctCell = (s) => '<span class="step' + (LT.hasOwn(s) ? ' own' : '') + '"><button type="button" data-act="row-step" data-n="' + s.n + '" data-d="-1" aria-label="Lower">&minus;</button><input type="number" min="1" max="90" value="' + LT.thr(s) + '" data-own-in="' + s.n + '" aria-label="Deal percentage for ' + LT.esc(s.name) + '"><span>%</span><button type="button" data-act="row-step" data-n="' + s.n + '" data-d="1" aria-label="Higher">+</button></span>' + (LT.hasOwn(s) ? '<small>global ' + LT.S.global + '% &middot; <button type="button" class="lnk" data-act="own-clear" data-n="' + s.n + '">use global</button></small>' : '<small>global</small>');
+function dealsView(ctx) {
+  const line = ctx.ui.line, rows = rowsFor(ctx), nDeals = LT.visible('deals', line).length;
+  const head = '<div class="gbar"><b>Deals</b><span class="meta">planned sets at least</span>' + LT.globalStep() + '<span class="meta">below lego.com</span><span class="sp"></span><label class="tgl"><input type="checkbox" data-act="show-all"' + (ctx.ui.all ? ' checked' : '') + '> Show all planned</label>' + (ctx.phone ? '' : lineMenu(ctx)) + '</div>';
+  if (!rows.length) return vtabs(ctx) + head + '<div class="empty">Nothing is at least its percentage below lego.com. Lower the percentage, or tick "Show all planned" to see how close each set is.</div>';
+  if (ctx.phone) {
+    return vtabs(ctx) + LT.toolbar(ctx, lineMenu(ctx), '', true) + head + rows.map((s) => {
+      const deal = LT.isDeal(s);
+      return '<div class="trow' + (deal ? '' : ' dim') + '"><h3>' + LT.esc(s.name) + '</h3><div class="l2">' + LT.lineChip(LT.lineOf(s.line)) + '<span class="nn" style="font-size:11px;font-weight:700;color:#3b82f6">#' + s.n + '</span></div>' +
+        '<div class="l3"><div><div class="lbl">lego.com</div><div class="price"><s>' + LT.fmt(s.lego) + '</s></div></div><div><div class="lbl">' + LT.esc(s.src) + '</div><div class="price low">' + LT.fmt(s.best) + '</div></div>' + meter(s) + '<span class="' + (deal ? 'ok' : 'no') + '">&minus;' + LT.disc(s).toFixed(1) + '%</span></div>' +
+        '<div class="l3"><span class="lbl">Needs at least</span>' + LT.pctChip(s, true) + '</div></div>';
+    }).join('');
+  }
+  return vtabs(ctx) + head + '<table class="tbl"><thead><tr><th>Set</th><th>Line</th><th class="r">lego.com</th><th class="r">Lowest tracked</th><th>Below lego.com</th><th>Needs at least</th><th></th></tr></thead><tbody>' +
+    rows.map((s) => { const deal = LT.isDeal(s); return '<tr class="' + (deal ? '' : 'dim') + '"><td><div class="nm">' + LT.esc(s.name) + '</div><div class="nn">#' + s.n + '</div></td><td>' + LT.lineChip(LT.lineOf(s.line)) + '</td><td class="r">' + LT.fmt(s.lego) + '</td><td class="r"><b>' + LT.fmt(s.best) + '</b><div class="nn" style="color:#6b7280">' + LT.esc(s.src) + '</div></td><td><div class="dcell">' + meter(s) + '<span>&minus;' + LT.disc(s).toFixed(1) + '%</span></div></td><td>' + pctCell(s) + '</td><td>' + (deal ? '<span class="ok">Deal</span>' : '<span class="no">Not yet</span>') + '</td></tr>'; }).join('') + '</tbody></table>' +
+    '<div class="near">The bar fills to the discount; the black tick is the percentage the set needs. ' + nDeals + ' of ' + LT.visible('planned', line).length + ' planned sets are deals.</div>';
+}
+function wire(ctx) {
+  ctx.root.addEventListener('click', (e) => {
+    if (ctx.ui.menu && !e.target.closest('.dd')) { ctx.ui.menu = false; ctx.redraw(); }
+  });
+}
+const d1 = LT.mount(document.getElementById('desk'), Object.assign({}, cfg, { ui: Object.assign({}, cfg.ui, { view: 'deals' }) }));
+const p1 = LT.mount(document.getElementById('phone'), Object.assign({}, cfg, { ui: Object.assign({}, cfg.ui, { view: 'deals' }) }));
+wire(d1); wire(p1);
+</script>
+</body>
+</html>

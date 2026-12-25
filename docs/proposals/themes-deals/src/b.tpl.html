@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Choice B: Side list and a fourth tab | Brick Tracker</title>
+<style>
+/*COMMON_CSS*/
+.cols{display:grid;grid-template-columns:200px minmax(0,1fr);gap:20px;align-items:start}
+.side{position:sticky;top:92px;background:#fff;border:3px solid #000;border-radius:10px;box-shadow:4px 4px 0 #000;padding:10px}
+.srow{width:100%;display:flex;align-items:center;gap:8px;padding:7px 8px;border:2px solid transparent;border-radius:8px;background:none;font-size:12px;font-weight:800;text-align:left}
+.srow .dot{flex:none}
+.srow span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.srow b{font-size:10px;padding:0 6px;border-radius:999px;background:#f3f4f6;line-height:16px}
+.srow:hover{background:#f9fafb}
+.srow.on{border-color:#000;background:var(--yellow)}
+.srow.z{opacity:.4}
+.sbox{margin-top:10px;padding-top:10px;border-top:2px solid #000;font-size:11px;font-weight:800;color:#4b5563}
+.sbox .lines-lbl{display:block;margin-bottom:6px}
+.sbox .step input{width:44px}
+.sheet .srow{padding:11px 10px;font-size:14px}
+.sheet .srow b{font-size:11px}
+.phone .gbar b{width:100%}
+.dealseg{color:var(--deal)}
+</style>
+</head>
+<body>
+<div class="page">
+<!--NAV-->
+
+<section class="panel">
+  <h1>Choice B: a side list of lines, and Deals as a fourth tab</h1>
+  <p>The most direct reading of the request: <b>Deals sits next to All / Planned / Purchased</b> as a fourth segment (and a fourth cell in the phone's bottom menu), and the product lines are a <b>list down the left side</b> on a PC, a bottom sheet on the phone.</p>
+  <p><b>This design knowingly breaks a rule of the repo:</b> CLAUDE.md says never to add a fourth segment to the All / Planned / Purchased filter (written when Magazines was made a view of its own instead). Here it is the thing being tested; say on the questions page whether you want to overrule it. The filter is called <b>Product line</b>, never "Themes" (the palette button, which switches the app's look).</p>
+  <div class="try"><span>Try on both screens:</span>
+    <button data-set-global="15">Global 15%</button><button data-set-global="20">Global 20%</button><button data-set-global="25">Global 25%</button><button data-set-global="30">Global 30%</button><button data-reset-own>Reset the own percentages</button>
+  </div>
+</section>
+
+<figure>
+  <figcaption>PC layout (the app's 72rem width, same in the Chrome app)</figcaption>
+  <div class="screen" id="desk"></div>
+</figure>
+
+<div class="row2">
+  <figure>
+    <figcaption>Phone layout (390 px): four cells, and a Line button that opens a sheet</figcaption>
+    <div class="screen phone" id="phone"></div>
+  </figure>
+  <section class="panel">
+    <h2>How choice B behaves</h2>
+    <ul>
+      <li><span class="ab">a</span><b>Line filter:</b> a sticky list at the left of the cards, with the number of sets in the open tab; "All lines" first. On the phone a "Line" button above the cards opens a bottom sheet with the same list. It works in every tab, Deals included.</li>
+      <li><span class="ab">b</span><b>Deals:</b> the fourth tab, red, with its count. It lists the planned sets whose lowest tracked price is at least your percentage below lego.com, biggest discount first, with the discount in a corner flag. Purchased sets never show there.</li>
+      <li><span class="ab">c</span><b>The global percentage</b> is at the foot of the side list (so it can be changed from any tab) and at the top of the Deals tab. <b>A set's own percentage</b>: the small chip on its card ("Global 20%") opens a dialog with "Use the global" or "This set only". A set with its own value shows a violet pinned chip ("Own 30%") on its card in every tab, and drops out of Deals if its own bar is higher than its discount.</li>
+      <li><b>Try it:</b> switch to Deals, then raise the global to 25%. Gotham City (20.0%) leaves, Red Dragon's Tale (own 10%) stays.</li>
+    </ul>
+  </section>
+</div>
+
+<div class="two">
+  <section class="panel pros"><h2>Good</h2>
+    <ul><li>Deals is one tap on the bar you already use, on the phone too. It is also a filter: the line list narrows Deals as it does every tab.</li>
+    <li>All lines are visible at once with counts, no scrolling sideways.</li>
+    <li>The global percentage can be changed without leaving the list you are on.</li></ul></section>
+  <section class="panel cons"><h2>Less good</h2>
+    <ul><li>Breaks the "no fourth segment" rule of CLAUDE.md, and the phone's bottom menu gets four tighter cells.</li>
+    <li>The side list takes about 200 px from the cards, so a PC shows two narrower columns of cards.</li>
+    <li>"Deals" is about price, the other three are about status: it mixes two kinds of filter in one bar.</li></ul></section>
+</div>
+
+<!--FOOT-->
+</div>
+
+<script>
+/*COMMON_JS*/
+const cfg = {
+  ui: { tab: 'all', line: null },
+  main: (ctx) => view(ctx),
+  bottom: (ctx) => LT.bottom(ctx.ui.tab, LT.counts(ctx.ui.line), true),
+  act: (a, el, ctx) => {
+    if (a === 'sheet-lines') ctx.sheet(sheetHtml(ctx));
+  },
+};
+function rows(ctx, tab) {
+  const total = LT.visible(tab, null).length;
+  return '<button type="button" class="srow' + (ctx.ui.line ? '' : ' on') + '" data-act="line" data-k=""><span>All lines</span><b>' + total + '</b></button>' +
+    LT.LINES.map((l) => { const n = LT.lineCount(l.k, tab); return '<button type="button" class="srow' + (ctx.ui.line === l.k ? ' on' : '') + (n ? '' : ' z') + '" data-act="line" data-k="' + l.k + '"><i class="dot" style="background:' + l.color + '"></i><span>' + LT.esc(l.label) + '</span><b>' + n + '</b></button>'; }).join('');
+}
+function sheetHtml(ctx) {
+  return '<h4>Product line</h4>' + rows(ctx, ctx.ui.tab) + '<div class="sbox"><span class="lines-lbl">Deals: at least</span>' + LT.globalStep() + ' below lego.com</div>';
+}
+function dealsTop(ctx) {
+  const line = ctx.ui.line, list = LT.visible('deals', line), best = list.length ? LT.disc(list[0]) : 0;
+  return '<div class="gbar"><b>Deals</b><span class="meta">planned sets at least</span>' + LT.globalStep() + '<span class="meta">below lego.com</span><span class="sp"></span><span class="meta">' + list.length + ' of ' + LT.visible('planned', line).length + ' planned' + (best ? ', best &minus;' + best.toFixed(1) + '%' : '') + '</span></div>';
+}
+function view(ctx) {
+  const tab = ctx.ui.tab, line = ctx.ui.line, cnt = LT.counts(line), list = LT.visible(tab, line), deals = tab === 'deals';
+  const body = list.length ? list.map((s) => LT.card(s, { line: !line, pct: deals ? 'always' : 'own', flag: deals })).join('') :
+    '<div class="empty">' + (deals ? 'No planned set' + (line ? ' in ' + LT.esc(LT.lineOf(line).label) : '') + ' is at least its percentage below lego.com. Lower the percentage above or in the list.' : 'No ' + (tab === 'all' ? '' : tab + ' ') + 'sets in ' + LT.esc(LT.lineOf(line).label) + '.') + ' <button type="button" class="lnk" data-act="line" data-k="">Show all lines</button></div>';
+  const lineBtn = '<button type="button" class="pill" data-act="sheet-lines">' + LT.ICON.filter + ' Line: ' + (line ? LT.esc(LT.lineOf(line).label) : 'All') + ' &#9662;</button>';
+  if (ctx.phone) return LT.toolbar(ctx, lineBtn, '') + (deals ? dealsTop(ctx) : '') + '<div class="cards">' + body + '</div>';
+  return LT.toolbar(ctx, LT.seg(tab, cnt, true), tab === 'planned' ? LT.rightPills : '') + (deals ? dealsTop(ctx) : LT.stats(list)) +
+    '<div class="cols"><aside class="side" aria-label="Product line"><span class="lines-lbl" style="display:block;margin:2px 8px 6px">Product line</span>' + rows(ctx, tab) +
+    '<div class="sbox"><span class="lines-lbl">Deals: at least</span>' + LT.globalStep() + ' below lego.com</div></aside><div class="cards">' + body + '</div></div>';
+}
+LT.mount(document.getElementById('desk'), cfg);
+LT.mount(document.getElementById('phone'), cfg);
+</script>
+</body>
+</html>
