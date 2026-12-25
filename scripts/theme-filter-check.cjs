@@ -46,10 +46,6 @@ async function guard(context, offsite) {
 }
 
 const cards = (page) => page.locator('[data-set-number]');
-const names = (page) =>
-  page.evaluate(() =>
-    [...document.querySelectorAll('[data-set-number]')].map((c) => c.getAttribute('data-set-number'))
-  );
 const options = (page) =>
   page.evaluate(() =>
     [...document.querySelectorAll('select[aria-label="Filter by theme"] option')].map((o) => o.textContent)
