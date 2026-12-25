@@ -1,3 +1,4 @@
+/* eslint @typescript-eslint/no-unused-vars: ["warn", { "varsIgnorePattern": "^LT$" }] */
 // Shared by the four design pages: the mock data, the deal rule, the set card, the app shell
 // (header, status filter, phone bottom menu, add/palette buttons, toast) and the per-set percentage dialog.
 // Every number here is mock data, drawn to show the screens; nothing is read from the shop sites.

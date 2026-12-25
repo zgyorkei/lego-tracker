@@ -205,7 +205,7 @@ figcaption{font-size:11px;font-weight:900;text-transform:uppercase;color:#6b7280
 <section class="panel">
   <h1>Choice D: a shelf of line tiles, and a Deals dashboard</h1>
   <p>The shelf is the new way around. A row of <b>tiles above the list</b>: the first is the red <b>Deals</b> tile, then one tile per <b>product line</b> with how many sets it holds and a red badge for the deals inside it. Tap a line to narrow the list, tap Deals for the <b>dashboard</b>: one big percentage with a slider, a small histogram of how your planned sets are discounted, and the deals as cards that carry their own percentage stepper.</p>
-  <p>The status bar (All / Planned / Purchased) is unchanged. The filter is called <b>Product line</b> and its tiles say "line", never "Themes", which stays the palette button for the app's look.</p>
+  <p>The status bar (All / Planned / Purchased) is unchanged, and on a PC it stays above the shelf in the Deals view too: pick All, Planned or Purchased to leave the dashboard, tap the Deals tile to come back (on the phone the bottom menu does the same). The filter is called <b>Product line</b> and its tiles say "line", never "Themes", which stays the palette button for the app's look.</p>
   <div class="try"><span>Try on both screens:</span>
     <button data-set-global="15">Global 15%</button><button data-set-global="20">Global 20%</button><button data-set-global="25">Global 25%</button><button data-set-global="30">Global 30%</button><button data-reset-own>Reset the own percentages</button>
   </div>
@@ -224,7 +224,7 @@ figcaption{font-size:11px;font-weight:900;text-transform:uppercase;color:#6b7280
   <section class="panel">
     <h2>How choice D behaves</h2>
     <ul>
-      <li><span class="ab">a</span><b>Line filter:</b> the tiles. A tile shows the line's colour band, its name, the number of sets in it and a red badge with its deals. Tap one to narrow the list (and the Deals dashboard) to that line; tap it again, or "All" in the status bar, to clear. The empty ones fade. On the phone the shelf is one scrolling row above the cards.</li>
+      <li><span class="ab">a</span><b>Line filter:</b> the tiles. A tile shows the line's colour band, its name, the number of sets in it and a red badge with its deals. Tap one to narrow the list (and the Deals dashboard) to that line; tap it again to clear; "All", "Planned" or "Purchased" in the status bar leaves the Deals dashboard for the list. The empty ones fade. On the phone the shelf is one scrolling row above the cards.</li>
       <li><span class="ab">b</span><b>Deals:</b> the red tile with the count. It opens the dashboard: the slider sets the global percentage and the histogram shows how many planned sets sit at each discount (the red bars are the ones that qualify), then the deals as cards, best first, each with a corner flag.</li>
       <li><span class="ab">c</span><b>The global percentage</b> is the big number and its slider (drag the slider, or type it in the field under it). <b>A set's own percentage</b> is edited right on its card in the dashboard: "Deal at [&minus;] 25 [+] %" which turns violet when it is the set's own, with "Use global 20%" to drop it. Outside the dashboard a set with its own value carries a violet pinned chip.</li>
       <li><b>Try it:</b> drag the slider from 20% to 12%: the histogram turns more bars red and the cards fill in. Barad-d&ucirc;r keeps its own 30% and is judged by that.</li>
@@ -247,6 +247,7 @@ figcaption{font-size:11px;font-weight:900;text-transform:uppercase;color:#6b7280
 </div>
 
 <script>
+/* eslint @typescript-eslint/no-unused-vars: ["warn", { "varsIgnorePattern": "^LT$" }] */
 // Shared by the four design pages: the mock data, the deal rule, the set card, the app shell
 // (header, status filter, phone bottom menu, add/palette buttons, toast) and the per-set percentage dialog.
 // Every number here is mock data, drawn to show the screens; nothing is read from the shop sites.
@@ -576,8 +577,9 @@ function paint(ctx) {
 function view(ctx) {
   const line = ctx.ui.line;
   if (ctx.ui.view === 'deals') {
-    const list = LT.visible('deals', line);
-    return shelf(ctx) + dashHtml(ctx) + '<div class="cards">' + (list.length ? list.map((s) => LT.card(s, { line: !line, pct: 'none', flag: true, mini: true })).join('') : '<div class="empty">No planned set' + (line ? ' in ' + LT.esc(LT.lineOf(line).label) : '') + ' passes ' + LT.S.global + '%. Drag the slider down.</div>') + '</div>';
+    const list = LT.visible('deals', line), cnt = LT.counts(line);
+    // On PC the status bar stays above the shelf in the Deals view (no tab lit): All, Planned or Purchased leaves the dashboard, the Deals tile brings it back. The phone has its bottom menu for that.
+    return (ctx.phone ? '' : LT.toolbar(ctx, LT.seg(null, { all: cnt.all, planned: cnt.planned, purchased: cnt.purchased }, false), '', true)) + shelf(ctx) + dashHtml(ctx) + '<div class="cards">' + (list.length ? list.map((s) => LT.card(s, { line: !line, pct: 'none', flag: true, mini: true })).join('') : '<div class="empty">No planned set' + (line ? ' in ' + LT.esc(LT.lineOf(line).label) : '') + ' passes ' + LT.S.global + '%. Drag the slider down.</div>') + '</div>';
   }
   const tab = ctx.ui.tab, cnt = LT.counts(line), list = LT.visible(tab, line);
   const body = list.length ? list.map((s) => LT.card(s, { line: !line, pct: 'own' })).join('') : '<div class="empty">No sets here. <button type="button" class="lnk" data-act="line" data-k="">Show all lines</button></div>';

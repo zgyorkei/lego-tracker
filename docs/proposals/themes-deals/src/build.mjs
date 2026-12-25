@@ -30,7 +30,7 @@ const foot = (current) =>
 for (const p of pages) {
   let html = readFileSync(join(here, p.tpl), 'utf8');
   html = html.replace('/*COMMON_CSS*/', () => css).replace('/*COMMON_JS*/', () => js).replace('<!--NAV-->', () => nav(p.file)).replace('<!--FOOT-->', () => foot(p.file));
-  if (/—|–/.test(html)) throw new Error(p.file + ' holds an em or en dash');
+  if (/\u{2014}|\u{2013}/u.test(html)) throw new Error(p.file + ' holds an em or en dash');
   writeFileSync(join(out, p.file), html);
   console.log('wrote', p.file, html.length);
 }
