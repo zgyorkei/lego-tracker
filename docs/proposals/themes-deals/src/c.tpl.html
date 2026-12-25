@@ -14,7 +14,7 @@
 .phone .vtab{flex:1;justify-content:center;padding:8px 6px}
 .dd{position:relative;display:inline-block}
 .menu{position:absolute;top:calc(100% + 8px);left:0;z-index:60;width:270px;background:#fff;border:3px solid #000;border-radius:10px;box-shadow:4px 4px 0 #000;padding:8px;text-align:left}
-.phone .menu{left:0;right:0;width:auto}.phone .bar .grp{width:100%}.phone .dd{flex:1}.phone .dd .pill{width:100%;justify-content:center}.trow .l3{flex-wrap:wrap}
+.gbar .menu{left:auto;right:0}.phone .menu{left:0;right:0;width:auto}.phone .bar .grp{width:100%}.phone .dd{flex:1}.phone .dd .pill{width:100%;justify-content:center}.trow .l3{flex-wrap:wrap}
 .menu input[type=search]{width:100%;padding:7px 9px;border:2px solid #000;border-radius:8px;font-weight:700;font-size:12px;margin-bottom:6px}
 .menu .mfoot{font-size:10px;font-weight:700;color:#6b7280;margin:6px 4px 0;line-height:1.35}
 .menu-list{max-height:250px;overflow:auto}
@@ -37,12 +37,13 @@
 .ok{display:inline-block;padding:2px 8px;border-radius:999px;background:var(--deal);color:#fff;font-size:10px;font-weight:900;text-transform:uppercase}
 .no{display:inline-block;padding:2px 8px;border-radius:999px;background:#e5e7eb;color:#4b5563;font-size:10px;font-weight:900;text-transform:uppercase}
 .tbl .step input{width:42px}
-.tbl small{font-size:10px;font-weight:800;color:#6b7280;margin-left:6px}
+.tbl small{font-size:10px;font-weight:800;color:#6b7280;margin-left:6px;white-space:nowrap}
 .trow{background:#fff;border:3px solid #000;border-radius:10px;padding:10px;margin-bottom:10px;box-shadow:3px 3px 0 #000}
 .trow.dim{opacity:.55}
 .trow h3{margin:0;font-size:13px;font-weight:900;text-transform:uppercase;line-height:1.15}
 .trow .l2{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}
 .trow .l3{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px}
+.trow .l3 .sp{flex:1}.trow .mrow .meter{width:100%}.trow .ok,.trow .no{font-size:12px;padding:3px 10px}
 .tgl{display:inline-flex;gap:6px;align-items:center;font-size:11px;font-weight:900;text-transform:uppercase}
 .tgl input{width:16px;height:16px}
 </style>
@@ -146,7 +147,8 @@ function dealsView(ctx) {
     return vtabs(ctx) + LT.toolbar(ctx, lineMenu(ctx), '', true) + head + rows.map((s) => {
       const deal = LT.isDeal(s);
       return '<div class="trow' + (deal ? '' : ' dim') + '"><h3>' + LT.esc(s.name) + '</h3><div class="l2">' + LT.lineChip(LT.lineOf(s.line)) + '<span class="nn" style="font-size:11px;font-weight:700;color:#3b82f6">#' + s.n + '</span></div>' +
-        '<div class="l3"><div><div class="lbl">lego.com</div><div class="price"><s>' + LT.fmt(s.lego) + '</s></div></div><div><div class="lbl">' + LT.esc(s.src) + '</div><div class="price low">' + LT.fmt(s.best) + '</div></div>' + meter(s) + '<span class="' + (deal ? 'ok' : 'no') + '">&minus;' + LT.disc(s).toFixed(1) + '%</span></div>' +
+        '<div class="l3"><div><div class="lbl">lego.com</div><div class="price"><s>' + LT.fmt(s.lego) + '</s></div></div><div><div class="lbl">' + LT.esc(s.src) + '</div><div class="price low">' + LT.fmt(s.best) + '</div></div><span class="sp"></span><span class="' + (deal ? 'ok' : 'no') + '">&minus;' + LT.disc(s).toFixed(1) + '%</span></div>' +
+        '<div class="l3 mrow">' + meter(s) + '</div>' +
         '<div class="l3"><span class="lbl">Needs at least</span>' + LT.pctChip(s, true) + '</div></div>';
     }).join('');
   }
