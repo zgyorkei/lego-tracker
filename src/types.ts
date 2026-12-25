@@ -146,6 +146,13 @@ export interface LegoSet {
   lastPricesRefreshTime?: number;
   lastLegoPriceRefreshTime?: number;
   hasFetchedLegoInfo?: boolean;
+  /**
+   * The set's LEGO theme (Star Wars, IDEAS, DC / Batman, Creator 3-in-1...), one
+   * per set (LT.THEME-FILTER). Filled by a details refresh from Brickset's set
+   * page, grouped by lib/themes.ts, only while it is empty, so the user's own
+   * choice (the card's Theme picker) is never overwritten. '' or absent: none yet.
+   */
+  theme?: string;
   minifigures?: Minifigure[];
   minifiguresStatus?: Record<string, MinifigureStatus>;
   marketPrices?: MarketPrices;

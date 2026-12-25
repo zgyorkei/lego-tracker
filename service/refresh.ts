@@ -49,6 +49,7 @@ import {
 } from '../src/lib/desktopWorker';
 import { priceRefreshWrites, setsToPrice } from '../src/lib/priceRefresh';
 import { isFirestoreQuotaError, type QuotaMemory } from '../src/lib/quotaReset';
+import { wantsTheme } from '../src/lib/theme';
 import type {
   LegoSet,
   MarketPrices,
@@ -99,8 +100,11 @@ export interface LastRun {
 
 /** Set details through the service's browser, as the set-details, minifigure and image routes read them. */
 export interface DetailsReader {
-  /** GET /api/lego/:setNumber's answer, or null when neither LEGO.com nor Brickset knows the set. */
-  set(setNumber: string): Promise<SetDetailsAnswer | null>;
+  /**
+   * GET /api/lego/:setNumber's answer, or null when neither LEGO.com nor Brickset knows the set.
+   * `needTheme` false: the set has its theme, so no Brickset page is read just for it.
+   */
+  set(setNumber: string, needTheme: boolean): Promise<SetDetailsAnswer | null>;
   minifigures(setNumber: string): Promise<Minifigure[]>;
   /** Adds the images it finds to `found`, by set number. */
   images(setNumbers: string[], found: Record<string, string>): Promise<void>;
@@ -170,6 +174,9 @@ type SetRow = Pick<
   | 'legoUrl'
   | 'legoPriceHuf'
   | 'minifiguresStatus'
+  // The LEGO theme (LT.THEME-FILTER): a details run files a set under Brickset's
+  // theme only while it has none, so the user's own choice is never overwritten.
+  | 'theme'
   // What the set shows now, to tell whether a price run found anything new
   // (priceRefreshWrites); read with the set, so it costs no extra read.
   | 'marketPrices'
@@ -323,6 +330,7 @@ export function createRefreshJob(deps: RefreshDeps) {
           minifiguresStatus: isRecord(d.data.minifiguresStatus)
             ? (d.data.minifiguresStatus as Record<string, MinifigureStatus>)
             : undefined,
+          theme: typeof d.data.theme === 'string' ? d.data.theme : '',
           marketPrices: isRecord(d.data.marketPrices)
             ? (d.data.marketPrices as MarketPrices)
             : undefined,
@@ -411,7 +419,7 @@ export function createRefreshJob(deps: RefreshDeps) {
       if (running) running = { ...running, done: i };
       let update: Partial<LegoSet> | null;
       try {
-        const details = await reader.set(set.setNumber);
+        const details = await reader.set(set.setNumber, wantsTheme(set));
         if (details?.image) imaged.add(set.setNumber);
         update = detailsRefreshWrites(set, details, now().getTime());
         if (update && wantsMinifigures(set, update.name ?? '')) {

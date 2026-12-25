@@ -13,6 +13,7 @@ import { createTesco } from './tesco.js';
 import { createAlza, type AlzaMemory, type AlzaPrice } from './alza.js';
 import { builtInLookupOf, type BuiltInLookup } from './priceSources.js';
 import { SET_NUMBER_RE } from './setNumber.js';
+import { canonicalTheme } from './themes.js';
 import { commitFromEnv } from './buildInfo.js';
 import {
   LAST_CHANCE_TTL_MS,
@@ -867,11 +868,17 @@ export interface MinifigureInfo {
   image: string | null;
 }
 
-/** A Brickset set page: English name, main image, RRP in EUR (0 if none). */
+/**
+ * A Brickset set page: English name, main image, RRP in EUR (0 if none) and the
+ * LEGO theme ('' when the page names none), grouped by the user's table
+ * (canonicalTheme in lib/themes.ts: DC and Batman together, Creator 3-in-1 on
+ * its own).
+ */
 export function parseBricksetSetPage(html: string): {
   name: string;
   image: string | null;
   priceEur: number;
+  theme: string;
 } {
   const $ = cheerio.load(html);
   const title = $('h1').first().text().trim();
@@ -890,7 +897,18 @@ export function parseBricksetSetPage(html: string): {
   const eur = rrpText.match(/€([\d.]+)/);
   const usd = rrpText.match(/\$([\d.]+)/);
   const priceEur = eur ? parseFloat(eur[1]) : usd ? parseFloat(usd[1]) * 0.9 : 0;
-  return { name, image, priceEur: Number.isFinite(priceEur) ? priceEur : 0 };
+  // The details list holds "Theme group" (Licensed), "Theme" (Star Wars) and
+  // "Subtheme": the label is matched exactly, since "Theme" starts "Theme group".
+  const detail = (label: string): string => {
+    let found = '';
+    $('dt').each((_i, el) => {
+      if (found || $(el).text().trim() !== label) return;
+      found = $(el).next('dd').text().replace(/\s+/g, ' ').trim();
+    });
+    return found;
+  };
+  const theme = canonicalTheme(detail('Theme'), detail('Subtheme'));
+  return { name, image, priceEur: Number.isFinite(priceEur) ? priceEur : 0, theme };
 }
 
 /**
@@ -1040,6 +1058,11 @@ interface LegoInfo {
   url: string;
   isTemporary?: boolean;
   releaseDate?: string | null;
+  /**
+   * The LEGO theme from Brickset's set page, grouped by the user's table
+   * (lib/themes.ts); absent when the page names none or was not read.
+   */
+  theme?: string;
 }
 
 /**
@@ -1047,12 +1070,15 @@ interface LegoInfo {
  * and client-side rendering are no obstacle, so the official HUF price, the
  * product image and LEGO's own English name (en-us page) come straight from
  * the source. Brickset (plain request, then browser) fills in only what
- * LEGO.com lacks, which covers leaked, unannounced and retired sets.
+ * LEGO.com lacks, which covers leaked, unannounced and retired sets, and the
+ * theme (only Brickset has it), unless the caller has it already (`needTheme`
+ * false: then no page is read for it).
  */
 async function scrapeLegoInfoViaBrowser(
   setNumber: string,
   skipImage: boolean,
-  browserHtml: HtmlFetcher
+  browserHtml: HtmlFetcher,
+  needTheme = true
 ): Promise<{ result?: LegoInfo; name: string | null; image: string | null }> {
   const url = `https://www.lego.com/hu-hu/product/${setNumber}`;
   const huHtml = await browserHtml(url);
@@ -1064,15 +1090,17 @@ async function scrapeLegoInfoViaBrowser(
     let name = en?.isProduct && en.name ? en.name : '';
     let image = skipImage ? null : hu.image;
     let priceHuf = hu.priceHuf;
+    let theme = '';
 
     // Brickset only for gaps: an English name, an image, or the RRP of a set
-    // LEGO.com lists without a price (sold out, retired).
-    if (!name || (!skipImage && !image) || !priceHuf) {
+    // LEGO.com lists without a price (sold out, retired); and for the theme.
+    if (!name || (!skipImage && !image) || !priceHuf || needTheme) {
       const bsHtml =
         (await axiosHtml(`https://brickset.com/sets/${setNumber}-1`, { timeout: 7000 })) ??
         (await browserHtml(`https://brickset.com/sets/${setNumber}-1`));
       const bs = bsHtml ? parseBricksetSetPage(bsHtml) : null;
       if (bs) {
+        theme = bs.theme;
         name = name || bs.name;
         if (!skipImage) image = image || bs.image;
         if (!priceHuf && bs.priceEur > 0) {
@@ -1083,7 +1111,7 @@ async function scrapeLegoInfoViaBrowser(
       }
     }
     return {
-      result: { name: name || hu.name, priceHuf, image, url },
+      result: { name: name || hu.name, priceHuf, image, url, ...(theme ? { theme } : {}) },
       name: name || hu.name,
       image,
     };
@@ -1115,9 +1143,10 @@ export type SetDetails = LegoInfo;
 export async function setDetailsViaBrowser(
   setNumber: string,
   skipImage: boolean,
-  browserHtml: HtmlFetcher
+  browserHtml: HtmlFetcher,
+  needTheme = true
 ): Promise<SetDetails | null> {
-  const info = await scrapeLegoInfoViaBrowser(setNumber, skipImage, browserHtml);
+  const info = await scrapeLegoInfoViaBrowser(setNumber, skipImage, browserHtml, needTheme);
   if (info.result) return info.result;
   if (!info.name) return null;
   return {
@@ -1179,11 +1208,13 @@ async function scrapeLegoInfo(
   const url = `https://www.lego.com/hu-hu/product/${setNumber}`;
   let name: string | null = null;
   let image: string | null = null;
+  let theme = '';
 
-  // 1. Brickset: English name, image and RRP.
+  // 1. Brickset: English name, image, RRP and theme.
   const bsHtml = await fetchHtml(`https://brickset.com/sets/${setNumber}-1`, { timeout: 7000 });
   if (bsHtml) {
     const bs = parseBricksetSetPage(bsHtml);
+    theme = bs.theme;
     if (bs.name) name = bs.name;
     if (!skipImage && bs.image) image = bs.image;
     let priceHuf = 0;
@@ -1201,7 +1232,13 @@ async function scrapeLegoInfo(
     }
     if (priceHuf > 0 || bs.name) {
       return {
-        result: { name: bs.name, priceHuf, image: skipImage ? null : bs.image, url },
+        result: {
+          name: bs.name,
+          priceHuf,
+          image: skipImage ? null : bs.image,
+          url,
+          ...(theme ? { theme } : {}),
+        },
         name,
         image,
       };
@@ -1225,7 +1262,13 @@ async function scrapeLegoInfo(
       const enName = enHtml ? parseLegoProductPage(enHtml).name : '';
       const finalName = enName || hu.name || `Lego Set ${setNumber}`;
       return {
-        result: { name: finalName, priceHuf: hu.priceHuf, image: skipImage ? null : hu.image, url },
+        result: {
+          name: finalName,
+          priceHuf: hu.priceHuf,
+          image: skipImage ? null : hu.image,
+          url,
+          ...(theme ? { theme } : {}),
+        },
         name,
         image,
       };
@@ -1921,6 +1964,8 @@ Return ONLY a JSON object mapping each set number to its image URL. Example form
   app.get('/api/lego/:setNumber', expensiveLimit, async (req, res) => {
     const { setNumber } = req.params;
     const skipImage = req.query.skipImage === 'true';
+    // A set that has its theme already asks for no Brickset page just for it.
+    const needTheme = req.query.skipTheme !== 'true';
 
     if (!isValidSetNumber(setNumber)) {
       return res.status(400).json({ error: 'setNumber must be alphanumeric, max 20 chars' });
@@ -1942,7 +1987,7 @@ Return ONLY a JSON object mapping each set number to its image URL. Example form
     if (browserHtml) {
       let details: SetDetails | null;
       try {
-        details = await setDetailsViaBrowser(setNumber, skipImage, browserHtml);
+        details = await setDetailsViaBrowser(setNumber, skipImage, browserHtml, needTheme);
       } catch (e) {
         return lookupFailed(e);
       }

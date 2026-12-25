@@ -869,6 +869,30 @@ describe("the website's refresh requests in the local service", () => {
     expect(docs.get('sets/s0')!.data.marketPrices).toBeDefined();
   });
 
+  it("files a set under Brickset's theme only while it has none (LT.THEME-FILTER)", async () => {
+    const { job, docs, set } = setup(
+      {
+        [at]: request({ kind: 'details', setIds: ['s0', 's2'] }),
+        'sets/s2': {
+          userId: uid,
+          setNumber: '42143',
+          name: 'Ferrari',
+          productImage: null,
+          theme: 'My shelf',
+        },
+      },
+      { set: async (n: string) => ({ name: `Set ${n}`, priceHuf: 1000, theme: 'Icons' }) }
+    );
+    await job.runRequest('r1');
+    // The theme is asked for only for the set that has none, and never overwrites one.
+    expect(set.mock.calls).toEqual([
+      ['10305', true],
+      ['42143', false],
+    ]);
+    expect(docs.get('sets/s0')!.data.theme).toBe('Icons');
+    expect(docs.get('sets/s2')!.data.theme).toBe('My shelf');
+  });
+
   it("keeps a set's name to the rule's cap", async () => {
     const { job, docs } = setup(
       { [at]: request({ kind: 'details' }) },

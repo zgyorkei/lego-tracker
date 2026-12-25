@@ -38,6 +38,58 @@ describe('page parsers', () => {
       name: 'Grey Wolf',
       image: 'https://images.brickset.com/sets/images/31393-1.jpg',
       priceEur: 44.99,
+      theme: '',
+    });
+  });
+
+  describe('the Brickset theme (LT.THEME-FILTER)', () => {
+    // The details list as brickset.com/sets/<n>-1 has it (checked live 25 Dec 2026).
+    const details = (rows: string) => `<h1>1 Name</h1><dl>${rows}</dl>`;
+
+    it('reads the Theme, not the Theme group before it', () => {
+      const html = details(
+        '<dt>Theme group</dt><dd>Licensed</dd>' +
+          '<dt>Theme</dt><dd><a href="/sets/theme-Star-Wars">Star Wars</a></dd>' +
+          '<dt>Subtheme</dt><dd><a href="/sets/subtheme-Ultimate-Collector-Series">Ultimate Collector Series</a></dd>'
+      );
+      expect(parseBricksetSetPage(html).theme).toBe('Star Wars');
+    });
+
+    it('merges DC and Batman into one theme', () => {
+      const html = details(
+        '<dt>Theme group</dt><dd>Licensed</dd>' +
+          '<dt>Theme</dt><dd><a>DC Comics Super Heroes</a></dd>' +
+          '<dt>Subtheme</dt><dd><a>Batman Returns</a></dd>'
+      );
+      expect(parseBricksetSetPage(html).theme).toBe('DC / Batman');
+      expect(parseBricksetSetPage(details('<dt>Theme</dt><dd><a>Batman</a></dd>')).theme).toBe(
+        'DC / Batman'
+      );
+    });
+
+    it('files Creator 3-in-1 on its own, which Brickset shows only as the subtheme', () => {
+      const html = details(
+        '<dt>Theme group</dt><dd>Modern day</dd>' +
+          '<dt>Theme</dt><dd><a>Creator</a></dd>' +
+          '<dt>Subtheme</dt><dd><a>3 in 1</a></dd>'
+      );
+      expect(parseBricksetSetPage(html).theme).toBe('Creator 3-in-1');
+      const other = details('<dt>Theme</dt><dd><a>Creator</a></dd><dt>Subtheme</dt><dd>Vehicles</dd>');
+      expect(parseBricksetSetPage(other).theme).toBe('Creator');
+    });
+
+    it('keeps the other themes as Brickset names them', () => {
+      for (const name of ['Ideas', 'Marvel Super Heroes', 'Icons', 'Technic']) {
+        expect(
+          parseBricksetSetPage(details(`<dt>Theme</dt><dd><a>${name}</a></dd>`)).theme
+        ).toBe(name);
+      }
+    });
+
+    it('is empty when the page has no Theme row, or only a Theme group', () => {
+      expect(parseBricksetSetPage('<h1>1 Name</h1>').theme).toBe('');
+      expect(parseBricksetSetPage(details('<dt>Theme group</dt><dd>Licensed</dd>')).theme).toBe('');
+      expect(parseBricksetSetPage(details('<dt>Subtheme</dt><dd>3 in 1</dd>')).theme).toBe('');
     });
   });
 

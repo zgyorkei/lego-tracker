@@ -54,6 +54,29 @@ describe('detailsRefreshWrites', () => {
   it('writes a zero price for a set that has none yet', () => {
     expect(detailsRefreshWrites(set, { name: 'Castle', priceHuf: 0 })?.legoPriceHuf).toBe(0);
   });
+
+  describe('the theme (LT.THEME-FILTER)', () => {
+    const answer = { name: 'Castle', priceHuf: 1, theme: 'Icons' };
+
+    it('files a set with no theme under the one the lookup found', () => {
+      expect(detailsRefreshWrites(set, answer)?.theme).toBe('Icons');
+      expect(detailsRefreshWrites({ ...set, theme: '' }, answer)?.theme).toBe('Icons');
+    });
+
+    it('never overwrites a theme the set has, the user own choice included', () => {
+      const update = detailsRefreshWrites({ ...set, theme: 'My shelf' }, answer);
+      expect(update).not.toHaveProperty('theme');
+      expect(update).toMatchObject({ hasFetchedLegoInfo: true });
+    });
+
+    it('adds nothing when the lookup found none or did not read one', () => {
+      expect(detailsRefreshWrites(set, { name: 'Castle', priceHuf: 1 })).not.toHaveProperty(
+        'theme'
+      );
+      expect(detailsRefreshWrites(set, { ...answer, theme: '' })).not.toHaveProperty('theme');
+      expect(detailsRefreshWrites(set, { ...answer, theme: null })).not.toHaveProperty('theme');
+    });
+  });
 });
 
 describe('wantsMinifigures', () => {

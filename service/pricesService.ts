@@ -248,7 +248,7 @@ export function startPrices(ctx: ServiceContext, env: Env = process.env, fetchIm
         MarketPrices
       >,
     details: {
-      set: (setNumber) => setDetailsViaBrowser(setNumber, false, browserHtml),
+      set: (setNumber, needTheme) => setDetailsViaBrowser(setNumber, false, browserHtml, needTheme),
       minifigures: (setNumber) => minifiguresViaBrowser(setNumber, browserHtml),
       images: async (setNumbers, found) => {
         await scrapeSetImages(setNumbers, browserHtml, found);
