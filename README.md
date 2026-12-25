@@ -12,6 +12,7 @@ Brick Tracker is a comprehensive web application designed for Lego enthusiasts t
 - **Purchase Tracking and Analytics**: Track how much you spent on Lego sets manually. If purchased in a different currency, the app fetches the historical exchange rate on the date of purchase.
 - **Priority**: Choose low, medium or high when you add a set, and change it later by tapping the priority badge on the card's picture.
 - **LEGO Theme filter**: Every set carries its LEGO theme (Star Wars, IDEAS, DC / Batman, Marvel, Creator 3-in-1, Icons ...), read from its Brickset page the next time its details refresh, and shown as a chip on the card. A "Filter by theme" menu beside the sort menu narrows the list to one theme, with the number of sets in each, and combines with All / Planned / Purchased and the sorting. DC and Batman are one theme, and Creator 3-in-1 stands on its own. Tap the chip to choose another theme or type your own: your choice is kept, and Automatic goes back to Brickset's. (Not to be confused with **Looks**, the colour schemes below.)
+- **Deals**: The red Deals button in the header (with the number of deals now) opens a view of the planned sets whose lowest tracked price (a running Clubcard price included) is at least your percentage below the lego.com price, each with its discount. Set the global percentage with the stepper at the top (1 to 90, 20% to start); tap the deal chip on a card to give that set its own percentage, which overrides the global one for that set only and can be set back to the global one. The card's green "great deal" tile follows the same percentage. Sets without a lego.com price or without a tracked price are left out, with a note of how many; the theme filter works there too; near misses are listed under "Close, not yet", and purchased sets show what you saved against lego.com. A planned set that becomes a deal appears once in the bell (again if it drops out and comes back). Both percentages are saved to your account.
 - **Sorting Options**: 
   - Priority (High to Low, Low to High)
   - Date Added (Newest to Oldest)
@@ -190,7 +191,10 @@ The sets update rule also lets the owner repair an older set doc that lacks
 `createdAt`, `setNumber`, `status`, `priority` or `name`: the update may only
 add the missing fields and keep the rest. The `theme` field (a string of at most
 60 characters) is one of the fields an update may change, so a copy of the rules
-from before the theme filter must be synced again to store a theme.
+from before the theme filter must be synced again to store a theme. Likewise
+the Deals percentages: a set's own `dealThreshold` (null, or a whole number 1 to
+90) and `userSettings/{uid}.dealThreshold` (the global one) need the rules from
+LT.DEALS synced, or saving a percentage is refused.
 
 ### Planned Sets API
 

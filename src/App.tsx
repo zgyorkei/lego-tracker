@@ -16,6 +16,7 @@ import {
   Gift,
   Webhook,
   BookOpen,
+  Tag,
 } from 'lucide-react';
 import { useSets } from './hooks/useSets';
 import { useSession } from './hooks/useSession';
@@ -28,8 +29,17 @@ import { useTrayService } from './hooks/useTrayService';
 import { useAppBadge } from './hooks/useAppBadge';
 import { usePriceDrops } from './hooks/usePriceDrops';
 import { useOnline } from './hooks/useOnline';
-import { RetiringBell, RetiringToast, type MagazineBellEntry } from './components/RetiringNotices';
+import {
+  RetiringBell,
+  RetiringToast,
+  type DealBellEntry,
+  type MagazineBellEntry,
+} from './components/RetiringNotices';
 import { MagazinesView } from './components/MagazinesView';
+import { DealsView } from './components/DealsView';
+import { useDealThreshold } from './hooks/useDealThreshold';
+import { useDealWatch } from './hooks/useDealWatch';
+import { countDeals, dealLists } from './lib/deals';
 import { StatusFilterBottomBar, StatusFilterSwitch } from './components/StatusFilterBar';
 import { filterSetsByStatus, type StatusFilter } from './lib/statusFilter';
 import { useMagazines } from './hooks/useMagazines';
@@ -371,10 +381,15 @@ export default function App() {
   const [filter, setFilter] = useState<StatusFilter>('all');
   // LT.MAGAZINES.MAKE (design D): the magazines are a view of their own, opened from the header's Magazines
   // button, the bell or the open=magazines quick action; it shows in place of the sets, filter and stats.
-  const [view, setView] = useState<'sets' | 'magazines'>('sets');
+  // LT.DEALS (the user's pick A): the Deals view is another view of its own, from the header's red
+  // Deals button or a deal in the bell; the phone's bottom bar stays and a tap goes back to the sets.
+  const [view, setView] = useState<'sets' | 'magazines' | 'deals'>('sets');
   const showMagazines = view === 'magazines';
+  const showDeals = view === 'deals';
   const openMagazines = useCallback(() => setView('magazines'), []);
   const closeMagazines = useCallback(() => setView('sets'), []);
+  const openDeals = useCallback(() => setView('deals'), []);
+  const closeDeals = useCallback(() => setView('sets'), []);
   const [sortBy, setSortBy] = useState<string>('date-desc');
   // LT.THEME-FILTER: the LEGO theme (Star Wars, Ideas, ...) the list is narrowed to. This is the
   // sets' own field, not the app's look switcher (the "Looks" button). It combines with the
@@ -556,6 +571,66 @@ export default function App() {
   const filteredSets = useMemo(() => {
     return filterSetsByTheme(statusSets, themeChoice).sort(compareSets(sortBy));
   }, [statusSets, themeChoice, sortBy]);
+
+  // LT.DEALS: the global deal percentage (userSettings/{uid}, cached on the device; in memory in
+  // Demo Mode), when each deal began on this device and the bell's deal entries. All of it works
+  // on the sets as loaded: no read of its own.
+  const {
+    threshold: dealThreshold,
+    setThreshold: setDealThreshold,
+    error: dealThresholdError,
+  } = useDealThreshold(backend, isDemoMode);
+  const dealWatch = useDealWatch(
+    activeSets,
+    priceSources,
+    dealThreshold,
+    !isDemoMode && !loading && !setsError ? uid : null
+  );
+  const dealCount = useMemo(
+    () => countDeals(activeSets, priceSources, dealThreshold),
+    [activeSets, priceSources, dealThreshold]
+  );
+  // The Deals view's lists, worked out only while it shows. The theme select there lists the
+  // themes of the deals, so each count is what choosing it shows; the choice is the sets list's.
+  const dealViewLists = useMemo(
+    () =>
+      showDeals
+        ? dealLists(
+            filterSetsByTheme(activeSets, themeChoice),
+            priceSources,
+            dealThreshold,
+            dealWatch.since
+          )
+        : null,
+    [showDeals, activeSets, themeChoice, priceSources, dealThreshold, dealWatch.since]
+  );
+  const dealThemeOptions = useMemo(
+    () =>
+      showDeals
+        ? themeSelectOptions(
+            dealLists(activeSets, priceSources, dealThreshold).deals.map((d) => d.set),
+            themeChoice
+          )
+        : null,
+    [showDeals, activeSets, priceSources, dealThreshold, themeChoice]
+  );
+  const dealBell = useMemo<DealBellEntry | undefined>(
+    () =>
+      isDemoMode
+        ? undefined
+        : {
+            inbox: dealWatch.inbox,
+            onReadAll: dealWatch.readAll,
+            onReadOne: dealWatch.readOne,
+            onOpen: openDeals,
+          },
+    [isDemoMode, dealWatch.inbox, dealWatch.readAll, dealWatch.readOne, openDeals]
+  );
+  // The phone's bottom bar in the Deals view lights no cell; a tap goes back to the sets on it.
+  const chooseStatusFilter = useCallback((next: StatusFilter) => {
+    setFilter(next);
+    setView('sets');
+  }, []);
 
   // The header set search (docs/proposals/lt-set-search, choice A). It searches
   // `activeSets` as loaded, so a keystroke costs no server call. Registries are
@@ -1052,6 +1127,43 @@ export default function App() {
     [isDemoMode, deleteSet]
   );
 
+  // LT.DEALS: a card in the Deals view, the sets list's card with the deal chip always shown. Every
+  // prop is the same stable value the list passes, so the memoised cards hold.
+  const cardDelegate = !isDemoMode && !localReader ? delegateRefresh : undefined;
+  const renderDealSet = useCallback(
+    (set: LegoSet) => (
+      <SetCard
+        set={set}
+        onUpdate={updateSet}
+        onDelete={handleDeleteSet}
+        delegateRefresh={cardDelegate}
+        getPriceHistory={priceHistoryFor}
+        onAddPriceHistory={addPriceHistory}
+        priceSources={priceSources}
+        displayCurrency={displayCurrency}
+        exchangeRates={exchangeRates}
+        readOnly={isDemoMode}
+        onStatusUpdate={setActiveOperation}
+        themes={knownThemes}
+        dealThreshold={dealThreshold}
+        showDealChip
+      />
+    ),
+    [
+      updateSet,
+      handleDeleteSet,
+      cardDelegate,
+      priceHistoryFor,
+      addPriceHistory,
+      priceSources,
+      displayCurrency,
+      exchangeRates,
+      isDemoMode,
+      knownThemes,
+      dealThreshold,
+    ]
+  );
+
   const handleAddSet = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newSetNumber || searchingLego) return;
@@ -1263,12 +1375,26 @@ export default function App() {
             >
               <BookOpen size={14} /> <span className="hidden sm:inline">Magazines</span>
             </button>
+            {/* LT.DEALS: the red Deals button with the number of planned sets that are deals now. */}
+            <button
+              onClick={showDeals ? closeDeals : openDeals}
+              aria-label={`Deals, ${dealCount} now`}
+              aria-pressed={showDeals}
+              title="Deals: planned sets at least your percentage below lego.com"
+              className={`flex-none px-3 py-1.5 text-white rounded font-black text-[10px] uppercase flex items-center gap-2 transition-colors bg-lego-red hover:bg-red-700 ${showDeals ? 'ring-2 ring-black ring-offset-1' : ''}`}
+            >
+              <Tag size={14} /> <span className="hidden sm:inline">Deals</span>
+              <span className="min-w-4 px-1 rounded-full bg-white text-lego-red text-[10px] leading-4 text-center">
+                {dealCount}
+              </span>
+            </button>
             {(!isDemoMode || magazineBell) && (
               <RetiringBell
                 inbox={isDemoMode ? NO_NOTICES : retiring.inbox}
                 onReadAll={isDemoMode ? noop : retiring.readAll}
                 onReadOne={isDemoMode ? noop : retiring.readOne}
                 magazines={magazineBell}
+                deals={dealBell}
               />
             )}
             {isDemoMode ? (
@@ -1335,6 +1461,23 @@ export default function App() {
             displayCurrency={displayCurrency}
             exchangeRates={exchangeRates}
             onBack={closeMagazines}
+          />
+        ) : showDeals && dealViewLists && dealThemeOptions ? (
+          <DealsView
+            lists={dealViewLists}
+            threshold={dealThreshold}
+            onThreshold={setDealThreshold}
+            thresholdError={dealThresholdError}
+            themeChoice={themeChoice}
+            onThemeChoice={setThemeFilter}
+            themeOptions={dealThemeOptions}
+            loading={loading}
+            readOnly={isDemoMode}
+            priceSources={priceSources}
+            onUpdate={updateSet}
+            formatPrice={formatPrice}
+            renderSet={renderDealSet}
+            onBack={closeDeals}
           />
         ) : (
           <>
@@ -1532,6 +1675,7 @@ export default function App() {
                         readOnly={isDemoMode}
                         onStatusUpdate={setActiveOperation}
                         themes={knownThemes}
+                        dealThreshold={dealThreshold}
                         focus={searchFocus && searchFocus.setId === set.id ? searchFocus : null}
                       />
                     </div>
@@ -1617,7 +1761,12 @@ export default function App() {
 
       {/* The All / Planned / Purchased filter as a bar fixed to the foot of the window, on a phone
           only (below 768 px, like SmakMal's tab bar); the Magazines view has no filter. */}
-      {!showMagazines && <StatusFilterBottomBar filter={filter} onChange={setFilter} />}
+      {!showMagazines && (
+        <StatusFilterBottomBar
+          filter={showDeals ? null : filter}
+          onChange={showDeals ? chooseStatusFilter : setFilter}
+        />
+      )}
 
       <button
         onClick={() => {

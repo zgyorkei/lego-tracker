@@ -9,7 +9,7 @@
 
 6. A planned list (`plannedLists/{token}`) is publicly readable by id only. Only its owner may list, create, update or delete it, `userId` and `createdAt` are pinned on update, and only the keys `userId`, `title`, `sets`, `createdAt` and `updatedAt` are allowed. Per-set contents are a client-side whitelist that never includes `userId`. Purchases (sets marked as ordered: day, price paid, quantity, official price) are published deliberately in a separate `purchases` list for BrickBudget, also as an explicit whitelist (`buildPlannedListPurchases`), so anyone holding the link can see what the owner paid.
 
-7. User settings (`userSettings/{uid}`) are readable and writable only by that user. Only `priceSources` (a list of at most 15) and `updatedAt` are allowed.
+7. User settings (`userSettings/{uid}`) are readable and writable only by that user. Only `priceSources` (a list of at most 15), `dealThreshold` (a whole number 1 to 90, LT.DEALS) and `updatedAt` are allowed; either of the first two may be missing.
 
 8. `desktopStatus/{uid}` (the desktop app's heartbeat) is readable and writable only by that user, with only `lastSeenAt` and an optional `appVersion`.
 9. `refreshRequests/{id}` (refreshes the website hands to the desktop app) are readable, listable, writable and deletable only by their owner. They are created as `pending` only, `userId` is pinned on update, and the shape (`kind`, at most 500 `setIds`, `status`, timestamps, a short `error`) is validated. They carry set ids only, never set data.
@@ -38,6 +38,7 @@
 22. CSRF: every session route requires `X-Requested-With: brick-tracker`, and anything but GET also the site's own `Origin`; they send no CORS headers, answer with `Cache-Control: no-store` and are rate-limited (30 a minute). `GOOGLE_CLIENT_SECRET` and `SESSION_SECRET` (and their other names in `lib/envSettings.ts`) never start with a prefix Vite copies into the page (`CLIENT_ENV_PREFIXES`; a test checks), so no build contains them. Sign-out clears the cookie without revoking the grant (see 14); a refused refresh (`invalid_grant`) clears it too.
 23. The local lookup service's server (`lt-lookup`, `service/lookupService.ts`) registers no session routes (`webSession: false`), so a PC's local port never holds or reaches a Google session. (The retired Electron desktop build did the same and never carried a Google client id.)
 24. A set's `theme` (its LEGO theme, LT.THEME-FILTER) is optional, owner-editable like `priority`, and when present a string of at most 60 characters (`isValidSet`; `theme` is also in the update rule's `hasOnly` list and in `SET_UPDATABLE_FIELDS`).
+25. Deal percentages (LT.DEALS): a set's own `dealThreshold` is optional, owner-editable like `priority`, and either `null` (the set follows the global one) or a whole number from 1 to 90 (`isValidSet`, the update rule's `hasOnly` list, `SET_UPDATABLE_FIELDS`). The account's global one is `userSettings/{uid}.dealThreshold`, the same whole number from 1 to 90, owner-only like the price sources; each settings field is written on its own with a merge, so either may be missing.
 
 ## The "Dirty Dozen" Payloads (Rejected Cases)
 1. Creating a set for another user (`userId` mismatch).
@@ -59,6 +60,7 @@
 17. A cross-site page calling `/api/session/*` with the visitor's cookie (no `X-Requested-With`, or a foreign `Origin`: 403).
 18. A session cookie sealed under another `SESSION_SECRET`, or tampered with (fails the GCM tag: signed out).
 19. Writing a set whose `theme` is a number, or a string over 60 characters.
+20. Writing a `dealThreshold` (on a set or in `userSettings`) that is 0, over 90, a fraction or a string, or any other user's `userSettings` doc.
 
 ## Tests
 (To be implemented in `firestore.rules.test.ts` if needed, but here I'll focus on the rules first).

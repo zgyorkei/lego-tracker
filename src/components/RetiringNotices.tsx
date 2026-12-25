@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { Bell, BookOpen, Package } from 'lucide-react';
+import { Bell, BookOpen, Package, Tag } from 'lucide-react';
 import { noticeLabel, shortDate, unreadCount, type RetiringNotice } from '../lib/retiringInbox';
 import { magazineNames } from '../lib/magazines';
+import { unreadDeals, type DealNotice } from '../lib/dealWatch';
 
 /** Brings a retiring set's card into view (SetCard carries data-set-number). */
 export function showSetCard(setNumber: string): void {
@@ -24,19 +25,34 @@ export interface MagazineBellEntry {
   onRead: () => void;
 }
 
+/**
+ * LT.DEALS: planned sets that became deals (the user's answer 10: in the bell once per set; a new
+ * crossing after it dropped out counts again). Kept per account on the device (useDealWatch).
+ */
+export interface DealBellEntry {
+  inbox: DealNotice[];
+  onReadAll: () => void;
+  onReadOne: (setId: string) => void;
+  /** Opens the Deals view. */
+  onOpen: () => void;
+}
+
 interface BellProps {
   inbox: RetiringNotice[];
   onReadAll: () => void;
   onReadOne: (setNumber: string) => void;
   magazines?: MagazineBellEntry;
+  deals?: DealBellEntry;
 }
 
 /** The header bell: a red count while something is unread, a dropdown with the list. */
-export function RetiringBell({ inbox, onReadAll, onReadOne, magazines }: BellProps) {
+export function RetiringBell({ inbox, onReadAll, onReadOne, magazines, deals }: BellProps) {
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
   const newMagazines = magazines?.names.length ?? 0;
-  const unread = unreadCount(inbox) + newMagazines;
+  const dealInbox = deals?.inbox ?? [];
+  const newDeals = unreadDeals(dealInbox);
+  const unread = unreadCount(inbox) + newMagazines + newDeals;
   const bellLabel = unread ? `Notifications, ${unread} unread` : 'Notifications';
 
   useEffect(() => {
@@ -86,6 +102,7 @@ export function RetiringBell({ inbox, onReadAll, onReadOne, magazines }: BellPro
               onClick={() => {
                 onReadAll();
                 if (newMagazines) magazines?.onRead();
+                if (newDeals) deals?.onReadAll();
               }}
               disabled={!unread}
               className="text-blue-600 disabled:text-gray-400 uppercase font-black"
@@ -113,11 +130,48 @@ export function RetiringBell({ inbox, onReadAll, onReadOne, magazines }: BellPro
               </span>
             </button>
           )}
-          {inbox.length === 0 && newMagazines === 0 ? (
+          {deals && dealInbox.length > 0 && (
+            <ul className="max-h-60 overflow-y-auto border-b-2 border-black">
+              {dealInbox.map((n) => (
+                <li key={`deal-${n.setId}`} className="border-b border-gray-100 last:border-b-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      deals.onReadOne(n.setId);
+                      setOpen(false);
+                      deals.onOpen();
+                    }}
+                    className={`w-full text-left px-3.5 py-3 flex gap-2.5 ${
+                      n.read ? 'bg-white opacity-70' : 'bg-red-50'
+                    } hover:bg-red-100`}
+                  >
+                    <Tag
+                      size={14}
+                      aria-hidden="true"
+                      className={`mt-0.5 shrink-0 ${n.read ? 'text-gray-400' : 'text-red-600'}`}
+                    />
+                    <span>
+                      <span className="block text-xs font-semibold text-gray-600 leading-snug">
+                        <b className="text-gray-900">
+                          {n.name} ({n.setNumber})
+                        </b>{' '}
+                        is a deal: {n.discount.toFixed(1)}% below lego.com.
+                      </span>
+                      <span className="block mt-1 text-[10px] font-bold uppercase text-gray-400">
+                        {shortDate(n.at)}
+                      </span>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {inbox.length === 0 && newMagazines === 0 && dealInbox.length === 0 ? (
             <p className="px-3.5 py-4 text-xs font-semibold text-gray-500">
-              Nothing yet. A planned set that lands on LEGO&apos;s last-chance page shows up here.
+              Nothing yet. A planned set that lands on LEGO&apos;s last-chance page
+              {deals ? ' or becomes a deal' : ''} shows up here.
             </p>
-          ) : (
+          ) : inbox.length === 0 ? null : (
             <ul className="max-h-80 overflow-y-auto">
               {inbox.map((n) => (
                 <li key={n.setNumber} className="border-b border-gray-100 last:border-b-0">

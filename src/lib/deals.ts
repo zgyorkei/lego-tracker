@@ -217,8 +217,7 @@ export const countDeals = (
   global: number,
   now: number = Date.now()
 ): number =>
-  sets.filter((s) => s.status === 'planned' && dealInfo(s, priceSources, global, now)?.deal)
-    .length;
+  sets.filter((s) => s.status === 'planned' && dealInfo(s, priceSources, global, now)?.deal).length;
 
 /** "-23.1%" for the flags and lists: one decimal, a plain hyphen. */
 export const pctLabel = (discount: number): string => `-${discount.toFixed(1)}%`;
@@ -238,6 +237,44 @@ export function leftOutNote(lists: Pick<DealLists, 'noLegoPrice' | 'noTrackedPri
       `${lists.noTrackedPrice} ${lists.noTrackedPrice === 1 ? 'has' : 'have'} no tracked price yet`
     );
   return parts.length ? `Left out: ${parts.join(', ')}.` : '';
+}
+
+/**
+ * The deal dialog's live sentence for a planned set: where its price stands now
+ * and whether it shows in Deals at the percentage being chosen (`own`, or null
+ * for the global one). `deal` is true when it would show.
+ */
+export function dealHint(
+  set: LegoSet,
+  priceSources: PriceSource[],
+  global: number,
+  own: number | null,
+  now: number = Date.now()
+): { text: string; deal: boolean } {
+  const preview: LegoSet = { ...set, dealThreshold: own === null ? null : clampThreshold(own) };
+  const threshold = thresholdOf(preview, global);
+  const unchanged = 'The global percentage is not changed.';
+  if (!(set.legoPriceHuf > 0))
+    return {
+      text: `No lego.com price yet, so this set is left out of Deals. ${unchanged}`,
+      deal: false,
+    };
+  const info = dealInfo(preview, priceSources, global, now);
+  if (!info)
+    return {
+      text: `No tracked price yet, so this set is left out of Deals. ${unchanged}`,
+      deal: false,
+    };
+  const where =
+    info.discount > 0
+      ? `Now ${info.discount.toFixed(1)}% below lego.com.`
+      : info.discount < 0
+        ? `Now ${(-info.discount).toFixed(1)}% above lego.com.`
+        : 'Now at the lego.com price.';
+  return {
+    text: `${where} At ${threshold}% this set ${info.deal ? 'shows in Deals' : 'stays out of Deals'}. ${unchanged}`,
+    deal: info.deal,
+  };
 }
 
 /**

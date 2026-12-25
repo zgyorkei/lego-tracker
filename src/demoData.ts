@@ -183,6 +183,10 @@ export const DEMO_SETS: LegoSet[] = [
     priority: 'medium',
     isTemporary: false,
     releaseDate: null,
+    // LT.DEALS: its own deal percentage (the violet chip), so 11% below lego.com makes it a deal
+    // while the global 20% would leave it out. Barad-dur, Red Dragon's Tale (its Clubcard price)
+    // and the Gray Wolf are deals at the global 20%; the rest show under "Close, not yet".
+    dealThreshold: 10,
     marketPrices: prices({ amazon: amazon('11390', 129.99), arukereso: arukereso('11390', 47990) }),
   },
   {

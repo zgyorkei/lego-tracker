@@ -151,6 +151,114 @@ button.theme-chip:hover {
   border-style: dashed;
 }
 
+/* The deal percentage on a card (LT.DEALS, the user's pick A from docs/proposals/themes-deals/):
+   grey when the set follows the global percentage, violet and pinned when it has its own. */
+.deal-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 8px;
+  margin-right: 6px;
+  background: #f3f4f6;
+  color: #4b5563;
+  border: 1.5px solid #000;
+  border-radius: 999px;
+  padding: 2px 9px;
+  font-size: 10px;
+  font-weight: 900;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+button.deal-chip:hover {
+  background: #fff;
+}
+.deal-chip-own {
+  background: #ede9fe;
+  color: #5b21b6;
+  box-shadow: 2px 2px 0 #5b21b6;
+}
+.deal-chip small {
+  font-size: 9px;
+  font-weight: 800;
+  opacity: 0.75;
+}
+/* The red flag on a card in the Deals view: how far below lego.com. It sits on the card's top
+   edge, in the middle, clear of the priority badge (left) and the refresh and delete buttons
+   (right), and lets clicks through. Its wrapper (.deal-card) has the room above the card, since
+   CSS columns clip whatever sticks out above a column. */
+.deal-card {
+  position: relative;
+  padding-top: 12px;
+}
+.deal-flag {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  transform: translateX(-50%);
+  z-index: 20;
+  background: #dc2626;
+  color: #fff;
+  border: 2px solid #000;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 1;
+  padding: 4px 10px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+/* The percentage stepper: minus, a typeable number, plus. */
+.deal-stepper {
+  display: inline-flex;
+  align-items: center;
+  border: 2px solid #000;
+  border-radius: 8px;
+  background: #fff;
+  overflow: hidden;
+  flex: none;
+}
+.deal-stepper button {
+  width: 30px;
+  height: 30px;
+  font-size: 16px;
+  font-weight: 900;
+  background: #f3f4f6;
+}
+.deal-stepper button:hover:not(:disabled) {
+  background: #e5e7eb;
+}
+.deal-stepper button:disabled {
+  opacity: 0.35;
+}
+.deal-stepper input {
+  width: 3.2em;
+  height: 30px;
+  text-align: center;
+  font-weight: 900;
+  font-size: 14px;
+  border-left: 2px solid #000;
+  outline: none;
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+.deal-stepper input::-webkit-outer-spin-button,
+.deal-stepper input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+.deal-stepper .deal-stepper-unit {
+  padding: 0 6px 0 2px;
+  font-weight: 900;
+  font-size: 13px;
+}
+.deal-stepper .deal-stepper-unit + button {
+  border-left: 2px solid #000;
+}
+.deal-stepper-own {
+  border-color: #5b21b6;
+  box-shadow: 2px 2px 0 #5b21b6;
+}
+
 /* The header set search (docs/proposals/lt-set-search, choice A): the card or
    figure it opened flashes in the theme's blue for 1.6 s (SetCard adds and
    removes the class), the matched part of a name is marked, and the browser's

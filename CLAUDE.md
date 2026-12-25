@@ -335,6 +335,32 @@ exclusive.
   themeChoice)`); it narrows Update All like the status filter does;
   `resolveThemeChoice` drops a theme no set carries any more. `src/themeWiring.test.ts`
   reads `App.tsx` and `SetCard.tsx` for the wiring.
+- **Deals is a view of its own with one rule** (LT.DEALS, the user's pick A from
+  `docs/proposals/themes-deals/`). A planned set is a deal when its lowest tracked price
+  (`getLowestPrices` limit 1, a live Clubcard price counts) is at least its percentage below
+  `legoPriceHuf`: `dealInfo` / `meetsThreshold` in `src/lib/deals.ts` (pure, rounded to a
+  hundredth), the set's own `dealThreshold` (`ownThreshold`) else the global one
+  (`thresholdOf`). The card's green "great deal" tile uses the same rule (it was a fixed 30%);
+  never add a second comparison. **Storage:** the set's own one is `LegoSet.dealThreshold`
+  (null or a whole number 1 to 90; `SET_UPDATABLE_FIELDS`, `isValidSet`, the update
+  `hasOnly`), written only on a change (`dealThresholdUpdate`, `{ dealThreshold: null }`
+  clears it); the global one is `userSettings/{uid}.dealThreshold` (`useDealThreshold`,
+  `DataBackend.subscribeDealThreshold` / `saveDealThreshold`, both optional: Drive keeps it on
+  the device), saved 700 ms after the last stepper change with a merge, since the settings doc
+  is shared with `priceSources` (which the rules now allow to be missing). Default 20, device
+  cache `bt.deals.threshold.v1`, Demo Mode in memory. **The rules must be synced to the
+  Firebase store by hand.** **The view** (`DealsView`, `view === 'deals'` in `App.tsx`, the
+  red Deals button beside Magazines with `countDeals`) works on `activeSets` as loaded (no
+  read of its own), narrowed by the same `themeChoice` as the list; its theme select lists the
+  deals' themes. It shows the deals with a red flag and the chip (`showDealChip`),
+  `leftOutNote` (no lego.com price, no tracked price), "Close, not yet" (`near`, 4 at most) and
+  the purchased sets' saving against lego.com (no alerts). The phone's bottom bar stays with
+  no cell lit (`filter` null); a tap goes back to the sets. **The bell:** `useDealWatch`
+  (`src/lib/dealWatch.ts`, per account on the device, `bt.deals.watch.v1.<uid>` and
+  `bt.deals.inbox.v1.<uid>`) notes when each deal began (the view's order: newest first, then
+  priority, then discount) and adds one bell entry per crossing; the device's first look is
+  silent, a crossing caused by the user moving the percentage is silent, and a set that drops
+  out and comes back counts again. `src/dealsWiring.test.ts` reads the wiring.
 - **Sign-in can be limited to listed accounts.** `isSignedIn()` in
   `firestore.rules` also requires `isAllowedUser()`: when the
   `access/allowlist` doc exists (console-only, `emails` in lower case), other

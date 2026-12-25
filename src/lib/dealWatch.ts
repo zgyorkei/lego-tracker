@@ -98,7 +98,8 @@ export function stepDealWatch(
 /** When each deal began, for the Deals order (newest first). */
 export function dealSince(state: DealWatchState): Record<string, string> {
   const out: Record<string, string> = {};
-  for (const [id, seen] of Object.entries(state.sets)) if (seen.deal && seen.since) out[id] = seen.since;
+  for (const [id, seen] of Object.entries(state.sets))
+    if (seen.deal && seen.since) out[id] = seen.since;
   return out;
 }
 
