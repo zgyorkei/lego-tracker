@@ -290,6 +290,16 @@ exclusive.
   headers and `no-store`; do not loosen them. The local services' host
   (`lt-lookup`) passes `webSession: false`, so the session routes exist only on
   the website.
+- **A set's priority is editable after it is added** (LT.PRIORITY-EDIT). The
+  card's priority badge is a button (a plain label in Demo Mode, `readOnly`)
+  that opens a small `Modal` with `PriorityPicker`
+  (`src/components/PriorityPicker.tsx`), the same low / medium / high control
+  as the add form in `App.tsx`; one tap saves `{ priority }` through the card's
+  `onUpdate` (`updateSet`, `priorityUpdate` in `src/lib/priority.ts`) and closes
+  it. `priority` was already in `SET_UPDATABLE_FIELDS` and the sets update rule,
+  so no rules change; the card and `compareSets`' priority orders read the set,
+  so both follow at once. The picker works the same on the phone layout (a
+  portalled dialog, no layout of its own).
 - **Sign-in can be limited to listed accounts.** `isSignedIn()` in
   `firestore.rules` also requires `isAllowedUser()`: when the
   `access/allowlist` doc exists (console-only, `emails` in lower case), other

@@ -24,6 +24,7 @@ import { baseSetNumber } from '../lib/retiring';
 import { shortDate } from '../lib/retiringInbox';
 import {
   LegoSet,
+  Priority,
   PriceHistory,
   PriceSource,
   MinifigureStatus,
@@ -33,6 +34,8 @@ import {
 import { format } from 'date-fns';
 import { formatPrice as formatPriceUtil, convertFromHuf } from '../lib/currency';
 import { Modal } from './Modal';
+import { PriorityPicker } from './PriorityPicker';
+import { priorityClass, priorityUpdate } from '../lib/priority';
 import { hasLocalBrowser, lookupFetch } from '../lib/platform';
 import { needsPriceRefresh } from '../lib/priceRefresh';
 import { identityFromQuotes, mergeLookupName } from '../lib/setIdentity';
@@ -200,6 +203,19 @@ const SetCardComponent: React.FC<SetCardProps> = ({
   const [orderError, setOrderError] = useState<string | null>(null);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [showRevertConfirm, setShowRevertConfirm] = useState(false);
+  const [showPriorityPicker, setShowPriorityPicker] = useState(false);
+
+  // The badge's dialog: one tap on a priority saves it through onUpdate (the same
+  // path as the card's other editable fields) and closes the dialog. The card
+  // and the list's priority order read the set, so both follow at once.
+  const choosePriority = (next: Priority) => {
+    setShowPriorityPicker(false);
+    const updates = priorityUpdate(set, next);
+    if (!updates) return;
+    onUpdate(set.id, updates).catch(() => {
+      /* surfaced by useSets */
+    });
+  };
 
   const [isFlipped, setIsFlipped] = useState(false);
   const [currentWantedIndex, setCurrentWantedIndex] = useState(0);
@@ -674,17 +690,25 @@ const SetCardComponent: React.FC<SetCardProps> = ({
                         View Checklist
                       </button>
                     )}
-                    <span
-                      className={`absolute top-2 left-2 px-2 py-1 rounded text-[10px] font-black uppercase ${
-                        set.priority === 'high'
-                          ? 'bg-red-500 text-white'
-                          : set.priority === 'medium'
-                            ? 'bg-orange-400 text-white'
-                            : 'bg-gray-400 text-white'
-                      }`}
-                    >
-                      {set.priority}
-                    </span>
+                    {readOnly ? (
+                      <span
+                        className={`absolute top-2 left-2 px-2 py-1 rounded text-[10px] font-black uppercase ${priorityClass(set.priority)}`}
+                      >
+                        {set.priority}
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setShowPriorityPicker(true)}
+                        className={`absolute top-2 left-2 z-10 px-2 py-1 rounded text-[10px] font-black uppercase inline-flex items-center gap-1 hover:opacity-90 ${priorityClass(set.priority)}`}
+                        title="Change priority"
+                        aria-label={`Priority ${set.priority ?? 'not set'}, change`}
+                        aria-haspopup="dialog"
+                      >
+                        {set.priority}
+                        <ChevronDown size={10} aria-hidden="true" />
+                      </button>
+                    )}
                   </div>
 
                   <div className="flex-1 p-4 flex flex-col justify-between">
@@ -1505,6 +1529,36 @@ const SetCardComponent: React.FC<SetCardProps> = ({
                       Remove
                     </button>
                   </div>
+                </motion.div>
+              </Modal>
+            )}
+          </AnimatePresence>
+
+          {/* The priority badge's picker: the add form's low / medium / high
+          buttons, here on the card and on the phone alike. */}
+          <AnimatePresence>
+            {showPriorityPicker && !readOnly && (
+              <Modal onClose={() => setShowPriorityPicker(false)} label={`Priority of ${set.name}`}>
+                <motion.div
+                  initial={{ scale: 0.95 }}
+                  animate={{ scale: 1 }}
+                  exit={{ scale: 0.95 }}
+                  className="bg-white rounded-xl shadow-2xl p-6 w-full max-w-xs relative border-4 border-black"
+                >
+                  <h2 className="text-lg font-black text-gray-900 uppercase text-center">
+                    Priority
+                  </h2>
+                  <p className="text-sm text-gray-500 font-bold mb-4 mt-1 text-center truncate">
+                    {set.name} ({set.setNumber})
+                  </p>
+                  <PriorityPicker value={set.priority} onChange={choosePriority} />
+                  <button
+                    type="button"
+                    onClick={() => setShowPriorityPicker(false)}
+                    className="mt-4 w-full font-black text-xs uppercase bg-gray-100 hover:bg-gray-200 text-gray-700 py-3 rounded"
+                  >
+                    Cancel
+                  </button>
                 </motion.div>
               </Modal>
             )}

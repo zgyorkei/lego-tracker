@@ -89,6 +89,7 @@ import { useRefreshService } from './hooks/useRefreshService';
 import { useLocalBrowser, useServiceGemini } from './hooks/useLocalBrowser';
 import { withUrlTemplate } from './lib/priceSources';
 import { Modal } from './components/Modal';
+import { PriorityPicker } from './components/PriorityPicker';
 import {
   Priority,
   DEFAULT_PRICE_SOURCES,
@@ -1956,27 +1957,11 @@ export default function App() {
                   <span className="block text-[10px] font-black uppercase text-gray-500 mb-1 ml-1 tracking-widest">
                     Priority
                   </span>
-                  <div className="grid grid-cols-3 gap-2">
-                    {(['low', 'medium', 'high'] as Priority[]).map((p) => (
-                      <button
-                        key={p}
-                        type="button"
-                        disabled={searchingLego}
-                        onClick={() => setNewPriority(p)}
-                        className={`py-2 px-1 rounded-lg border-2 border-black font-black text-[10px] uppercase transition-all ${
-                          newPriority === p
-                            ? p === 'high'
-                              ? 'bg-red-500 text-white'
-                              : p === 'medium'
-                                ? 'bg-orange-400 text-white'
-                                : 'bg-gray-400 text-white'
-                            : 'bg-white text-gray-500 hover:bg-gray-50'
-                        }`}
-                      >
-                        {p}
-                      </button>
-                    ))}
-                  </div>
+                  <PriorityPicker
+                    value={newPriority}
+                    onChange={setNewPriority}
+                    disabled={searchingLego}
+                  />
                 </div>
 
                 <div className="flex gap-3 pt-2">
