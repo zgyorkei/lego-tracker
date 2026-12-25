@@ -1348,7 +1348,7 @@ export default function App() {
                   aria-label="Sort sets by"
                   value={sortBy}
                   onChange={(e) => setSortBy(e.target.value)}
-                  className="px-3 py-2 text-xs font-black uppercase rounded-lg border-2 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] bg-white cursor-pointer hover:bg-gray-50 focus:outline-none"
+                  className="px-3 py-2 text-xs font-black uppercase rounded-lg border-2 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] bg-white cursor-pointer hover:bg-gray-50 focus:outline-none max-md:flex-1 max-md:min-w-[9rem]"
                 >
                   <option value="date-desc">Date (Newest)</option>
                   <option value="date-asc">Date (Oldest)</option>
@@ -1369,7 +1369,7 @@ export default function App() {
                     aria-label="Filter by theme"
                     value={themeChoice}
                     onChange={(e) => setThemeFilter(e.target.value)}
-                    className="px-3 py-2 text-xs font-black uppercase rounded-lg border-2 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] bg-white cursor-pointer hover:bg-gray-50 focus:outline-none max-w-full"
+                    className="px-3 py-2 text-xs font-black uppercase rounded-lg border-2 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] bg-white cursor-pointer hover:bg-gray-50 focus:outline-none max-w-full max-md:flex-1 max-md:min-w-[9rem]"
                   >
                     <option value={ALL_THEMES}>All themes</option>
                     {themeOptions.themes.map((t) => (
