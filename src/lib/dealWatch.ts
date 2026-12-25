@@ -78,7 +78,7 @@ export function stepDealWatch(
       next = { deal: true, threshold: look.threshold, since: at };
       if (state.seeded && (!prev || prev.threshold === look.threshold)) crossed.push(look.id);
     } else if (look.deal) {
-      next = { deal: true, threshold: look.threshold, since: prev!.since ?? at };
+      next = { deal: true, threshold: look.threshold, since: prev.since ?? at };
     } else {
       next = { deal: false, threshold: look.threshold };
     }
