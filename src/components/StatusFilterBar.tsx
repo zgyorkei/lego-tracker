@@ -59,9 +59,16 @@ export function StatusFilterSwitch({ filter, onChange }: Props) {
  * short uppercase word, `max(0.875rem, safe-area-inset-bottom)` below them so a notched phone's
  * home bar does not sit on the labels. The bar is about 4.4 rem tall (more with an inset), so `App`
  * keeps the page and its floating buttons 5.5 rem plus the inset clear of the window's foot below
- * 768 px. Below the modals (z-50), above the page.
+ * 768 px. Below the modals (z-50), above the page. `filter` null lights no cell: the Deals view
+ * (LT.DEALS) keeps the bar, and a tap goes back to the sets on that filter.
  */
-export function StatusFilterBottomBar({ filter, onChange }: Props) {
+export function StatusFilterBottomBar({
+  filter,
+  onChange,
+}: {
+  filter: StatusFilter | null;
+  onChange: (filter: StatusFilter) => void;
+}) {
   return (
     <nav
       aria-label="Filter sets by status"

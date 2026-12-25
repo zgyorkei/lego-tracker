@@ -26,6 +26,7 @@ export const SET_UPDATABLE_FIELDS = [
   'minifigures',
   'minifiguresStatus',
   'theme',
+  'dealThreshold',
 ] as const;
 
 export type SetUpdatableField = (typeof SET_UPDATABLE_FIELDS)[number];

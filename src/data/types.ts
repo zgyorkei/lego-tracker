@@ -78,4 +78,15 @@ export interface DataBackend {
     onError: (error: unknown) => void
   ): () => void;
   savePriceSources(sources: PriceSource[]): Promise<void>;
+
+  /**
+   * The account's global deal percentage (LT.DEALS): null when none is stored.
+   * Optional: a backend without it (the Drive copy) keeps the percentage on the
+   * device (useDealThreshold). Returns the unsubscribe.
+   */
+  subscribeDealThreshold?(
+    onThreshold: (stored: number | null) => void,
+    onError: (error: unknown) => void
+  ): () => void;
+  saveDealThreshold?(threshold: number): Promise<void>;
 }

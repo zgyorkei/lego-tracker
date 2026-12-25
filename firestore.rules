@@ -56,7 +56,9 @@ service cloud.firestore {
         incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'updatedAt']);
     }
 
-    // Per-user settings (currently the price-source list).
+    // Per-user settings: the price-source list, and the global deal percentage
+    // (LT.DEALS, dealThreshold: a whole number 1 to 90). Each is written on its
+    // own with a merge, so either may be missing.
     //
     // Private to the owner. Rules cannot iterate a list, so the sources are
     // validated as a container (type and a cap matching the server's
@@ -65,8 +67,10 @@ service cloud.firestore {
     // editing a source never needs a rules change.
     match /userSettings/{userId} {
       function isValidSettings(data) {
-        return data.keys().hasOnly(['priceSources', 'updatedAt']) &&
-               data.priceSources is list && data.priceSources.size() <= 15 &&
+        return data.keys().hasOnly(['priceSources', 'dealThreshold', 'updatedAt']) &&
+               (!('priceSources' in data) || (data.priceSources is list && data.priceSources.size() <= 15)) &&
+               (!('dealThreshold' in data) ||
+                 (data.dealThreshold is int && data.dealThreshold >= 1 && data.dealThreshold <= 90)) &&
                data.updatedAt is string && data.updatedAt.size() <= 40;
       }
 
@@ -129,7 +133,10 @@ service cloud.firestore {
                data.priority in ['low', 'medium', 'high'] &&
                (data.name == null || (data.name is string && data.name.size() <= 200)) &&
                // The LEGO theme (LT.THEME-FILTER): one short text, '' when the set has none.
-               (!('theme' in data) || (data.theme is string && data.theme.size() <= 60));
+               (!('theme' in data) || (data.theme is string && data.theme.size() <= 60)) &&
+               // The set's own deal percentage (LT.DEALS): a whole number 1 to 90, null when it follows the global one.
+               (!('dealThreshold' in data) || data.dealThreshold == null ||
+                 (data.dealThreshold is int && data.dealThreshold >= 1 && data.dealThreshold <= 90));
       }
 
       allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
@@ -158,7 +165,7 @@ service cloud.firestore {
             'createdAt' in existing() &&
             incoming().createdAt == existing().createdAt &&
             // Action: General Update
-            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'priority', 'orderedDate', 'orderedPriceHuf', 'orderedOriginalPrice', 'orderedCurrency', 'name', 'productImage', 'legoPriceHuf', 'legoUrl', 'isTemporary', 'releaseDate', 'hasFetchedLegoInfo', 'lastLegoPriceRefreshTime', 'marketPrices', 'lastPricesRefreshTime', 'legoPriceError', 'updatedAt', 'quantity', 'minifigures', 'minifiguresStatus', 'theme'])
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'priority', 'orderedDate', 'orderedPriceHuf', 'orderedOriginalPrice', 'orderedCurrency', 'name', 'productImage', 'legoPriceHuf', 'legoUrl', 'isTemporary', 'releaseDate', 'hasFetchedLegoInfo', 'lastLegoPriceRefreshTime', 'marketPrices', 'lastPricesRefreshTime', 'legoPriceError', 'updatedAt', 'quantity', 'minifigures', 'minifiguresStatus', 'theme', 'dealThreshold'])
           ) ||
           // Action: Repair an older doc
           repairsOlderSet()

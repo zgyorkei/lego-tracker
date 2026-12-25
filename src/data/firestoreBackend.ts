@@ -19,6 +19,7 @@ import {
 } from 'firebase/firestore';
 import { getDb } from '../lib/firebase';
 import { OperationType, toDataError } from '../lib/dataErrors';
+import { clampThreshold, isValidThreshold } from '../lib/deals';
 import { onMissingDatabase } from '../lib/firestoreLog';
 import { historyCacheKey, priceHistoryCache, type FetchedRows } from '../lib/priceHistoryCache';
 import { toStoredSource } from '../lib/priceSources';
@@ -202,11 +203,38 @@ export function createFirestoreBackend(uid: string): DataBackend {
       );
     },
 
+    // A merge, so the global deal percentage in the same document stays (and
+    // the percentage's own save below leaves the list alone).
     async savePriceSources(sources) {
-      await setDoc(doc(db, SETTINGS_COLLECTION, uid), {
-        priceSources: sources.map(toStoredSource),
-        updatedAt: new Date().toISOString(),
-      });
+      await setDoc(
+        doc(db, SETTINGS_COLLECTION, uid),
+        {
+          priceSources: sources.map(toStoredSource),
+          updatedAt: new Date().toISOString(),
+        },
+        { merge: true }
+      );
+    },
+
+    // The same document as the price sources: the SDK shares one listener for
+    // both, so the percentage costs no read of its own.
+    subscribeDealThreshold(onThreshold, onError) {
+      return onSnapshot(
+        doc(db, SETTINGS_COLLECTION, uid),
+        (snap) => {
+          const stored = snap.data()?.dealThreshold;
+          onThreshold(isValidThreshold(stored) ? stored : null);
+        },
+        onError
+      );
+    },
+
+    async saveDealThreshold(threshold) {
+      await setDoc(
+        doc(db, SETTINGS_COLLECTION, uid),
+        { dealThreshold: clampThreshold(threshold), updatedAt: new Date().toISOString() },
+        { merge: true }
+      );
     },
   };
 }

@@ -153,6 +153,12 @@ export interface LegoSet {
    * choice (the card's Theme picker) is never overwritten. '' or absent: none yet.
    */
   theme?: string;
+  /**
+   * The set's own deal percentage (LT.DEALS): a whole number from 1 to 90 that
+   * overrides the account's global one for this set only. null or absent: the
+   * set follows the global percentage (src/lib/deals.ts).
+   */
+  dealThreshold?: number | null;
   minifigures?: Minifigure[];
   minifiguresStatus?: Record<string, MinifigureStatus>;
   marketPrices?: MarketPrices;

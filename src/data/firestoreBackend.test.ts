@@ -319,5 +319,27 @@ describe('createFirestoreBackend', () => {
     expect(body.priceSources).toHaveLength(1);
     expect(body.priceSources[0]).toMatchObject({ id: 'shop' });
     expect(typeof body.updatedAt).toBe('string');
+    // A merge, so the global deal percentage in the same document survives.
+    expect(fs.setDoc.mock.calls[0][2]).toEqual({ merge: true });
+  });
+
+  it('reads the global deal percentage from the settings document, null when none or invalid', () => {
+    const onThreshold = vi.fn();
+    createFirestoreBackend('uid-1').subscribeDealThreshold!(onThreshold, vi.fn());
+    const [ref, next] = fs.onSnapshot.mock.calls[0];
+    expect(ref.path).toBe('userSettings/uid-1');
+    next({ data: () => undefined, metadata: { fromCache: true } });
+    next({ data: () => ({ priceSources: [], dealThreshold: 25 }), metadata: { fromCache: false } });
+    next({ data: () => ({ dealThreshold: 0 }), metadata: { fromCache: false } });
+    expect(onThreshold.mock.calls).toEqual([[null], [25], [null]]);
+  });
+
+  it('saves the global deal percentage alone, merged, as a whole number from 1 to 90', async () => {
+    await createFirestoreBackend('uid-1').saveDealThreshold!(120.4);
+    const [ref, body, options] = fs.setDoc.mock.calls[0];
+    expect(ref.path).toBe('userSettings/uid-1');
+    expect(Object.keys(body).sort()).toEqual(['dealThreshold', 'updatedAt']);
+    expect(body.dealThreshold).toBe(90);
+    expect(options).toEqual({ merge: true });
   });
 });

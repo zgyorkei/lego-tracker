@@ -39,6 +39,8 @@ import { priorityClass, priorityUpdate } from '../lib/priority';
 import { ThemePicker } from './ThemePicker';
 import { themeFill, themeUpdate, wantsTheme } from '../lib/theme';
 import { themeColor } from '../../lib/themes';
+import { DEFAULT_DEAL_THRESHOLD, meetsThreshold, ownThreshold, thresholdOf } from '../lib/deals';
+import { DealChip, DealThresholdDialog } from './DealThreshold';
 import { hasLocalBrowser, lookupFetch } from '../lib/platform';
 import { needsPriceRefresh } from '../lib/priceRefresh';
 import { identityFromQuotes, mergeLookupName } from '../lib/setIdentity';
@@ -100,6 +102,16 @@ interface SetCardProps {
    * (App memoises it), so `React.memo` still holds.
    */
   themes?: string[];
+  /**
+   * The account's global deal percentage (LT.DEALS). The set's own one, when it
+   * has one, wins; the green "great deal" tile and the deal chip follow it.
+   */
+  dealThreshold?: number;
+  /**
+   * Show the deal chip on a planned set that follows the global percentage too
+   * (the Deals view). Elsewhere only a set with its own percentage carries it.
+   */
+  showDealChip?: boolean;
   onStatusUpdate?: (status: { setId: string; message: string } | null) => void;
   /**
    * Website only: hands a refresh to the desktop app (useDesktopWorker).
@@ -124,6 +136,8 @@ const SetCardComponent: React.FC<SetCardProps> = ({
   exchangeRates,
   readOnly = false,
   themes = NO_THEMES,
+  dealThreshold = DEFAULT_DEAL_THRESHOLD,
+  showDealChip = false,
   onStatusUpdate,
   delegateRefresh,
 }) => {
@@ -217,6 +231,10 @@ const SetCardComponent: React.FC<SetCardProps> = ({
   const [showRevertConfirm, setShowRevertConfirm] = useState(false);
   const [showPriorityPicker, setShowPriorityPicker] = useState(false);
   const [showThemePicker, setShowThemePicker] = useState(false);
+  const [showDealDialog, setShowDealDialog] = useState(false);
+  // LT.DEALS: the percentage that applies to this set (its own, else the global one).
+  const ownDeal = ownThreshold(set);
+  const setDealThreshold = thresholdOf(set, dealThreshold);
 
   // The theme chip's dialog: a pick (or a typed theme) saves through onUpdate, like the priority.
   // Only the user's own choice writes here; "Automatic" stores '' so the next details lookup
@@ -810,6 +828,16 @@ const SetCardComponent: React.FC<SetCardProps> = ({
                               </button>
                             )
                           )}
+                          {/* LT.DEALS: the set's deal percentage. Planned sets only; in the
+                              Deals view always, elsewhere only when the set has its own one
+                              (violet, pinned, the global one in small print). */}
+                          {set.status === 'planned' && (showDealChip || ownDeal !== null) && (
+                            <DealChip
+                              own={ownDeal}
+                              global={dealThreshold}
+                              onOpen={readOnly ? undefined : () => setShowDealDialog(true)}
+                            />
+                          )}
                           {set.retiringSince && (
                             <span className="retiring-chip">
                               <Hourglass size={12} aria-hidden="true" />
@@ -1170,7 +1198,11 @@ const SetCardComponent: React.FC<SetCardProps> = ({
                                 const bestHuf = clubcard?.priceHuf ?? priceData.priceHuf;
                                 const priceDiff =
                                   bestHuf && set.legoPriceHuf ? calculateDiff(bestHuf) : 0;
-                                const isGreatDeal = priceDiff <= -30 && set.legoPriceHuf > 0;
+                                // LT.DEALS (the user's answer 9): green at the set's own
+                                // deal percentage, else the global one (it was a fixed 30%).
+                                const isGreatDeal =
+                                  set.legoPriceHuf > 0 &&
+                                  meetsThreshold(-priceDiff, setDealThreshold);
 
                                 // The source link and the "mark as purchased" action are
                                 // siblings rather than a link nested in a clickable div:
@@ -1667,6 +1699,19 @@ const SetCardComponent: React.FC<SetCardProps> = ({
                   </button>
                 </motion.div>
               </Modal>
+            )}
+          </AnimatePresence>
+
+          {/* LT.DEALS: the deal chip's dialog, the set's own percentage or the global one. */}
+          <AnimatePresence>
+            {showDealDialog && !readOnly && (
+              <DealThresholdDialog
+                set={set}
+                global={dealThreshold}
+                priceSources={priceSources}
+                onClose={() => setShowDealDialog(false)}
+                onUpdate={onUpdate}
+              />
             )}
           </AnimatePresence>
 
