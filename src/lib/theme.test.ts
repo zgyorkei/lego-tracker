@@ -67,7 +67,7 @@ describe('saving a theme takes the path of the other editable fields', () => {
 
   it('the rules bound the theme to a short text', () => {
     const rules = readFileSync(new URL('../../firestore.rules', import.meta.url), 'utf8');
-    expect(rules).toContain("data.theme is string && data.theme.size() <= 60");
+    expect(rules).toContain('data.theme is string && data.theme.size() <= 60');
   });
 
   it('a Drive batch may carry it', () => {

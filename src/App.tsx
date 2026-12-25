@@ -84,6 +84,16 @@ import type { PageRun, StripPageRefresh } from './lib/localService';
 import { fetchSetFigures, isMinifigureSeries } from './lib/minifigureSeries';
 import { withSetDates } from './lib/setDates';
 import { compareSets } from './lib/sortSets';
+import {
+  ALL_THEMES,
+  NO_THEME,
+  collectThemes,
+  filterSetsByTheme,
+  resolveThemeChoice,
+  themeOptionLabel,
+  themeSelectOptions,
+} from '../lib/themes';
+import { wantsTheme } from './lib/theme';
 import { useDesktopWorker } from './hooks/useDesktopWorker';
 import { useRefreshService } from './hooks/useRefreshService';
 import { useLocalBrowser, useServiceGemini } from './hooks/useLocalBrowser';
@@ -366,6 +376,10 @@ export default function App() {
   const openMagazines = useCallback(() => setView('magazines'), []);
   const closeMagazines = useCallback(() => setView('sets'), []);
   const [sortBy, setSortBy] = useState<string>('date-desc');
+  // LT.THEME-FILTER: the LEGO theme (Star Wars, Ideas, ...) the list is narrowed to. This is the
+  // sets' own field, not the app's look switcher (the "Looks" button). It combines with the
+  // status filter and the sort; resolveThemeChoice drops it when no set carries it any more.
+  const [themeFilter, setThemeFilter] = useState<string>(ALL_THEMES);
   const [isAdding, setIsAdding] = useState(false);
   const [newSetNumber, setNewSetNumber] = useState('');
   const [newPriority, setNewPriority] = useState<Priority>('medium');
@@ -382,6 +396,7 @@ export default function App() {
   const [currentTheme, setCurrentTheme] = useState(() =>
     readStoredString('brickTrackerTheme', 'classic')
   );
+  // The look switcher (the palette button, "Looks"): colours of the page, not a LEGO theme.
   const [showThemeSelector, setShowThemeSelector] = useState(false);
   const [showGiftRegistry, setShowGiftRegistry] = useState(false);
   const [showRegistriesNeedFirebase, setShowRegistriesNeedFirebase] = useState(false);
@@ -519,9 +534,28 @@ export default function App() {
     !isDemoMode && !loading && !setsError
   );
 
+  // The theme choice the page really uses: the state, unless its theme has vanished from the collection.
+  const themeChoice = useMemo(
+    () => resolveThemeChoice(activeSets, themeFilter),
+    [activeSets, themeFilter]
+  );
+  // Let go of a theme that vanished, so it does not filter again if a set takes the name later.
+  useEffect(() => {
+    if (themeChoice !== themeFilter) setThemeFilter(themeChoice);
+  }, [themeChoice, themeFilter]);
+  // The sets of the chosen status: the theme select lists (and counts) the themes of these, so each
+  // count is what choosing it will show.
+  const statusSets = useMemo(() => filterSetsByStatus(activeSets, filter), [activeSets, filter]);
+  const themeOptions = useMemo(
+    () => themeSelectOptions(statusSets, themeChoice),
+    [statusSets, themeChoice]
+  );
+  // Every spelling the collection uses, for the card's Theme picker. A new array only when the
+  // themes change, so the memoised cards keep their props.
+  const knownThemes = useMemo(() => collectThemes(activeSets).map((t) => t.theme), [activeSets]);
   const filteredSets = useMemo(() => {
-    return filterSetsByStatus(activeSets, filter).sort(compareSets(sortBy));
-  }, [activeSets, filter, sortBy]);
+    return filterSetsByTheme(statusSets, themeChoice).sort(compareSets(sortBy));
+  }, [statusSets, themeChoice, sortBy]);
 
   // The header set search (docs/proposals/lt-set-search, choice A). It searches
   // `activeSets` as loaded, so a keystroke costs no server call. Registries are
@@ -668,7 +702,11 @@ export default function App() {
         try {
           setActiveOperation({ setId: set.setNumber, message: 'Fetching Set Data & Image' });
 
-          const legoRes = await lookupFetch(`/api/lego/${set.setNumber}`, { headers });
+          // skipTheme: the route reads Brickset for the theme only for a set that still has none.
+          const legoRes = await lookupFetch(
+            `/api/lego/${set.setNumber}${wantsTheme(set) ? '' : '?skipTheme=true'}`,
+            { headers }
+          );
           const down = await scraperFailureOf(legoRes);
           if (down) {
             scraperDown = down;
@@ -1321,6 +1359,29 @@ export default function App() {
                   <option value="set-asc">Set No (Low to High)</option>
                   <option value="set-desc">Set No (High to Low)</option>
                 </select>
+
+                {/* LT.THEME-FILTER: narrows the list to one LEGO theme (user's pick A, a select
+                    like the sort one). Counts follow the status filter. Hidden while no set has
+                    a theme and none is chosen, so a collection not yet filled in shows no empty
+                    menu. */}
+                {(themeOptions.themes.length > 0 || themeChoice !== ALL_THEMES) && (
+                  <select
+                    aria-label="Filter by theme"
+                    value={themeChoice}
+                    onChange={(e) => setThemeFilter(e.target.value)}
+                    className="px-3 py-2 text-xs font-black uppercase rounded-lg border-2 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] bg-white cursor-pointer hover:bg-gray-50 focus:outline-none max-w-full"
+                  >
+                    <option value={ALL_THEMES}>All themes</option>
+                    {themeOptions.themes.map((t) => (
+                      <option key={t.theme} value={t.theme}>
+                        {themeOptionLabel(t)}
+                      </option>
+                    ))}
+                    {(themeOptions.withoutTheme > 0 || themeChoice === NO_THEME) && (
+                      <option value={NO_THEME}>No theme yet ({themeOptions.withoutTheme})</option>
+                    )}
+                  </select>
+                )}
               </div>
 
               <div className="flex flex-wrap items-center justify-end gap-4 shrink-0 sm:ml-auto mt-4 sm:mt-0 w-full sm:w-auto">
@@ -1470,6 +1531,7 @@ export default function App() {
                         exchangeRates={exchangeRates}
                         readOnly={isDemoMode}
                         onStatusUpdate={setActiveOperation}
+                        themes={knownThemes}
                         focus={searchFocus && searchFocus.setId === set.id ? searchFocus : null}
                       />
                     </div>
@@ -1997,11 +2059,11 @@ export default function App() {
             className="fixed bottom-40 max-md:bottom-[calc(12.5rem+env(safe-area-inset-bottom))] right-6 bg-white p-4 rounded-xl shadow-2xl border-4 border-black z-50 flex flex-col gap-2 min-w-[200px]"
           >
             <div className="flex justify-between items-center mb-2 border-b-2 border-gray-100 pb-2">
-              <span className="font-black uppercase text-sm">Select Theme</span>
+              <span className="font-black uppercase text-sm">Looks</span>
               <button
-                title="Close theme selector"
+                title="Close looks"
                 onClick={() => setShowThemeSelector(false)}
-                aria-label="Close theme selector"
+                aria-label="Close looks"
                 className="text-gray-400 hover:text-gray-900"
               >
                 <X size={16} />
@@ -2026,8 +2088,8 @@ export default function App() {
       <button
         onClick={() => setShowThemeSelector(!showThemeSelector)}
         className="fixed bottom-24 max-md:bottom-[calc(9rem+env(safe-area-inset-bottom))] right-6 bg-white text-lego-blue w-12 h-12 flex items-center justify-center shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] border-2 border-black transition-transform hover:scale-110 hover:-rotate-12 z-40 rounded-full"
-        title="Change Theme"
-        aria-label="Change Theme"
+        title="Looks"
+        aria-label="Looks"
       >
         <Palette size={24} className="animate-pulse" />
       </button>

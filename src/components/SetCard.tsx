@@ -36,6 +36,9 @@ import { formatPrice as formatPriceUtil, convertFromHuf } from '../lib/currency'
 import { Modal } from './Modal';
 import { PriorityPicker } from './PriorityPicker';
 import { priorityClass, priorityUpdate } from '../lib/priority';
+import { ThemePicker } from './ThemePicker';
+import { themeFill, themeUpdate, wantsTheme } from '../lib/theme';
+import { themeColor } from '../../lib/themes';
 import { hasLocalBrowser, lookupFetch } from '../lib/platform';
 import { needsPriceRefresh } from '../lib/priceRefresh';
 import { identityFromQuotes, mergeLookupName } from '../lib/setIdentity';
@@ -92,6 +95,11 @@ interface SetCardProps {
   displayCurrency: string;
   exchangeRates: Record<string, number> | null;
   readOnly?: boolean;
+  /**
+   * The themes the collection already uses (the Theme dialog offers them). Stable
+   * (App memoises it), so `React.memo` still holds.
+   */
+  themes?: string[];
   onStatusUpdate?: (status: { setId: string; message: string } | null) => void;
   /**
    * Website only: hands a refresh to the desktop app (useDesktopWorker).
@@ -100,6 +108,9 @@ interface SetCardProps {
    */
   delegateRefresh?: (kind: 'details' | 'prices', setIds: string[]) => Promise<DelegateOutcome>;
 }
+
+// A default that keeps its identity between renders (a fresh [] each time would defeat React.memo).
+const NO_THEMES: string[] = [];
 
 const SetCardComponent: React.FC<SetCardProps> = ({
   set,
@@ -112,6 +123,7 @@ const SetCardComponent: React.FC<SetCardProps> = ({
   displayCurrency,
   exchangeRates,
   readOnly = false,
+  themes = NO_THEMES,
   onStatusUpdate,
   delegateRefresh,
 }) => {
@@ -204,6 +216,19 @@ const SetCardComponent: React.FC<SetCardProps> = ({
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [showRevertConfirm, setShowRevertConfirm] = useState(false);
   const [showPriorityPicker, setShowPriorityPicker] = useState(false);
+  const [showThemePicker, setShowThemePicker] = useState(false);
+
+  // The theme chip's dialog: a pick (or a typed theme) saves through onUpdate, like the priority.
+  // Only the user's own choice writes here; "Automatic" stores '' so the next details lookup
+  // files the set under the theme Brickset names. Nothing is written when nothing changed.
+  const chooseTheme = (typed: string) => {
+    setShowThemePicker(false);
+    const updates = themeUpdate(set, typed, themes);
+    if (!updates) return;
+    onUpdate(set.id, updates).catch(() => {
+      /* surfaced by useSets */
+    });
+  };
 
   // The badge's dialog: one tap on a priority saves it through onUpdate (the same
   // path as the card's other editable fields) and closes the dialog. The card
@@ -399,7 +424,12 @@ const SetCardComponent: React.FC<SetCardProps> = ({
     try {
       const shouldSkipImage = !updateInfo;
 
-      const res = await lookupFetch(`/api/lego/${set.setNumber}?skipImage=${shouldSkipImage}`);
+      // The route reads Brickset for the theme only when asked: a set that has a theme (the user's
+      // own or an earlier lookup's) skips it, and so does a price-only refresh.
+      const skipTheme = !(updateInfo && wantsTheme(set));
+      const res = await lookupFetch(
+        `/api/lego/${set.setNumber}?skipImage=${shouldSkipImage}${skipTheme ? '&skipTheme=true' : ''}`
+      );
       if (res.status === 429) {
         throw new Error('Rate limit exceeded (429)');
       }
@@ -412,6 +442,8 @@ const SetCardComponent: React.FC<SetCardProps> = ({
         updates.name = mergeLookupName(data.name, set);
         updates.productImage = data.image || set.productImage;
         updates.hasFetchedLegoInfo = true;
+        // The theme joins only while the set has none (the user's own choice wins).
+        Object.assign(updates, themeFill(set, data.theme));
         // Always save price if it came back when fetching info
         if (data.priceHuf > 0 && !set.legoPriceHuf) {
           updates.legoPriceHuf = data.priceHuf;
@@ -731,6 +763,52 @@ const SetCardComponent: React.FC<SetCardProps> = ({
                             <p className="text-sm font-bold text-gray-500 mt-0.5">
                               #{set.setNumber}
                             </p>
+                          )}
+                          {/* The LEGO theme (Star Wars, Ideas, ...): what the theme filter in the
+                              toolbar lists. A button opening the Theme dialog, a plain label in
+                              Demo Mode; a set with none shows "Set theme" only when editable. */}
+                          {set.theme ? (
+                            readOnly ? (
+                              <span className="theme-chip" title="Theme">
+                                <span
+                                  aria-hidden="true"
+                                  className="theme-chip-dot"
+                                  style={{ background: themeColor(set.theme) }}
+                                />
+                                {set.theme}
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => setShowThemePicker(true)}
+                                className="theme-chip"
+                                title="Change theme"
+                                aria-label={`Theme ${set.theme}, change`}
+                                aria-haspopup="dialog"
+                              >
+                                <span
+                                  aria-hidden="true"
+                                  className="theme-chip-dot"
+                                  style={{ background: themeColor(set.theme) }}
+                                />
+                                {set.theme}
+                                <ChevronDown size={10} aria-hidden="true" />
+                              </button>
+                            )
+                          ) : (
+                            !readOnly && (
+                              <button
+                                type="button"
+                                onClick={() => setShowThemePicker(true)}
+                                className="theme-chip theme-chip-empty"
+                                title="Set theme"
+                                aria-label="No theme yet, set one"
+                                aria-haspopup="dialog"
+                              >
+                                Set theme
+                                <ChevronDown size={10} aria-hidden="true" />
+                              </button>
+                            )
                           )}
                           {set.retiringSince && (
                             <span className="retiring-chip">
@@ -1555,6 +1633,34 @@ const SetCardComponent: React.FC<SetCardProps> = ({
                   <button
                     type="button"
                     onClick={() => setShowPriorityPicker(false)}
+                    className="mt-4 w-full font-black text-xs uppercase bg-gray-100 hover:bg-gray-200 text-gray-700 py-3 rounded"
+                  >
+                    Cancel
+                  </button>
+                </motion.div>
+              </Modal>
+            )}
+          </AnimatePresence>
+
+          {/* The theme chip's picker: a theme the collection uses, a typed one, or
+          Automatic (Brickset's), on the card and on the phone alike. */}
+          <AnimatePresence>
+            {showThemePicker && !readOnly && (
+              <Modal onClose={() => setShowThemePicker(false)} label={`Theme of ${set.name}`}>
+                <motion.div
+                  initial={{ scale: 0.95 }}
+                  animate={{ scale: 1 }}
+                  exit={{ scale: 0.95 }}
+                  className="bg-white rounded-xl shadow-2xl p-6 w-full max-w-xs relative border-4 border-black"
+                >
+                  <h2 className="text-lg font-black text-gray-900 uppercase text-center">Theme</h2>
+                  <p className="text-sm text-gray-500 font-bold mb-4 mt-1 text-center truncate">
+                    {set.name} ({set.setNumber})
+                  </p>
+                  <ThemePicker value={set.theme} themes={themes} onChoose={chooseTheme} />
+                  <button
+                    type="button"
+                    onClick={() => setShowThemePicker(false)}
                     className="mt-4 w-full font-black text-xs uppercase bg-gray-100 hover:bg-gray-200 text-gray-700 py-3 rounded"
                   >
                     Cancel

@@ -50,6 +50,22 @@ export default tseslint.config(
     },
   },
 
+  // The design pages' scripts under docs/proposals (LT.THEMES-DEALS.DESIGN): a build script that
+  // runs in Node and page scripts that run in a browser. Only their globals are declared here;
+  // no rule is loosened, and src/, lib/ and service/ keep the sets above.
+  {
+    files: ['docs/proposals/**/*.mjs'],
+    languageOptions: {
+      globals: globals.node,
+    },
+  },
+  {
+    files: ['docs/proposals/**/*.js'],
+    languageOptions: {
+      globals: globals.browser,
+    },
+  },
+
   // Project-wide rule tuning. Pre-existing patterns (loose `any`, intentional
   // throwaway vars) are downgraded to warnings so the lint baseline stays green
   // and CI fails only on genuine errors. Tightening these is tracked as later
@@ -64,6 +80,17 @@ export default tseslint.config(
       'no-empty': ['warn', { allowEmptyCatch: true }],
       // Re-throwing without { cause } is fine for this app's fallback flows.
       'preserve-caught-error': 'off',
+    },
+  },
+
+  // After the project-wide rules, which would override it. `const LT` in the design pages'
+  // common.js is the page's one global: build.mjs joins that file and a template's script into
+  // one page, and the template (not seen by eslint) is what uses it. The generated pages embed
+  // the file, so it is left as built. Only these page scripts, nothing in src/ or service/.
+  {
+    files: ['docs/proposals/**/*.js'],
+    rules: {
+      '@typescript-eslint/no-unused-vars': 'off',
     },
   },
 

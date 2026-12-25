@@ -66,6 +66,7 @@ export const DEMO_SETS: LegoSet[] = [
   {
     ...base('10305', 120),
     id: 'demo-10305',
+    theme: 'Icons',
     name: "Lion Knights' Castle",
     legoPriceHuf: 154990,
     productImage: brickset('10305-1'),
@@ -88,6 +89,7 @@ export const DEMO_SETS: LegoSet[] = [
   {
     ...base('21348', 95),
     id: 'demo-21348',
+    theme: 'IDEAS',
     name: "Dungeons & Dragons: Red Dragon's Tale",
     legoPriceHuf: 144990,
     productImage: brickset('21348-1'),
@@ -106,6 +108,7 @@ export const DEMO_SETS: LegoSet[] = [
   {
     ...base('10333', 80),
     id: 'demo-10333',
+    theme: 'The Lord of the Rings',
     name: 'The Lord of the Rings: Barad-dûr',
     legoPriceHuf: 194990,
     productImage: brickset('10333-1'),
@@ -124,6 +127,7 @@ export const DEMO_SETS: LegoSet[] = [
   {
     ...base('31393', 40),
     id: 'demo-31393',
+    theme: 'Creator 3-in-1',
     name: 'Forest Animals: Gray Wolf',
     legoPriceHuf: 18990,
     productImage: brickset('31393-1'),
@@ -141,6 +145,7 @@ export const DEMO_SETS: LegoSet[] = [
   {
     ...base('71047', 60),
     id: 'demo-71047',
+    theme: 'Minifigures',
     name: 'Dungeons & Dragons Minifigures',
     legoPriceHuf: 1690,
     productImage: brickset('71047-0'),
@@ -169,6 +174,7 @@ export const DEMO_SETS: LegoSet[] = [
   {
     ...base('11390', 30),
     id: 'demo-11390',
+    theme: 'IDEAS',
     name: 'Dragon Ball: Shenron & Goku',
     legoPriceHuf: 53990,
     productImage: brickset('11390-1'),
@@ -182,6 +188,7 @@ export const DEMO_SETS: LegoSet[] = [
   {
     ...base('76340', 10),
     id: 'demo-76340',
+    theme: 'Marvel Super Heroes',
     name: 'LEGO Marvel Advent Calendar 2026',
     legoPriceHuf: 13490,
     productImage: brickset('76340-1'),

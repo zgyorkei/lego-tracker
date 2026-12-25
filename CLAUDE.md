@@ -300,6 +300,41 @@ exclusive.
   so no rules change; the card and `compareSets`' priority orders read the set,
   so both follow at once. The picker works the same on the phone layout (a
   portalled dialog, no layout of its own).
+- **A set's LEGO theme is one field, filled by the details lookup and the user's
+  own choice wins** (LT.THEME-FILTER; the user's pick A from
+  `docs/proposals/themes-deals/`, with "Theme" as the word, never "Line"). The app's
+  colour switcher is **Looks** (the palette button), not "Themes": keep the two
+  words apart. `LegoSet.theme` (a string, `''` or absent when none) is in
+  `SET_UPDATABLE_FIELDS`, the sets update rule's `hasOnly` list and `isValidSet`
+  (`theme is string, size <= 60`); **the rules must be synced to the Firebase store
+  by hand**. The grouping is the user's small table, in one pure module
+  (`lib/themes.ts`, no imports: server, page and service share it):
+  `canonicalTheme` merges DC Comics Super Heroes / DC Super Heroes / DC / Batman into
+  "DC / Batman", files Creator with the subtheme "3 in 1" (or the theme "Creator
+  3-in-1") under "Creator 3-in-1", and keeps every other name as Brickset writes it;
+  `themeKey` folds case and spacing, so "IDEAS" and "Ideas" are one theme in the
+  filter (`collectThemes` shows the commonest spelling), and `tidy` strips control
+  characters so no stored theme can equal the select's `NO_THEME` value. **Source:**
+  the Brickset set page the app already reads (`parseBricksetSetPage` returns
+  `theme`, from the `Theme` and `Subtheme` `dt` rows matched exactly; the row labels
+  were not checked against the live site, so look at the real page if the filter
+  stays empty). `GET /api/lego/:n` carries `theme`; with a local browser
+  `scrapeLegoInfoViaBrowser` reads Brickset for the theme too unless
+  `?skipTheme=true`. **No extra reads, no rewrites:** `themeFill`
+  (`src/lib/theme.ts`) adds `{ theme }` to a details write only while the set has
+  none (the user's choice and an earlier lookup are never overwritten), and every
+  caller passes `skipTheme` for a set that has one (`wantsTheme`: App's Update All,
+  the card's info refresh, the service's `DetailsReader.set(n, needTheme)`), so an
+  existing collection fills in as its details refresh normally, with no new
+  Firestore read and no write for a set that already has its theme. The card's chip
+  opens `ThemePicker` (a theme the collection uses, a typed one, or Automatic: `''`,
+  so the next lookup refills it); `themeUpdate` writes only a change. **The filter**
+  (`App.tsx`, `aria-label="Filter by theme"`, beside the sort select) lists the themes
+  of the sets the status filter shows with their counts plus "No theme yet", and is
+  one memo with the status filter and the sort (`filterSetsByTheme(statusSets,
+  themeChoice)`); it narrows Update All like the status filter does;
+  `resolveThemeChoice` drops a theme no set carries any more. `src/themeWiring.test.ts`
+  reads `App.tsx` and `SetCard.tsx` for the wiring.
 - **Sign-in can be limited to listed accounts.** `isSignedIn()` in
   `firestore.rules` also requires `isAllowedUser()`: when the
   `access/allowlist` doc exists (console-only, `emails` in lower case), other

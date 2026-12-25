@@ -120,6 +120,37 @@ body {
   font-weight: 800;
 }
 
+/* The LEGO theme chip on a card (LT.THEME-FILTER): the theme's dot colour (inline) and its name; a
+   button that opens the Theme dialog unless the card is read-only. */
+.theme-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  margin-right: 6px;
+  max-width: 100%;
+  background: #f3f4f6;
+  color: #374151;
+  border: 1px solid #d1d5db;
+  border-radius: 999px;
+  padding: 2px 9px;
+  font-size: 10px;
+  font-weight: 800;
+}
+button.theme-chip:hover {
+  background: #e5e7eb;
+}
+.theme-chip-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  flex: none;
+}
+.theme-chip-empty {
+  color: #6b7280;
+  border-style: dashed;
+}
+
 /* The header set search (docs/proposals/lt-set-search, choice A): the card or
    figure it opened flashes in the theme's blue for 1.6 s (SetCard adds and
    removes the class), the matched part of a name is marked, and the browser's

@@ -11,6 +11,7 @@ Brick Tracker is a comprehensive web application designed for Lego enthusiasts t
 - **Official LEGO Data**: Retrieves the official price and image of Lego sets by their set number. Contains logic to bypass images or cache errors.
 - **Purchase Tracking and Analytics**: Track how much you spent on Lego sets manually. If purchased in a different currency, the app fetches the historical exchange rate on the date of purchase.
 - **Priority**: Choose low, medium or high when you add a set, and change it later by tapping the priority badge on the card's picture.
+- **LEGO Theme filter**: Every set carries its LEGO theme (Star Wars, IDEAS, DC / Batman, Marvel, Creator 3-in-1, Icons ...), read from its Brickset page the next time its details refresh, and shown as a chip on the card. A "Filter by theme" menu beside the sort menu narrows the list to one theme, with the number of sets in each, and combines with All / Planned / Purchased and the sorting. DC and Batman are one theme, and Creator 3-in-1 stands on its own. Tap the chip to choose another theme or type your own: your choice is kept, and Automatic goes back to Brickset's. (Not to be confused with **Looks**, the colour schemes below.)
 - **Sorting Options**: 
   - Priority (High to Low, Low to High)
   - Date Added (Newest to Oldest)
@@ -21,7 +22,7 @@ Brick Tracker is a comprehensive web application designed for Lego enthusiasts t
 - **Gift Registry**: Build a shareable wishlist and send the link to friends and family. Recipients do not need an account: they can view the sets, see the best current prices, and reserve a gift so nobody buys the same thing twice.
 - **Planned Sets API**: Publish every planned set as JSON for another application to fetch. On the Planned filter, click **API**, then **Create API Link**. The published list re-syncs automatically whenever your planned sets change while the app is open. See [Planned Sets API](#planned-sets-api).
 - **Installable app**: On Android, ChromeOS and Googlebooks (and desktop Chrome), install the website from Chrome's menu ("Install app" / "Add to home screen") for its own icon and window. When the local price service (`lt-prices`) is running on a PC, refreshes started on any device are done there, without AI.
-- **Themes**: Switch between multiple aesthetic themes inspired by iconic Lego variants (Classic Space, Star Wars, Ninjago, Hidden Side, Bionicle, etc.). Access them easily from the bottom right!
+- **Looks**: Switch between multiple aesthetic looks inspired by iconic Lego variants (Classic Space, Star Wars, Ninjago, Hidden Side, Bionicle, etc.). Access them easily from the palette button at the bottom right!
 - **Demo Mode**: Give users a test drive of the application features without having to sign in with their Google account. This mode works purely on the client-side with mock data and enforces read-only operations across the app.
 - **Secure Authentication**: Log in seamlessly with Google Authentication using Firebase. All user data is secured via Firebase Firestore Rules.
 
@@ -187,7 +188,9 @@ list's query in `src/data/firestoreBackend.ts`). Create it in the Firebase
 console (Firestore, Indexes, Composite) or sync it with the rules.
 The sets update rule also lets the owner repair an older set doc that lacks
 `createdAt`, `setNumber`, `status`, `priority` or `name`: the update may only
-add the missing fields and keep the rest.
+add the missing fields and keep the rest. The `theme` field (a string of at most
+60 characters) is one of the fields an update may change, so a copy of the rules
+from before the theme filter must be synced again to store a theme.
 
 ### Planned Sets API
 

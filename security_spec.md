@@ -37,6 +37,7 @@
 21. The refresh token never reaches the page. It is sealed with AES-256-GCM (random 12-byte IV, 16-byte tag) under a key derived by HKDF-SHA256 from `SESSION_SECRET` (at least 32 characters, server-only), with a key id in the sealed value, so a cookie from another secret reads as signed out. The cookie is `__Host-bt_session`: `Secure`, `HttpOnly`, `SameSite=Strict`, `Path=/`, no `Domain`, 180 days. The page only ever gets short-lived Drive access tokens from `POST /api/session/token`.
 22. CSRF: every session route requires `X-Requested-With: brick-tracker`, and anything but GET also the site's own `Origin`; they send no CORS headers, answer with `Cache-Control: no-store` and are rate-limited (30 a minute). `GOOGLE_CLIENT_SECRET` and `SESSION_SECRET` (and their other names in `lib/envSettings.ts`) never start with a prefix Vite copies into the page (`CLIENT_ENV_PREFIXES`; a test checks), so no build contains them. Sign-out clears the cookie without revoking the grant (see 14); a refused refresh (`invalid_grant`) clears it too.
 23. The local lookup service's server (`lt-lookup`, `service/lookupService.ts`) registers no session routes (`webSession: false`), so a PC's local port never holds or reaches a Google session. (The retired Electron desktop build did the same and never carried a Google client id.)
+24. A set's `theme` (its LEGO theme, LT.THEME-FILTER) is optional, owner-editable like `priority`, and when present a string of at most 60 characters (`isValidSet`; `theme` is also in the update rule's `hasOnly` list and in `SET_UPDATABLE_FIELDS`).
 
 ## The "Dirty Dozen" Payloads (Rejected Cases)
 1. Creating a set for another user (`userId` mismatch).
@@ -57,6 +58,7 @@
 16. A Drive ops batch replayed after it was applied (ignored by its batch id).
 17. A cross-site page calling `/api/session/*` with the visitor's cookie (no `X-Requested-With`, or a foreign `Origin`: 403).
 18. A session cookie sealed under another `SESSION_SECRET`, or tampered with (fails the GCM tag: signed out).
+19. Writing a set whose `theme` is a number, or a string over 60 characters.
 
 ## Tests
 (To be implemented in `firestore.rules.test.ts` if needed, but here I'll focus on the rules first).

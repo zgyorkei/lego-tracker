@@ -16,8 +16,19 @@ export const ALL_THEMES = '';
 export const THEME_DC_BATMAN = 'DC / Batman';
 export const THEME_CREATOR_3IN1 = 'Creator 3-in-1';
 
+/**
+ * The select's value for "sets with no theme yet". It starts with a control
+ * character, which `tidy` strips from every theme the app stores, so no theme can
+ * ever be spelt like it.
+ */
+export const NO_THEME = '\u001fnone';
+
+// Control characters are dropped (a theme is one line of plain text), spacing is folded.
+// eslint-disable-next-line no-control-regex
+const CONTROL_CHARS = /[\u0000-\u001f\u007f]/g;
+
 const tidy = (s: unknown): string =>
-  typeof s === 'string' ? s.replace(/\s+/g, ' ').trim() : '';
+  typeof s === 'string' ? s.replace(CONTROL_CHARS, ' ').replace(/\s+/g, ' ').trim() : '';
 
 /** The comparison form of a theme: case and spacing folded, so "IDEAS" and "Ideas" are one. */
 export const themeKey = (theme: string | null | undefined): string => tidy(theme).toLowerCase();
@@ -105,11 +116,52 @@ export function collectThemes(sets: readonly ThemedSet[]): ThemeCount[] {
 export const countWithoutTheme = (sets: readonly ThemedSet[]): number =>
   sets.filter((s) => !tidy(s.theme)).length;
 
-/** The sets of one theme (case-insensitively); every set for ALL_THEMES. The order is kept. */
+/**
+ * The sets of one theme (case-insensitively); every set for ALL_THEMES, and the
+ * sets with no theme yet for NO_THEME. The order is kept.
+ */
 export function filterSetsByTheme<T extends ThemedSet>(sets: readonly T[], theme: string): T[] {
+  if (theme === NO_THEME) return sets.filter((s) => !tidy(s.theme));
   const wanted = themeKey(theme);
   if (!wanted) return sets.slice();
   return sets.filter((s) => themeKey(s.theme) === wanted);
+}
+
+/**
+ * The choice the select should hold now: the chosen theme while some set of the
+ * whole collection still carries it (or still has none, for NO_THEME), else
+ * ALL_THEMES, so a theme that vanished (its last set deleted or filed elsewhere)
+ * does not leave the page filtered to nothing with no way to see why.
+ */
+export function resolveThemeChoice(sets: readonly ThemedSet[], choice: string): string {
+  if (choice === ALL_THEMES) return ALL_THEMES;
+  if (choice === NO_THEME) return countWithoutTheme(sets) > 0 ? NO_THEME : ALL_THEMES;
+  const wanted = themeKey(choice);
+  return sets.some((s) => themeKey(s.theme) === wanted) ? choice : ALL_THEMES;
+}
+
+/** What the select lists: the themes (with counts) and how many sets have none. */
+export interface ThemeSelectOptions {
+  themes: ThemeCount[];
+  withoutTheme: number;
+}
+
+/**
+ * The options for the sets the status filter shows, so each count is what choosing
+ * it will list. The chosen theme stays in the list with its count (0 when the
+ * status filter shows none of its sets) so the select never points at a missing
+ * option.
+ */
+export function themeSelectOptions(
+  scoped: readonly ThemedSet[],
+  choice: string = ALL_THEMES
+): ThemeSelectOptions {
+  const themes = collectThemes(scoped);
+  const wanted = themeKey(choice);
+  if (choice !== NO_THEME && wanted && !themes.some((t) => themeKey(t.theme) === wanted)) {
+    themes.push({ theme: choice, count: 0 });
+  }
+  return { themes, withoutTheme: countWithoutTheme(scoped) };
 }
 
 // The colours of the themes the design drew (docs/proposals/themes-deals); any

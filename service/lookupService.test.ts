@@ -9,6 +9,23 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import type { PriceScraper } from '../lib/server-api.js';
 import { GEMINI_KEY_NOTE, geminiKeySet, isLookupRoute, lookupRoutes } from './lookupService';
 
+// The plain requests of the shared routes go through axios, replaced here by one saved
+// Brickset page (for the theme), so nothing in this spec reaches the network.
+const axiosGets = vi.hoisted(() => [] as string[]);
+vi.mock('axios', () => ({
+  default: {
+    get: async (url: string) => {
+      axiosGets.push(url);
+      if (url.startsWith('https://brickset.com/sets/31393-1')) {
+        return {
+          data: '<h1>31393 Grey Wolf</h1><dl><dt>Theme group</dt><dd>Modern day</dd><dt>Theme</dt><dd><a>Creator</a></dd><dt>Subtheme</dt><dd><a>3 in 1</a></dd></dl>',
+        };
+      }
+      throw new Error(`not in this spec: ${url}`);
+    },
+  },
+}));
+
 const LEGO_PAGE = `<h1 data-test="product-overview-name">Grey Wolf</h1>
   <meta property="og:image" content="https://x/img.png">
   <script type="application/ld+json">{"@type":"Product","offers":{"@type":"Offer","price":"16999","priceCurrency":"HUF"}}</script>`;
@@ -110,7 +127,8 @@ describe('the lt-lookup routes', () => {
     urlTemplate: 'https://93.184.216.34/s?q={setNumber}',
   };
 
-  it("reads a set's details from LEGO.com in the local browser, no AI", async () => {
+  it("reads a set's details from LEGO.com in the local browser, and its theme from Brickset, no AI", async () => {
+    axiosGets.length = 0;
     const res = await fetch(`${base}/api/lego/31393`);
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
@@ -118,11 +136,26 @@ describe('the lt-lookup routes', () => {
       priceHuf: 16999,
       image: 'https://x/img.png',
       url: 'https://www.lego.com/hu-hu/product/31393',
+      theme: 'Creator 3-in-1',
     });
     expect(pages.mock.calls.map((c) => c[0])).toEqual([
       'https://www.lego.com/hu-hu/product/31393',
       'https://www.lego.com/en-us/product/31393',
     ]);
+    expect(axiosGets).toEqual(['https://brickset.com/sets/31393-1']);
+  });
+
+  it('reads no Brickset page for the theme of a set that has one (skipTheme)', async () => {
+    axiosGets.length = 0;
+    const res = await fetch(`${base}/api/lego/31393?skipTheme=true`);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      name: 'Grey Wolf',
+      priceHuf: 16999,
+      image: 'https://x/img.png',
+      url: 'https://www.lego.com/hu-hu/product/31393',
+    });
+    expect(axiosGets).toEqual([]);
   });
 
   it('reads the JSON body and checks it as the website does', async () => {

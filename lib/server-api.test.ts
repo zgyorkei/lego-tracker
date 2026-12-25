@@ -74,15 +74,17 @@ describe('page parsers', () => {
           '<dt>Subtheme</dt><dd><a>3 in 1</a></dd>'
       );
       expect(parseBricksetSetPage(html).theme).toBe('Creator 3-in-1');
-      const other = details('<dt>Theme</dt><dd><a>Creator</a></dd><dt>Subtheme</dt><dd>Vehicles</dd>');
+      const other = details(
+        '<dt>Theme</dt><dd><a>Creator</a></dd><dt>Subtheme</dt><dd>Vehicles</dd>'
+      );
       expect(parseBricksetSetPage(other).theme).toBe('Creator');
     });
 
     it('keeps the other themes as Brickset names them', () => {
       for (const name of ['Ideas', 'Marvel Super Heroes', 'Icons', 'Technic']) {
-        expect(
-          parseBricksetSetPage(details(`<dt>Theme</dt><dd><a>${name}</a></dd>`)).theme
-        ).toBe(name);
+        expect(parseBricksetSetPage(details(`<dt>Theme</dt><dd><a>${name}</a></dd>`)).theme).toBe(
+          name
+        );
       }
     });
 

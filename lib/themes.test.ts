@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   ALL_THEMES,
+  NO_THEME,
   THEME_CREATOR_3IN1,
   THEME_DC_BATMAN,
   THEME_MAX_LENGTH,
@@ -9,9 +10,11 @@ import {
   countWithoutTheme,
   filterSetsByTheme,
   normalizeThemeInput,
+  resolveThemeChoice,
   themeColor,
   themeKey,
   themeOptionLabel,
+  themeSelectOptions,
 } from './themes.js';
 
 describe('canonicalTheme', () => {
@@ -193,5 +196,68 @@ describe('themeKey and themeColor', () => {
 describe('themeOptionLabel', () => {
   it('shows the name and the count', () => {
     expect(themeOptionLabel({ theme: 'Star Wars', count: 3 })).toBe('Star Wars (3)');
+  });
+});
+
+describe('the "no theme yet" choice', () => {
+  it('lists only the sets that have no theme, in order', () => {
+    expect(filterSetsByTheme(sets, NO_THEME).map((s) => s.id)).toEqual(['g', 'h', 'i']);
+  });
+
+  it('can never be spelt by a theme the app stores', () => {
+    expect(normalizeThemeInput(NO_THEME)).not.toBe(NO_THEME);
+    expect(canonicalTheme(NO_THEME)).not.toBe(NO_THEME);
+    expect(canonicalTheme('Star\u0000Wars')).toBe('Star Wars');
+  });
+});
+
+describe('resolveThemeChoice', () => {
+  it('keeps all themes', () => {
+    expect(resolveThemeChoice(sets, ALL_THEMES)).toBe(ALL_THEMES);
+  });
+
+  it('keeps a theme some set still carries, whatever its case', () => {
+    expect(resolveThemeChoice(sets, 'ideas')).toBe('ideas');
+    expect(resolveThemeChoice(sets, 'Star Wars')).toBe('Star Wars');
+  });
+
+  it('goes back to all themes once the theme has vanished from the collection', () => {
+    expect(resolveThemeChoice(sets, 'Technic')).toBe(ALL_THEMES);
+    expect(resolveThemeChoice([], 'Star Wars')).toBe(ALL_THEMES);
+  });
+
+  it('keeps "no theme yet" only while a set has none', () => {
+    expect(resolveThemeChoice(sets, NO_THEME)).toBe(NO_THEME);
+    expect(resolveThemeChoice([{ theme: 'Star Wars' }], NO_THEME)).toBe(ALL_THEMES);
+  });
+});
+
+describe('themeSelectOptions', () => {
+  it('lists the themes of the sets the status filter shows, with the sets that have none', () => {
+    const o = themeSelectOptions(sets.slice(0, 7));
+    expect(o.themes).toEqual([
+      { theme: 'IDEAS', count: 3 },
+      { theme: 'Star Wars', count: 2 },
+      { theme: THEME_DC_BATMAN, count: 1 },
+    ]);
+    expect(o.withoutTheme).toBe(1);
+  });
+
+  it('keeps the chosen theme in the list with a count of 0 when none of the shown sets has it', () => {
+    const o = themeSelectOptions([{ theme: 'Star Wars' }], 'Technic');
+    expect(o.themes).toEqual([
+      { theme: 'Star Wars', count: 1 },
+      { theme: 'Technic', count: 0 },
+    ]);
+  });
+
+  it('does not repeat the chosen theme when it is listed under another spelling', () => {
+    const o = themeSelectOptions([{ theme: 'IDEAS' }], 'ideas');
+    expect(o.themes).toEqual([{ theme: 'IDEAS', count: 1 }]);
+  });
+
+  it('adds nothing for "all themes" or "no theme yet"', () => {
+    expect(themeSelectOptions([{ theme: 'Star Wars' }], ALL_THEMES).themes).toHaveLength(1);
+    expect(themeSelectOptions([{ theme: 'Star Wars' }], NO_THEME).themes).toHaveLength(1);
   });
 });
