@@ -13,7 +13,7 @@ import {
 } from '../../lib/drive/layout';
 import type { OpBatch } from '../../lib/data/ops';
 import type { LegoSet } from '../types';
-import { createDriveBackend, IDLE_MS, POLL_MS } from './driveBackend';
+import { createDriveBackend, IDLE_MS, POLL_MS, type PageSignals } from './driveBackend';
 import type { DataError } from './types';
 
 // The desktop's copy through Google Drive, against an in-memory folder.
@@ -351,6 +351,209 @@ describe('the Drive backend', () => {
       await after(70 * 1000);
       expect(await outcome).toBe('unavailable');
       // Withdrawn: the desktop will not run it after the website did the work.
+      expect(drive.batches()).toHaveLength(0);
+      off();
+    });
+  });
+
+  // The tray's Exit closes the app's window (DK.TRAY.EXIT.LT-CHECK) and the next open is a fresh
+  // page: a new backend on the same localStorage. Nothing of the old page runs on, so each
+  // "closed" window below is one whose pending work never ends (a promise that never settles,
+  // timers nobody advances), or that was simply left behind.
+  describe('when the window is closed and opened again', () => {
+    const never = () => new Promise<never>(() => {});
+
+    function fakePage() {
+      let visible = true;
+      const listeners = new Set<(v: boolean) => void>();
+      const signals: PageSignals = {
+        visible: () => visible,
+        onChange(listener) {
+          listeners.add(listener);
+          return () => void listeners.delete(listener);
+        },
+      };
+      return {
+        signals,
+        set(v: boolean) {
+          visible = v;
+          listeners.forEach((l) => l(v));
+        },
+      };
+    }
+
+    const heartbeat = () => ({
+      version: 1,
+      publisher: 'pc-1',
+      publisherName: 'PC',
+      heartbeatAt: new Date().toISOString(),
+      mode: 'both',
+      appVersion: '1',
+    });
+
+    it('shows an edit made before the close at once, then sends it once', async () => {
+      const drive = fakeDrive();
+      await drive.publish(SNAPSHOT_FILE, snapshot(), true);
+      const storage = memoryStorage();
+      // The window is closed under its own upload: it never ends, so the batch stays unsent.
+      const dying: DriveClient = { ...drive.client, create: never };
+      const page = fakePage();
+      const first = createDriveBackend({
+        sub: SUB,
+        by: null,
+        client: dying,
+        storage,
+        page: page.signals,
+      });
+      const seen1: LegoSet[][] = [];
+      const off1 = first.subscribeSets(
+        (s) => seen1.push(s),
+        () => {}
+      );
+      await after(0, () => seen1.length > 0);
+      await first.updateSet(A, { priority: 'high' });
+      page.set(false); // pagehide: the flush starts and is cut with the window
+      await after(0);
+      off1();
+      expect(drive.batches()).toHaveLength(0);
+
+      // The window opens again: this browser's copy and its edit show before Drive answers.
+      const { seen, off } = open(drive, storage);
+      expect(seen.sets[0]?.[0]).toMatchObject({ name: 'Castle', priority: 'high' });
+      await after(0, () => drive.batches().length > 0);
+      await after(POLL_MS * 2);
+      expect(drive.batches()).toHaveLength(1);
+      expect(drive.batches()[0].ops).toEqual([
+        { type: 'update', id: A, fields: { priority: 'high' } },
+      ]);
+      off();
+    });
+
+    it('sends a batch again under its own id when the close came during the upload', async () => {
+      const drive = fakeDrive();
+      await drive.publish(SNAPSHOT_FILE, snapshot(), true);
+      const storage = memoryStorage();
+      // The file reached Drive, the window did not hear: the batch is still unsent here.
+      const lossy: DriveClient = {
+        ...drive.client,
+        create: async (...args) => {
+          await drive.client.create(...args);
+          return never();
+        },
+      };
+      const first = createDriveBackend({ sub: SUB, by: null, client: lossy, storage, page: null });
+      const off1 = first.subscribeSets(
+        () => {},
+        () => {}
+      );
+      await after(0);
+      await first.deleteSet(A);
+      await after(IDLE_MS, () => drive.batches().length > 0);
+      off1();
+      expect(drive.batches()).toHaveLength(1);
+
+      const { seen, off } = open(drive, storage);
+      await after(0, () => seen.sets.length > 0 && drive.batches().length > 1);
+      // Twice on Drive, one id: the desktop applies a batchId once.
+      expect(drive.batches()).toHaveLength(2);
+      expect(new Set(drive.batches().map((b) => b.batchId)).size).toBe(1);
+      off();
+    });
+
+    it('stops polling while the window is hidden and polls at once when it is shown', async () => {
+      const drive = fakeDrive();
+      await drive.publish(SNAPSHOT_FILE, snapshot(), true);
+      let lists = 0;
+      const client: DriveClient = {
+        ...drive.client,
+        list: async (prefix) => {
+          lists++;
+          return drive.client.list(prefix);
+        },
+      };
+      const page = fakePage();
+      const backend = createDriveBackend({
+        sub: SUB,
+        by: null,
+        client,
+        storage: memoryStorage(),
+        page: page.signals,
+      });
+      const sets: LegoSet[][] = [];
+      const off = backend.subscribeSets(
+        (s) => sets.push(s),
+        () => {}
+      );
+      await after(0, () => sets.length > 0);
+
+      page.set(false);
+      await after(0);
+      const hiddenAt = lists;
+      await after(POLL_MS * 5);
+      expect(lists).toBe(hiddenAt);
+
+      page.set(true);
+      await after(0, () => lists > hiddenAt);
+      const shownAt = lists;
+      expect(shownAt).toBeGreaterThan(hiddenAt);
+      await after(POLL_MS, () => lists > shownAt);
+      expect(lists).toBeGreaterThan(shownAt);
+      off();
+    });
+
+    it('does not send a refresh request the closed window was waiting on', async () => {
+      const drive = fakeDrive();
+      await drive.publish(SNAPSHOT_FILE, snapshot(), true);
+      await drive.publish(STATUS_FILE, heartbeat());
+      const storage = memoryStorage();
+      // The window hands a refresh over and is closed under the upload.
+      const dying: DriveClient = { ...drive.client, create: never };
+      const first = createDriveBackend({ sub: SUB, by: null, client: dying, storage, page: null });
+      const off1 = first.subscribeSets(
+        () => {},
+        () => {}
+      );
+      await after(0);
+      void first.delegateRefresh('prices', [A]);
+      await after(0);
+      off1();
+
+      // Nobody waits for it now, and the website may have done the work itself: it must not go.
+      const { seen, off } = open(drive, storage);
+      await after(POLL_MS * 2, () => seen.sets.length > 0);
+      await after(POLL_MS * 2);
+      expect(drive.batches()).toHaveLength(0);
+      off();
+    });
+
+    it('takes back a refresh request that reached Drive while its window was waiting', async () => {
+      const drive = fakeDrive();
+      await drive.publish(SNAPSHOT_FILE, snapshot(), true);
+      await drive.publish(STATUS_FILE, heartbeat());
+      const storage = memoryStorage();
+      // The upload finishes, the wait for the reply never does: the window is closed in it.
+      const first = createDriveBackend({
+        sub: SUB,
+        by: null,
+        client: drive.client,
+        storage,
+        page: null,
+        sleep: never,
+      });
+      const off1 = first.subscribeSets(
+        () => {},
+        () => {}
+      );
+      await after(0);
+      void first.delegateRefresh('prices', [A]);
+      await after(0, () => drive.batches().length > 0);
+      off1();
+      expect(drive.batches()).toHaveLength(1);
+
+      // The desktop has not started it: the window that opens again withdraws it, as the old
+      // one would have after a minute.
+      const { seen, off } = open(drive, storage);
+      await after(POLL_MS, () => seen.sets.length > 0 && drive.batches().length === 0);
       expect(drive.batches()).toHaveLength(0);
       off();
     });

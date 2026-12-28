@@ -583,6 +583,27 @@ exclusive.
   one in `App.tsx`, gated on `isDesktopApp`, went with the Electron app,
   LT.FIRESTORE-QUOTA.FIX-9). The web app refreshes only when asked, so it does
   not spend Gemini quota per open tab.
+- **The services stop cleanly on the tray's Exit** (DK.TRAY.EXIT.LT-CHECK; the host aborts each
+  service's signal, then calls `stop()`; the service process itself runs on). **Prices:** a run cut by
+  the signal throws `StoppedError` (`service/refresh.ts`) and is recorded as `LastRun.outcome`
+  `'stopped'` (not `'failed'`: no warning, no failure streak; `lastRunLine` words it like `'skipped'`).
+  A browser closed under a read answers empty, so `priceSets` checks the signal again after the read
+  and writes nothing for it (an empty answer would be stored as the set's prices and a priceless
+  history row). A stopped claim is written `cancelled` with no error (the page maps that to
+  `unavailable` and falls back quietly), and a stopped daily run keeps `missedDaily` and releases its
+  `daily-<uid>-<day>` claim (`claimDaily` also takes a leftover `cancelled` one), because a `failed`
+  day request makes the kit's `dailyJobAction` wait 30 minutes and the host marks the day done: the
+  reopened app would skip the day. `service/refreshStop.test.ts` holds it. **Backup:** the kit's
+  backup writes only through atomic files and checks the signal before it writes at all, so a cut run
+  leaves the folder as the last good run left it and does not mark the day done; the next start
+  makes the copy at once (`service/backupStop.test.ts`, the real kit over a Firestore stub). Known in
+  the kit, not changed here: a cut run is recorded `failed` ("This operation was aborted") not
+  stopped, and `rotateDailyBackup` copies `state-<day>.bak` with a plain `copyFile` (not atomic) and
+  skips a day whose file exists, so a process killed inside that copy leaves a half file for the day.
+  **Drive backend:** a refresh batch left in the outbox by a closed window is not replayed: an unsent
+  one is dropped when the page opens, a sent one is taken back from the folder on the first poll
+  (nobody waits for its reply, and the website may have done the work itself); other unsent batches
+  go out under their own id, which the desktop applies once.
 - **The lt-prices service counts its own Firestore reads**
   (LT.REFRESH-STRIP.429, `service/readMeter.ts`): `createFirestoreRest`'s
   `onRead` hook reports each answered read by collection (a get is 1, found or

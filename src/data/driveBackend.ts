@@ -220,6 +220,16 @@ export function createDriveBackend(opts: DriveBackendOptions): DriveBackend {
   let status: DriveStatus | null = null;
   let statusVersion: string | null = null;
   let outbox: OutboxBatch[] = read<OutboxBatch[]>(outboxKey(sub)) ?? [];
+  // A refresh handed to the desktop by a page that is gone (the window was closed, by the tray's
+  // Exit too) has nobody waiting for its reply, and the page may have done the work itself by now:
+  // an unsent one is dropped, and a sent one is taken back from the folder on the first poll (the
+  // desktop deletes a request when it starts it, so a started one is left alone).
+  const isRefresh = (b: OutboxBatch) => b.ops.some((op) => op.type === 'refresh');
+  const abandoned = new Set(outbox.filter((b) => b.sent && isRefresh(b)).map((b) => b.batchId));
+  if (outbox.some(isRefresh)) {
+    outbox = outbox.filter((b) => !isRefresh(b));
+    write(outboxKey(sub), outbox);
+  }
   /** Batches being uploaded now (not persisted: a reload sends them again, applied once by batchId). */
   const sending = new Set<string>();
   /** Batches whose refusals were already shown. */
@@ -308,6 +318,13 @@ export function createDriveBackend(opts: DriveBackendOptions): DriveBackend {
     const files = await client.list();
     const snapFile = files.find((f) => f.name === SNAPSHOT_FILE);
     const statusFile = files.find((f) => f.name === STATUS_FILE);
+
+    if (abandoned.size) {
+      const gone = files.filter((f) => abandoned.has(parseOpsFile(f.name)?.batchId ?? ''));
+      abandoned.clear();
+      // Best effort: a request that could not be taken back is the desktop's to run.
+      await Promise.all(gone.map((f) => client.remove(f.id).catch(() => {})));
+    }
 
     if (statusFile) {
       const v = versionOf(statusFile);

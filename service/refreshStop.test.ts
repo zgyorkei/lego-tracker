@@ -341,9 +341,9 @@ describe('a price refresh cut off by the service stopping', () => {
         },
         afterCommit: stopAfterFirstBatch(controller),
       });
-      await expect(
-        job.runRequest(dailyRequestId(uid, DAY), controller.signal)
-      ).rejects.toThrow(STOPPED);
+      await expect(job.runRequest(dailyRequestId(uid, DAY), controller.signal)).rejects.toThrow(
+        STOPPED
+      );
       expect(docs.get(requestPath)!.data).toMatchObject({ status: 'cancelled' });
       expect((await job.status()).lastRun).toMatchObject({ kind: 'daily', outcome: 'stopped' });
       expect(statusFile().missedDaily).toMatchObject({ day: DAY });
