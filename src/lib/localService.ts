@@ -20,7 +20,8 @@ export interface ServiceLastRun {
   day?: string;
   startedAt: string;
   finishedAt: string;
-  outcome: 'done' | 'failed' | 'skipped';
+  /** stopped: the service was stopped under the run (the tray's Exit): no failure, it runs again when the app opens. */
+  outcome: 'done' | 'failed' | 'skipped' | 'stopped';
   machine: string;
   sets: number;
   priced: number;
@@ -96,6 +97,9 @@ export function lastRunLine(run: ServiceLastRun | null): string {
   if (run.outcome === 'done')
     return `${what} ${at(run.finishedAt)}: ${run.priced} of ${run.sets} sets`;
   if (run.outcome === 'skipped') return `${what} ${at(run.finishedAt)}: ${run.note ?? 'skipped'}`;
+  // A stop is not a failure: no "failed" on the line (the app was closed, the run starts again when it opens).
+  if (run.outcome === 'stopped')
+    return `${what} ${at(run.finishedAt)}: ${run.note ?? 'stopped when the app was closed'}`;
   return `${what} failed ${at(run.finishedAt)}: ${run.note ?? 'no reason given'}`;
 }
 

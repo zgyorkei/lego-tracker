@@ -73,11 +73,23 @@ const SET_READS_AT_ONCE = 5;
 export const SET_GAP_MS = 500;
 export const NO_ACCOUNT =
   'No account to refresh yet: open Brick Tracker on a PC where the service holds the lease, or set BRICK_TRACKER_UID';
-const STOPPED = 'The service stopped before the refresh ended';
+export const STOPPED = 'The service stopped before the refresh ended';
 const NOT_CLAIMED = 'Another device took the request, or the website stopped waiting';
 /** The sets rule's cap on a name. */
 const MAX_NAME = 200;
 const REFRESH_KINDS: readonly string[] = ['all', 'details', 'prices'] satisfies RefreshKind[];
+
+/**
+ * The error a run ends with when the service is stopped (the tray's Exit, an update, the host going
+ * down) between two batches or sets (DK.TRAY.EXIT.LT-CHECK). It carries what the run had written
+ * by then, so the run's record can say how far it got.
+ */
+class StoppedError extends Error {
+  constructor(readonly written: number) {
+    super(STOPPED);
+    this.name = 'StoppedError';
+  }
+}
 
 /** daily: the 04:00 run. manual: "Refresh now". request: a refresh the website handed over. */
 export type RunKind = 'daily' | 'manual' | 'request';
@@ -88,7 +100,11 @@ export interface LastRun {
   day?: string;
   startedAt: string;
   finishedAt: string;
-  outcome: 'done' | 'failed' | 'skipped';
+  /**
+   * stopped: the service was stopped under the run (the tray's Exit closed the app): not a failure, so
+   * it counts for nothing against the day, and the run starts again when the app opens.
+   */
+  outcome: 'done' | 'failed' | 'skipped' | 'stopped';
   /** The machine that ran it (the service's machine name). */
   machine: string;
   /** The sets the run was about: those it priced (planned ones only), or those named for a details-only request. */
@@ -111,14 +127,15 @@ export interface DetailsReader {
 }
 
 /**
- * A daily run that Firestore's free quota stopped (LT.FIRESTORE-QUOTA.FIX-8),
- * kept in the status file beside the last run (a later manual or website run
- * replaces `lastRun`, not this): the one catch-up after the reset runs it, once,
+ * A daily run that Firestore's free quota stopped (LT.FIRESTORE-QUOTA.FIX-8), or that the
+ * service's own stop cut off (the tray's Exit, DK.TRAY.EXIT.LT-CHECK), kept in the status file
+ * beside the last run (a later manual or website run replaces `lastRun`, not this): the one
+ * catch-up after the reset (after the stop, as soon as the service runs again) makes it up, once,
  * while the refresh day it belongs to is still today.
  */
 export interface MissedDaily {
   day: string;
-  /** When the quota is back (the reset and a little), ISO. */
+  /** When the quota is back (the reset and a little), ISO; for a stop, when it stopped. */
   until: string;
   /** The stopped run's own window: a request it left behind with a claim inside it is its own. */
   startedAt: string;
@@ -363,9 +380,14 @@ export function createRefreshJob(deps: RefreshDeps) {
     let priced = 0;
     let stamped = false;
     for (let i = 0; i < sets.length; i += CHUNK) {
-      if (signal?.aborted) throw new Error(STOPPED);
+      if (signal?.aborted) throw new StoppedError(priced);
       const chunk = sets.slice(i, i + CHUNK);
       const prices = await deps.prices([...new Set(chunk.map((s) => s.setNumber))], sources);
+      // A stop closes the browser (service/pricesService.ts), so a batch that was on when it came has
+      // read whatever the closed browser gave: nothing, and priceRefreshWrites would store that as the
+      // sets' prices and a priceless history row. Nothing is written after the stop; the batch is read
+      // again when the app opens.
+      if (signal?.aborted) throw new StoppedError(priced);
       for (const set of chunk) {
         const marketPrices = prices[set.setNumber];
         if (!marketPrices) continue;
@@ -415,7 +437,7 @@ export function createRefreshJob(deps: RefreshDeps) {
     let written = 0;
     for (const [i, set] of sets.entries()) {
       if (i > 0) await sleep(deps.setGapMs ?? SET_GAP_MS, undefined, { signal }).catch(() => {});
-      if (signal?.aborted) throw new Error(STOPPED);
+      if (signal?.aborted) throw new StoppedError(written);
       if (running) running = { ...running, done: i };
       let update: Partial<LegoSet> | null;
       try {
@@ -433,6 +455,8 @@ export function createRefreshJob(deps: RefreshDeps) {
           }
         }
       } catch (e) {
+        // The stop closed the browser under the read: that is the stop, not a set to warn about.
+        if (signal?.aborted) throw new StoppedError(written);
         if (isScraperUnavailable(e)) throw e;
         deps.log.warn(
           `prices: the details of ${set.setNumber} could not be read (${firstLine(e)})`
@@ -451,7 +475,7 @@ export function createRefreshJob(deps: RefreshDeps) {
 
     const missing = [...new Set(sets.map((s) => s.setNumber))].filter((n) => !imaged.has(n));
     if (missing.length === 0) return written;
-    if (signal?.aborted) throw new Error(STOPPED);
+    if (signal?.aborted) throw new StoppedError(written);
     const found: Record<string, string> = {};
     try {
       await reader.images(missing, found);
@@ -489,10 +513,14 @@ export function createRefreshJob(deps: RefreshDeps) {
       // "failed"), because the write that would have ended it was refused too, and the kit's rule
       // waits 45 minutes from the claim before it lets a run take over. A claim made inside that
       // run's own window is ours, so it is taken over at once, on the version read.
+      // The service's own stop (the tray's Exit) is the same: it releases the claim as cancelled, and
+      // the app opening again must not wait out the kit's half hour for a run its own stop cut off.
       const ownLeftover =
         own &&
         existing &&
-        (existing.status === 'running' || existing.status === 'failed') &&
+        (existing.status === 'running' ||
+          existing.status === 'failed' ||
+          existing.status === 'cancelled') &&
         claimedWithin(existing.claimedAt, own);
       const action = ownLeftover ? 'retry' : dailyRunAction(existing, t.getTime());
       if (action === 'done') return 'done';
@@ -553,12 +581,17 @@ export function createRefreshJob(deps: RefreshDeps) {
     return (await db.commit([claim])) ? request : null;
   };
 
-  /** Ends a claimed request, as the desktop app's worker does: done, or failed with the reason. */
-  const finishRequest = async (id: string, error?: string) => {
+  /**
+   * Ends a claimed request, as the desktop app's worker does: done, or failed with the reason.
+   * `stopped`: the service was stopped under it, which is no failure: it is released as cancelled
+   * (the website's own word for "nobody ran it": it goes its own way, with no error to show, and
+   * the day's request is taken again by the run after the stop, see claimDaily).
+   */
+  const finishRequest = async (id: string, error?: string, stopped = false) => {
     const fields: Record<string, unknown> = {
-      status: error ? 'failed' : 'done',
+      status: stopped ? 'cancelled' : error ? 'failed' : 'done',
       finishedAt: now().toISOString(),
-      ...(error ? { error: error.slice(0, 300) } : {}),
+      ...(error && !stopped ? { error: error.slice(0, 300) } : {}),
     };
     await deps.store().commit([
       {
@@ -685,17 +718,41 @@ export function createRefreshJob(deps: RefreshDeps) {
         record(done);
         return done;
       } catch (e) {
+        // The service was stopped under the run (the tray's Exit): whatever the browser closing under
+        // a read threw, it is the stop that ended the run, not a failure. The quota's own end of a run
+        // stays the quota's (below).
+        const stopped = signal?.aborted === true && !isFirestoreQuotaError(e);
         const why = isScraperUnavailable(e) ? e.message : firstLine(e);
-        if (claimed) await finishRequest(claimed, why).catch(() => {});
+        if (claimed) await finishRequest(claimed, why, stopped).catch(() => {});
         const finishedAt = now().toISOString();
-        // The quota ran out under a daily run: it is made up once, after the reset. Any other end of
-        // a daily run (it failed for another reason, which the kit's or the desktop's retry rules
-        // handle) leaves nothing to make up here.
+        // The quota ran out under a daily run: it is made up once, after the reset. A stop is made up
+        // as soon as the service runs again (the host starts the day's job again at once, and
+        // catchUpDaily is the second way to it). Any other end of a daily run (it failed for another
+        // reason, which the kit's or the desktop's retry rules handle) leaves nothing to make up here.
         if (shown === 'daily')
           missedDaily =
             isFirestoreQuotaError(e) && day
               ? { day, until: e.until.toISOString(), startedAt, finishedAt }
-              : null;
+              : stopped && day
+                ? { day, until: finishedAt, startedAt, finishedAt }
+                : null;
+        if (stopped) {
+          const sets = running?.total ?? 0;
+          const written = e instanceof StoppedError ? e.written : 0;
+          deps.log.info(
+            `prices: the ${shown} refresh was stopped with the service (${running?.done ?? 0} of ${sets} sets read, ${written} written)`
+          );
+          record({
+            ...base(),
+            ...(day ? { day } : {}),
+            finishedAt,
+            outcome: 'stopped',
+            sets,
+            priced: written,
+            note: `${STOPPED} (${running?.done ?? 0} of ${sets} sets read)`,
+          });
+          throw e instanceof Error ? e : new Error(why);
+        }
         // The quota's refusal is one line in the log, said when the memory changed, not again for every run it stops.
         if (!isFirestoreQuotaError(e)) deps.log.warn(`prices: the ${shown} refresh failed: ${why}`);
         record({
