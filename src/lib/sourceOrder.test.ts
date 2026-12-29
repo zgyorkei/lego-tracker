@@ -141,7 +141,7 @@ const card = readFileSync(new URL('../components/SetCard.tsx', import.meta.url),
 
 describe('SetCard wiring', () => {
   it('draws the price tiles from the split, never from the plain source list', () => {
-    expect(card).toContain('splitSourcesByPrice(priceSources, mergedPrices)');
+    expect(card).toMatch(/splitSourcesByPrice\(\s*priceSources,\s*mergedPrices\s*\)/);
     expect(card).toMatch(/\{pricedShown\.map\(\(source\) =>/);
     expect(card).not.toMatch(/\{priceSources\.map\(\(source\) =>/);
   });
@@ -154,7 +154,16 @@ describe('SetCard wiring', () => {
 
   it('holds the order while the scroller moves, then lets it go', () => {
     expect(card).toContain('onScroll={onTilesScroll}');
-    expect(card).toMatch(/heldPricedIds \? orderLike\(priced, heldPricedIds\) : priced/);
+    expect(card).toMatch(/heldPricedIds\s*\?\s*orderLike\(priced, heldPricedIds\)\s*:\s*priced/);
     expect(card).toMatch(/setTimeout\(\(\) => setHeldPricedIds\(null\), SCROLL_IDLE_MS\)/);
+  });
+
+  it('puts a scroller that was at its start back there when the order of the tiles changes', () => {
+    // else the browser re-snaps to the tile it was on and scrolls a new first tile out of sight
+    expect(card).toContain('useLayoutEffect(');
+    expect(card).toMatch(/tilesAtStart\.current = tiles\.scrollLeft <= 1/);
+    expect(card).toMatch(
+      /if \(tilesAtStart\.current && tiles\.scrollLeft > 0\) tiles\.scrollLeft = 0/
+    );
   });
 });

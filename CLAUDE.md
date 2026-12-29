@@ -336,6 +336,32 @@ exclusive.
   (`scripts/set-edit-harness.tsx`) in Edge at phone and PC sizes and checks the edit, the reload,
   Cancel, the number's re-read and a refused save (not in CI; the page under `scripts/` is outside
   tsconfig).
+- **A set card lists the sources with a price first** (LT.PRICE-ORDER: the user, "a source that
+  does have a price should be shown first, with the ones without sliding back"). One pure rule,
+  `splitSourcesByPrice` (`src/lib/sourceOrder.ts`, "has a price" is `isPriceQuote`, as the N/A
+  tile used to test): `priced` and `unpriced`, **each in the source list's order, never sorted by
+  price** (the tiles show every source's own figure and the deal colouring marks the cheapest).
+  `SetCard` draws one tile per priced source (`data-priced-source=<id>`, the deal colouring,
+  Clubcard and "Mark as purchased" unchanged) and puts every source without a price into ONE small
+  "No price" tile at the end (`data-no-price-group`, `role="group"`, `aria-label` "No price: A, B",
+  the names as chips with the full name as `title`, `NO_PRICE_TILE_SIZE` 96 to 240 px); the full N/A
+  tile is gone, so the visible width is the priced tiles. Only `SetCard` lists a set's sources as
+  tiles (the Deals view gets it through App's `renderDealSet`; registries, the planned list and the
+  gift registry use `getLowestPrices`, priced only, and are unchanged); TeachSourcePanel and
+  SourceIdInput live in the Sources settings, not on the card. **The order does not move under the
+  user:** while the tiles are scrolled (`onTilesScroll`, still for `SCROLL_IDLE_MS` 350) the priced
+  tiles keep the order they had (`heldPricedIds`, `orderLike`), a price arriving meanwhile waits at
+  the end of them, and the new order shows when the scroller has been still. **A tile put in front
+  needs the scroller sent back to its start:** the browser re-snaps to the tile it was on and scrolls
+  a new first tile out of sight to the left, so a `useLayoutEffect` sets `scrollLeft = 0` when the
+  order of the tiles changed and the scroller was at its start (`tilesAtStart`); one the user had
+  scrolled away is left to the browser's scroll anchoring (Chrome; Safari has none, not tested).
+  `src/lib/sourceOrder.test.ts` (ordering plus a read of `SetCard.tsx` for the wiring);
+  `PORT=3147 VITE_GOOGLE_CLIENT_ID=<dummy> npm run dev` plus `node scripts/price-order-check.cjs`
+  mounts the real card over ten sources (`scripts/price-order-harness.tsx`) and Demo Mode in Edge at
+  phone and PC sizes (prices arriving and going, the held order with the real Scroll right button, the
+  Deals view; screenshots in `docs/screens/LT.PRICE-ORDER/`; not in CI, the page under `scripts/` is
+  outside tsconfig).
 - **A set's LEGO theme is one field, filled by the details lookup and the user's
   own choice wins** (LT.THEME-FILTER; the user's pick A from
   `docs/proposals/themes-deals/`, with "Theme" as the word, never "Line"). The app's

@@ -1,4 +1,13 @@
-import React, { useEffect, useState, useRef, useMemo, useCallback, Suspense, lazy } from 'react';
+import React, {
+  useEffect,
+  useLayoutEffect,
+  useState,
+  useRef,
+  useMemo,
+  useCallback,
+  Suspense,
+  lazy,
+} from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Trash2,
@@ -231,10 +240,14 @@ const SetCardComponent: React.FC<SetCardProps> = ({
   // ids are read from the DOM (`data-priced-source`), so no render has to write a ref.
   const [heldPricedIds, setHeldPricedIds] = useState<string[] | null>(null);
   const scrollIdleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Whether the tiles were showing their first one when last scrolled (true until
+  // the user scrolls them away from the start).
+  const tilesAtStart = useRef(true);
   const onTilesScroll = useCallback(() => {
     checkScroll();
     const tiles = scrollContainerRef.current;
     if (!tiles) return;
+    tilesAtStart.current = tiles.scrollLeft <= 1;
     setHeldPricedIds(
       (held) =>
         held ??
@@ -251,6 +264,24 @@ const SetCardComponent: React.FC<SetCardProps> = ({
     },
     []
   );
+
+  // A tile put in front of the others (a price arrived for a source earlier in the
+  // list) must not leave the card showing what was first before it: the browser
+  // re-snaps the scroller to the tile it was on, which scrolls the new first tile
+  // out of sight to the left. A scroller that was at its start goes back to it when
+  // the order of the tiles changed. One that the user had scrolled away from the
+  // start is left to the browser, which keeps the tiles on screen where they were.
+  const shownTileOrder = useRef('');
+  useLayoutEffect(() => {
+    const tiles = scrollContainerRef.current;
+    if (!tiles) return;
+    const order = Array.from(tiles.children)
+      .map((tile) => (tile as HTMLElement).dataset.pricedSource ?? '')
+      .join(',');
+    if (order === shownTileOrder.current) return;
+    shownTileOrder.current = order;
+    if (tilesAtStart.current && tiles.scrollLeft > 0) tiles.scrollLeft = 0;
+  });
 
   const [loadingLegoInfo, setLoadingLegoInfo] = useState(false);
   const [loadingLegoPrice, setLoadingLegoPrice] = useState(false);

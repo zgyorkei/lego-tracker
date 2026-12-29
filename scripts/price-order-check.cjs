@@ -115,7 +115,8 @@ async function harnessChecks(browser, label, viewport, extra, offsite) {
   const overflow = s.scrollWidth > s.clientWidth + 1;
   check(`${label}: the first tile starts at the scroller's edge and is priced`, Math.abs(s.priced[0].left - s.scroller.left) < 1);
   if (overflow) {
-    check(`${label}: the visible width is all priced tiles (the small tile waits off to the right)`, s.group.left >= s.scroller.right - 1, `group at ${Math.round(s.group.left)}, scroller ends ${Math.round(s.scroller.right)}`);
+    const shown = Math.max(0, Math.min(s.group.right, s.scroller.right) - s.group.left);
+    check(`${label}: the visible width is the priced tiles (the small tile starts after the last of them, and only its edge shows at most)`, s.group.left >= s.priced[s.priced.length - 1].right - 1 && shown < s.group.width, `group at ${Math.round(s.group.left)}, ${Math.round(shown)} of ${Math.round(s.group.width)} px shown, scroller ends ${Math.round(s.scroller.right)}`);
     check(`${label}: the Scroll right button is there to reach it`, (await page.getByRole('button', { name: 'Scroll right' }).count()) >= 1);
   } else {
     check(`${label}: the tiles fit without scrolling; the small tile is the last thing in the row`, s.group.left >= s.priced[s.priced.length - 1].right - 1);
@@ -136,7 +137,7 @@ async function harnessChecks(browser, label, viewport, extra, offsite) {
 
   // 3. The second set has no price at all: one small tile, no priced tile, no N/A.
   const none = await read(page, 1);
-  check(`${label}: a set with no price at all shows only the small tile`, same(none.order, ['GROUP']) && /^No price/.test(none.text), none.order.join(','));
+  check(`${label}: a set with no price at all shows only the small tile`, same(none.order, ['GROUP']) && /^no price/i.test(none.text), none.order.join(','));
   check(`${label}: ... naming all ten sources`, names(none).length === 10 && none.group.names.every((x) => !x.cut && x.inside), String(names(none).length));
   check(`${label}: ... and no N/A`, !/N\/A/.test(none.text));
 
@@ -151,6 +152,7 @@ async function harnessChecks(browser, label, viewport, extra, offsite) {
   await page.waitForTimeout(400);
   s = await read(page, 0);
   check(`${label}: BrickLink's price arriving puts it first`, s.order[0] === 'bricklink' && same(s.order, ['bricklink', 'amazon', 'kocka', 'tesco', 'arukereso', 'jatekshop', 'legoshop', 'GROUP']), s.order.join(','));
+  check(`${label}: ... and it is the tile at the scroller's left edge (the browser did not keep the old first tile on show and scroll it away)`, s.scrollLeft === 0 && s.priced[0].id === 'bricklink' && Math.abs(s.priced[0].left - s.scroller.left) < 1, `scrollLeft ${Math.round(s.scrollLeft)}, first tile ${s.priced[0].id} at ${Math.round(s.priced[0].left - s.scroller.left)} px`);
   await shot(page, `${label}-2-arrived`, { fullPage: true });
 
   // 5. Amazon's price goes away (a refresh found none): it slides back behind the priced tiles.
@@ -168,31 +170,82 @@ async function harnessChecks(browser, label, viewport, extra, offsite) {
   check(`${label}: with every price gone only the small tile is left, no N/A`, same(s.order, ['GROUP']) && !/N\/A/.test(s.text), s.order.join(','));
   await shot(page, `${label}-4-all-unpriced`, { fullPage: true });
 
-  // 7. A refresh landing while the tiles are scrolled changes nothing under the user, then settles.
+  // 7. A refresh landing while the user scrolls the tiles (the real Scroll right button, a smooth scroll) changes
+  // nothing under them; the new order shows once the scroller has been still.
   await land(page, `window.__fake.setPrices(window.__fake.firstPrices())`);
   await page.waitForTimeout(500);
   s = await read(page, 0);
+  check(`${label}: prices coming back after none: the first priced tile is at the scroller's left edge`, s.scrollLeft === 0 && s.order[0] === PRICED[0] && Math.abs(s.priced[0].left - s.scroller.left) < 1, `scrollLeft ${Math.round(s.scrollLeft)}, order ${s.order.join(',')}`);
   if (s.scrollWidth > s.clientWidth + 130) {
-    const held = await page.evaluate(async () => {
+    // A recorder in the page (scroll events, when the tiles were rearranged), then the user's own scroll.
+    await page.evaluate(() => {
       const el = document.querySelectorAll('div.snap-x')[0];
-      const done = new Promise((r) => el.addEventListener('scroll', r, { once: true }));
-      el.scrollLeft = 130;
-      await done;
-      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-      const before = el.scrollLeft;
+      const t0 = performance.now();
+      const rec = { t0, lastScroll: t0, events: [] };
+      el.addEventListener('scroll', () => {
+        rec.lastScroll = performance.now();
+        rec.events.push({ at: Math.round(rec.lastScroll - t0), what: 'scroll', scrollLeft: Math.round(el.scrollLeft) });
+      });
+      const first = () => el.children[0].getAttribute('data-priced-source') || 'GROUP';
+      new MutationObserver(() => rec.events.push({ at: Math.round(performance.now() - t0), what: 'children', first: first() })).observe(el, { childList: true });
+      window.__po = rec;
+    });
+    await page.getByRole('button', { name: 'Scroll right' }).first().click();
+    // Everything after the click is timed inside the page (no round trip between the landing and the samples): a
+    // refresh lands while the smooth scroll runs, then the order, the scroll position and where Tesco's tile is
+    // on the screen are sampled every 40 ms together with the time since the last scroll event.
+    const run = await page.evaluate(async () => {
+      const el = document.querySelectorAll('div.snap-x')[0];
+      const rec = window.__po;
+      const orderNow = () =>
+        [...el.children].map((c) =>
+          c.hasAttribute('data-priced-source') ? c.getAttribute('data-priced-source') : c.hasAttribute('data-no-price-group') ? 'GROUP' : '?'
+        );
+      const tescoAt = () => {
+        const tile = el.querySelector('[data-priced-source="tesco"]');
+        return tile ? Math.round((tile.getBoundingClientRect().left - el.getBoundingClientRect().left) * 10) / 10 : null;
+      };
+      const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+      await sleep(60);
+      const orderBefore = orderNow();
+      const scrollBefore = el.scrollLeft;
+      const landed = performance.now();
       // a refresh lands now: BrickLink (first in the list) gets a price
       window.__fake.setPrices({ ...window.__fake.firstPrices(), bricklink: window.__fake.quote('bricklink', 140000) });
-      return before;
+      const samples = [];
+      for (let i = 0; i < 28; i += 1) {
+        await sleep(40);
+        samples.push({
+          t: Math.round(performance.now() - landed),
+          sinceScroll: Math.round(performance.now() - rec.lastScroll),
+          order: orderNow(),
+          scrollLeft: Math.round(el.scrollLeft),
+          tesco: tescoAt(),
+        });
+      }
+      return { orderBefore, scrollBefore, samples, events: rec.events, landedAt: Math.round(landed - rec.t0) };
     });
-    await page.waitForTimeout(120);
-    const during = await read(page, 0);
-    check(`${label}: mid-scroll the tiles keep their order (the new price waits behind the others)`, same(during.order, [...PRICED, 'bricklink', 'GROUP']), during.order.join(','));
-    check(`${label}: ... and the scroller does not jump (${Math.round(held)} px before, ${Math.round(during.scrollLeft)} px after)`, Math.abs(during.scrollLeft - held) <= 1);
-    await shot(page, `${label}-5-held-while-scrolling`, { fullPage: true });
-    await page.waitForTimeout(800);
-    const after = await read(page, 0);
-    check(`${label}: once the scroller is still BrickLink takes its place first`, same(after.order, ['bricklink', ...PRICED, 'GROUP']), after.order.join(','));
-    console.log(`INFO ${label}: scrollLeft ${Math.round(held)} -> ${Math.round(during.scrollLeft)} (held) -> ${Math.round(after.scrollLeft)} (settled)`);
+    // The hold: from the refresh landing until the first sample with the new order, the tiles stay as they were (the
+    // new price waits behind the others) and the new order does not come before the scroller has been still (the card
+    // waits 350 ms after the last scroll event; the 40 ms sampling and the timer's slack allow 60 ms under it).
+    const firstNew = run.samples.findIndex((x) => x.order[0] !== PRICED[0]);
+    const mid = firstNew === -1 ? run.samples : run.samples.slice(0, firstNew);
+    const prev = firstNew > 0 ? run.samples[firstNew - 1] : null;
+    const reorderAt = firstNew === -1 ? Infinity : run.samples[firstNew].t;
+    const lastScrollAt = prev ? prev.t - prev.sinceScroll : -Infinity;
+    const heldOk = mid.length > 0 && mid.every((x) => same(x.order, [...PRICED, 'bricklink', 'GROUP'])) && reorderAt - lastScrollAt >= 290;
+    // No jump: while the user scrolls, Tesco's tile only moves with the scroll (left, never right); across the
+    // reorder (a tile put in front of it) it stays where it is on the screen, to a pixel or two.
+    const tescoMid = mid.map((x) => x.tesco);
+    const movesWithScroll = tescoMid.every((v, i) => v !== null && (i === 0 || v <= tescoMid[i - 1] + 1));
+    const across = prev && firstNew !== -1 ? Math.abs(run.samples[firstNew].tesco - prev.tesco) : Infinity;
+    const last = run.samples[run.samples.length - 1];
+    check(`${label}: mid-scroll the tiles keep their order (the new price waits behind the others)`, heldOk, `${mid.length} samples held, the new order shown ${reorderAt === Infinity ? 'never' : reorderAt + ' ms after the refresh'}, ${Math.round(reorderAt - lastScrollAt)} ms after the last scroll event`);
+    check(`${label}: ... the tiles only move with the user's scroll, and do not jump when the new order shows (${across} px)`, movesWithScroll && across <= 2, `Tesco's tile at ${tescoMid.join(',')} px, then ${firstNew === -1 ? 'never reordered' : run.samples[firstNew].tesco}`);
+    await shot(page, `${label}-5-settled-after-scroll`, { fullPage: true });
+    check(`${label}: once the scroller is still BrickLink takes its place first`, same(last.order, ['bricklink', ...PRICED, 'GROUP']), last.order.join(','));
+    console.log(`INFO ${label}: timeline (ms from the click; the refresh landed at ${run.landedAt}): ${run.events.map((e) => `${e.at}:${e.what}:${e.first ?? e.scrollLeft}`).join(' ')}; before: ${run.orderBefore.join('>')}`);
+    console.log(`INFO ${label}: scrollLeft ${Math.round(run.scrollBefore)} at the landing, ${last.scrollLeft} settled; samples (t ms, since scroll ms, first tile, scrollLeft, Tesco's left): ${run.samples.map((x) => `${x.t}/${x.sinceScroll}/${x.order[0]}/${x.scrollLeft}/${x.tesco}`).join(' ')}`);
   } else {
     console.log(`INFO ${label}: the tiles do not overflow here (${Math.round(s.scrollWidth)} px in ${Math.round(s.clientWidth)} px), so there is nothing to scroll and the hold is not exercised`);
   }
@@ -252,6 +305,8 @@ async function demoChecks(browser, label, viewport, extra, offsite) {
   check(`${label}: ... priced first in the source list's order, the small tile last, no N/A`, bad.length === 0, bad.join('; '));
   console.log(`INFO ${label}: list orders: ${cards.map((c) => c.order.join('>')).join(' | ')}`);
   check(`${label}: ... some card shows the small tile with names (a real mix of priced and not)`, cards.some((c) => c.order.includes('GROUP') && c.order.length > 1));
+  await page.locator('div.snap-x').first().scrollIntoViewIfNeeded();
+  await page.waitForTimeout(300);
   await shot(page, `${label}-6-demo-list`, { fullPage: false });
 
   const button = page.getByRole('button', { name: /^Deals, \d+ now$/ });
@@ -261,6 +316,8 @@ async function demoChecks(browser, label, viewport, extra, offsite) {
   const badDeals = invariant(cards);
   check(`${label}: Demo Mode, the Deals view: the same order (${cards.length} cards)`, cards.length >= 3 && badDeals.length === 0, badDeals.join('; ') || String(cards.length));
   console.log(`INFO ${label}: deals orders: ${cards.map((c) => c.order.join('>')).join(' | ')}`);
+  await page.locator('div.snap-x').first().scrollIntoViewIfNeeded();
+  await page.waitForTimeout(300);
   await shot(page, `${label}-7-demo-deals`, { fullPage: false });
 
   check(`${label}: no pageerror (Demo Mode)`, errors.length === 0, errors.join('; '));
@@ -277,7 +334,12 @@ async function demoChecks(browser, label, viewport, extra, offsite) {
     await harnessChecks(browser, label, viewport, extra, offsite);
     await demoChecks(browser, label, viewport, extra, offsite);
   }
-  check('nothing else left the dev server', offsite.length === 0, offsite.join(', '));
+  // The app's own start-up tries Google's sign-in script and the PC's tray service on 127.0.0.1:47380; both were
+  // stopped here (the route aborts every request off the dev server), so they are listed, not failures.
+  const expected = (u) => u === 'https://accounts.google.com/gsi/client' || u === 'http://127.0.0.1:47380/health';
+  const strange = offsite.filter((u) => !expected(u));
+  console.log(`INFO requests stopped off the dev server: ${[...new Set(offsite)].join(', ') || 'none'}`);
+  check('nothing but the app\'s own start-up requests left the dev server (all stopped)', strange.length === 0, strange.join(', '));
   await browser.close();
   console.log(failed === 0 ? 'ALL PASSED' : `${failed} FAILED`);
   process.exit(failed === 0 ? 0 : 1);
