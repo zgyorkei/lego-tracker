@@ -9,9 +9,11 @@ import {
   clampThreshold,
   dealHint,
   dealThresholdUpdate,
-  isValidThreshold,
   ownThreshold,
+  parseTypedThreshold,
+  typedNumber,
 } from '../lib/deals';
+import { dealSaveError } from '../lib/dealSaveError';
 
 // LT.DEALS (the user's pick A from docs/proposals/themes-deals/, answer 8: a
 // stepper in 1 point steps from 1 to 90 that can also be typed in). The chip on
@@ -44,14 +46,18 @@ export function DealStepper({
     if (!editing.current) setDraft(String(value));
   }, [value]);
 
+  // The field is text, not type="number" (LT.DEAL-SAVE-PHONE): a number field hands back "" for
+  // what a phone keyboard leaves in it ("12,", a pasted "30%"), and the controlled field then
+  // wipes the digits being typed. parseTypedThreshold reads what a phone types.
   const typed = (text: string) => {
     setDraft(text);
-    const n = Number(text);
-    if (text.trim() !== '' && isValidThreshold(n) && n !== value) onChange(n);
+    const n = parseTypedThreshold(text);
+    if (n !== null && n !== value) onChange(n);
   };
   const settle = () => {
     editing.current = false;
-    const next = clampThreshold(draft, value);
+    const number = typedNumber(draft);
+    const next = number === null ? value : clampThreshold(number, value);
     setDraft(String(next));
     if (next !== value) onChange(next);
   };
@@ -73,11 +79,11 @@ export function DealStepper({
         -
       </button>
       <input
-        type="number"
+        type="text"
         inputMode="numeric"
-        min={DEAL_THRESHOLD_MIN}
-        max={DEAL_THRESHOLD_MAX}
-        step={1}
+        enterKeyHint="done"
+        autoComplete="off"
+        maxLength={6}
         value={draft}
         disabled={disabled}
         aria-label={label}
@@ -156,6 +162,8 @@ interface DialogProps {
   priceSources?: PriceSource[];
   onClose: () => void;
   onUpdate: (id: string, updates: Partial<LegoSet>) => Promise<void>;
+  /** Told when the save is refused (a sentence), and null when a new save starts (LT.DEAL-SAVE-PHONE). */
+  onError?: (message: string | null) => void;
 }
 
 const NO_SOURCES: PriceSource[] = [];
@@ -171,6 +179,7 @@ export function DealThresholdDialog({
   priceSources = NO_SOURCES,
   onClose,
   onUpdate,
+  onError,
 }: DialogProps) {
   const current = ownThreshold(set);
   const [mode, setMode] = useState<'global' | 'own'>(current === null ? 'global' : 'own');
@@ -182,8 +191,10 @@ export function DealThresholdDialog({
     onClose();
     const updates = dealThresholdUpdate(set, mode === 'own' ? value : null);
     if (!updates) return;
-    onUpdate(set.id, updates).catch(() => {
-      /* surfaced by useSets */
+    onError?.(null);
+    // useSets only shows its error when the list is empty, so a refused save has to be said here.
+    onUpdate(set.id, updates).catch((err: unknown) => {
+      onError?.(dealSaveError(err, "this set's deal percentage"));
     });
   };
 

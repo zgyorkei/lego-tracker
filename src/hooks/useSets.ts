@@ -87,7 +87,9 @@ export function useSets(user: SessionUser, backend: DataBackend | null) {
       } catch (err) {
         const message = messageOf(err);
         setError(message);
-        throw new Error(message);
+        // The backend's own error (a DataError keeps Firestore's code) so a caller can tell a refusal
+        // by the rules from a lost connection (LT.DEAL-SAVE-PHONE); anything else gets a plain Error.
+        throw err instanceof Error ? err : new Error(message);
       }
     },
     [backend]

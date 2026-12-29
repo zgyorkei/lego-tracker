@@ -232,6 +232,8 @@ const SetCardComponent: React.FC<SetCardProps> = ({
   const [showPriorityPicker, setShowPriorityPicker] = useState(false);
   const [showThemePicker, setShowThemePicker] = useState(false);
   const [showDealDialog, setShowDealDialog] = useState(false);
+  // LT.DEAL-SAVE-PHONE: a refused save of the set's own percentage, said on the card (the dialog is gone by then).
+  const [dealSaveMessage, setDealSaveMessage] = useState<string | null>(null);
   // LT.DEALS: the percentage that applies to this set (its own, else the global one).
   const ownDeal = ownThreshold(set);
   const setDealThreshold = thresholdOf(set, dealThreshold);
@@ -837,6 +839,18 @@ const SetCardComponent: React.FC<SetCardProps> = ({
                               global={dealThreshold}
                               onOpen={readOnly ? undefined : () => setShowDealDialog(true)}
                             />
+                          )}
+                          {dealSaveMessage && (
+                            <p role="alert" className="mt-1 text-xs font-bold text-red-600">
+                              {dealSaveMessage}{' '}
+                              <button
+                                type="button"
+                                className="underline"
+                                onClick={() => setDealSaveMessage(null)}
+                              >
+                                Dismiss
+                              </button>
+                            </p>
                           )}
                           {set.retiringSince && (
                             <span className="retiring-chip">
@@ -1711,6 +1725,7 @@ const SetCardComponent: React.FC<SetCardProps> = ({
                 priceSources={priceSources}
                 onClose={() => setShowDealDialog(false)}
                 onUpdate={onUpdate}
+                onError={setDealSaveMessage}
               />
             )}
           </AnimatePresence>

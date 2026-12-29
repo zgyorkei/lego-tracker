@@ -579,7 +579,7 @@ export default function App() {
     threshold: dealThreshold,
     setThreshold: setDealThreshold,
     error: dealThresholdError,
-  } = useDealThreshold(backend, isDemoMode);
+  } = useDealThreshold(backend, isDemoMode, uid);
   const dealWatch = useDealWatch(
     activeSets,
     priceSources,

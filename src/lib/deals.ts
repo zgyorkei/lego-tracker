@@ -28,6 +28,27 @@ export const isValidThreshold = (value: unknown): value is number =>
   value >= DEAL_THRESHOLD_MIN &&
   value <= DEAL_THRESHOLD_MAX;
 
+/**
+ * The number in what was typed, as a phone keyboard may leave it (LT.DEAL-SAVE-PHONE): "35",
+ * " 35 ", "35%", "35 %", and a decimal with a comma ("12,5") or a point. Null for anything
+ * else, including an unfinished "12," and an empty field. Not range-checked: see
+ * `parseTypedThreshold` and `clampThreshold`.
+ */
+export function typedNumber(text: string): number | null {
+  const cleaned = text.replace(/[%\s ]/g, '').replace(',', '.');
+  if (!/^\d+(\.\d+)?$/.test(cleaned)) return null;
+  const n = Number(cleaned);
+  return Number.isFinite(n) ? n : null;
+}
+
+/** A typed percentage that counts at once: a number that rounds to a whole 1 to 90, else null. */
+export function parseTypedThreshold(text: string): number | null {
+  const n = typedNumber(text);
+  if (n === null) return null;
+  const whole = Math.round(n);
+  return isValidThreshold(whole) ? whole : null;
+}
+
 /** The set's own percentage, or null when it follows the global one. */
 export const ownThreshold = (set: Pick<LegoSet, 'dealThreshold'>): number | null =>
   isValidThreshold(set.dealThreshold) ? set.dealThreshold : null;
