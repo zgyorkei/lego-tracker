@@ -347,23 +347,60 @@ exclusive.
   (`lib/themes.ts`, no imports: server, page and service share it):
   `canonicalTheme` merges DC Comics Super Heroes / DC Super Heroes / DC / Batman into
   "DC / Batman", files Creator with the subtheme "3 in 1" (or the theme "Creator
-  3-in-1") under "Creator 3-in-1", and keeps every other name as Brickset writes it;
+  3-in-1") under "Creator 3-in-1", drops the trademark marks LEGO.com adds ("Star Wars™"), puts the
+  few names the two sources spell differently on one (`THEME_ALIASES`: Marvel Super Heroes to
+  Marvel, LEGO Icons to Icons, Collectable Minifigures to Minifigures, the names the picked design
+  drew), and keeps every other name as the source writes it;
   `themeKey` folds case and spacing, so "IDEAS" and "Ideas" are one theme in the
   filter (`collectThemes` shows the commonest spelling), and `tidy` strips control
-  characters so no stored theme can equal the select's `NO_THEME` value. **Source:**
-  the Brickset set page the app already reads (`parseBricksetSetPage` returns
-  `theme`, from the `Theme` and `Subtheme` `dt` rows matched exactly; the row labels
-  were not checked against the live site, so look at the real page if the filter
-  stays empty). `GET /api/lego/:n` carries `theme`; with a local browser
-  `scrapeLegoInfoViaBrowser` reads Brickset for the theme too unless
-  `?skipTheme=true`. **No extra reads, no rewrites:** `themeFill`
+  characters so no stored theme can equal the select's `NO_THEME` value. **Source**
+  (LT.THEME-AUTO, the user: "lego tracker doesn't fetch the set themes automatically ... the
+  official site also has the theme, next to the set number"): **LEGO.com's own en-us product
+  page first, Brickset's set page for what it names none.** `parseLegoProductPage` returns
+  `theme` (`legoPageTheme`: the `a[data-test^="product-overview-category-"]` links whose href
+  is under `/themes/`, the `/categories/` ones are not themes, else the BreadcrumbList data's
+  `/themes/` item; the first that is not the generic "Minifigures", which LEGO files an
+  up-scaled figure under beside its real theme; '' for a retired set's page, which is titled
+  "UNKNOWN" and has no link) and `parseBricksetSetPage` returns it from the `Theme` and
+  `Subtheme` `dt` rows matched exactly. Both were checked against the real pages on 29 Dec 2026
+  (the trimmed copies are `lib/fixtures/lego/product-en-us-75192.html` and
+  `lib/fixtures/brickset/set-75192-1.html`, and `lib/themeSources.test.ts` reads them). A plain
+  request cannot read LEGO.com (403), so only a local browser reads it: `scrapeLegoInfoViaBrowser`
+  takes the theme from the en-us page it already reads for the name (no extra page), the website
+  reads Brickset alone, and Gemini names a theme (the prompt's last resort, after a page-read
+  theme) only on `GET /api/lego/:n`'s add path and never on the theme-only read. **Brickset 429s a
+  quick run** (Cloudflare, Retry-After about 15 s; measured: 6 pages a second apart, then 16
+  refusals), which used to be read as "no data" so an Update All gave only its first few sets a
+  theme: `axiosHtml` now waits a Brickset 429's Retry-After once (`retryAfterMs`, cap 15 s) and
+  tries again. `GET /api/lego/:n` carries `theme` and takes `?skipTheme=true`;
+  `GET /api/lego/:n?themeOnly=true` (`scrapeSetTheme`) answers `{ theme }` or 404 and reads
+  nothing else. **No extra reads, no rewrites:** `themeFill`
   (`src/lib/theme.ts`) adds `{ theme }` to a details write only while the set has
   none (the user's choice and an earlier lookup are never overwritten), and every
   caller passes `skipTheme` for a set that has one (`wantsTheme`: App's Update All,
   the card's info refresh, the service's `DetailsReader.set(n, needTheme)`), so an
   existing collection fills in as its details refresh normally, with no new
-  Firestore read and no write for a set that already has its theme. The card's chip
-  opens `ThemePicker` (a theme the collection uses, a typed one, or Automatic: `''`,
+  Firestore read and no write for a set that already has its theme. **The backfill** (a set added
+  before this, or one whose lookup failed and was marked read: `SetCard` sets
+  `hasFetchedLegoInfo` even then, and the 04:00 run and the strip's Refresh now are prices
+  only, so nothing else ever reads such a set's details): `useThemeBackfill`
+  (`src/hooks/useThemeBackfill.ts`, rules in the pure `src/lib/themeBackfill.ts`, wired in
+  `App.tsx` with `useSets`' `updateSet`, off in Demo Mode) starts 5 s after the page opens with
+  its sets loaded and whenever it becomes visible again, and reads **one theme-only lookup per
+  set through `lookupFetch`** (the local service's LEGO.com read on a PC, else the website's
+  Brickset one, which is the phone's way; the Chrome app and the phone behave alike), 5 s apart
+  (the route allows 12 a minute), 8 sets a batch, a minute between batches, only while the page
+  is visible and sets are due, no `setInterval`. A set is due when it is planned or purchased,
+  has no theme (a hand-picked one is a theme, and the write re-checks the set as it is when the
+  answer arrives, so a pick made meanwhile is never overwritten), its details were read
+  (`hasFetchedLegoInfo` not false: the card's own effect reads those and takes the theme with
+  them) and the device's record (`bt.theme.tried.v1`) has no recent try: a set no source named a
+  theme for waits 7 days, a failed read 1 hour, and the batch stops at the first failed read or a
+  write the server does not confirm in 10 s (offline, quota out). A found theme is one
+  `{ theme }` update, no Firestore read. `scripts/theme-auto-check.cjs` (with
+  `theme-auto-harness.tsx`, the real card and hook over a fake account, Edge at phone and PC
+  sizes, the routes answered by the script; not in CI) checks it. The card's chip opens
+  `ThemePicker` (a theme the collection uses, a typed one, or Automatic: `''`,
   so the next lookup refills it); `themeUpdate` writes only a change. **The filter**
   (`App.tsx`, `aria-label="Filter by theme"`, beside the sort select) lists the themes
   of the sets the status filter shows with their counts plus "No theme yet", and is

@@ -25,6 +25,7 @@ import { ServiceRefreshPanel } from './components/ServiceRefreshPanel';
 import { LiveBuildMarker } from './components/BuildMarker';
 import { usePlannedList } from './hooks/usePlannedList';
 import { useRetiringWatch } from './hooks/useRetiringWatch';
+import { useThemeBackfill } from './hooks/useThemeBackfill';
 import { useTrayService } from './hooks/useTrayService';
 import { useAppBadge } from './hooks/useAppBadge';
 import { usePriceDrops } from './hooks/usePriceDrops';
@@ -494,6 +495,9 @@ export default function App() {
   // Planned sets that LEGO lists as last chance carry retiringSince (and sort first).
   const retiring = useRetiringWatch(sets, !isDemoMode && !loading && !setsError);
   const activeSets = isDemoMode ? mockSets : retiring.sets;
+  // LT.THEME-AUTO: a set that has no theme yet (added before it was read by itself, or whose lookup
+  // failed) is filed under the one LEGO.com or Brickset names, a few at a time while the page is open.
+  useThemeBackfill(sets, updateSet, !isDemoMode && !loading && !setsError && user != null);
   const magazines = useMagazines(isDemoMode, isDemoMode || user != null, openMagazines);
   const magazineBell = useMemo<MagazineBellEntry | undefined>(() => {
     if (magazines.unseen.length === 0) return undefined;
