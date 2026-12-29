@@ -45,6 +45,7 @@ import { DealChip, DealThresholdDialog } from './DealThreshold';
 import { SetEditDialog } from './SetEditDialog';
 import { hasLocalBrowser, lookupFetch } from '../lib/platform';
 import { needsPriceRefresh } from '../lib/priceRefresh';
+import { orderLike, splitSourcesByPrice } from '../lib/sourceOrder';
 import { identityFromQuotes, mergeLookupName } from '../lib/setIdentity';
 import {
   keepDesktopOnlyQuotes,
@@ -69,6 +70,12 @@ const PriceHistoryChart = lazy(() => import('./PriceHistoryChart'));
 // N/A) sits under them at the bottom. A long name wraps to two lines at most
 // (the full name is the tile's title) instead of widening or moving the tile.
 const TILE_SIZE = 'min-w-[160px] max-w-[240px] snap-start shrink-0';
+// The one small tile the sources with no price share, after the priced tiles
+// (LT.PRICE-ORDER): as wide as its names need, between 96 and 240 px.
+const NO_PRICE_TILE_SIZE = 'min-w-[96px] max-w-[240px] snap-start shrink-0';
+// The tiles' order is held while the user scrolls them and for this long after
+// the last scroll event (a flick's momentum fires them too).
+const SCROLL_IDLE_MS = 350;
 const TILE_NAME_ROW = 'px-4 pt-5';
 const TILE_NAME =
   'block text-[10px] font-black leading-[1.15] uppercase tracking-wider break-words line-clamp-2';
@@ -218,6 +225,32 @@ const SetCardComponent: React.FC<SetCardProps> = ({
       window.removeEventListener('resize', checkScroll);
     };
   }, [set.marketPrices, priceSources, checkScroll]);
+
+  // LT.PRICE-ORDER: the ids of the price tiles as drawn when the user started to
+  // scroll them, kept until the scroller has been still for SCROLL_IDLE_MS. The
+  // ids are read from the DOM (`data-priced-source`), so no render has to write a ref.
+  const [heldPricedIds, setHeldPricedIds] = useState<string[] | null>(null);
+  const scrollIdleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const onTilesScroll = useCallback(() => {
+    checkScroll();
+    const tiles = scrollContainerRef.current;
+    if (!tiles) return;
+    setHeldPricedIds(
+      (held) =>
+        held ??
+        Array.from(tiles.querySelectorAll<HTMLElement>('[data-priced-source]')).map(
+          (el) => el.dataset.pricedSource ?? ''
+        )
+    );
+    if (scrollIdleTimer.current) clearTimeout(scrollIdleTimer.current);
+    scrollIdleTimer.current = setTimeout(() => setHeldPricedIds(null), SCROLL_IDLE_MS);
+  }, [checkScroll]);
+  useEffect(
+    () => () => {
+      if (scrollIdleTimer.current) clearTimeout(scrollIdleTimer.current);
+    },
+    []
+  );
 
   const [loadingLegoInfo, setLoadingLegoInfo] = useState(false);
   const [loadingLegoPrice, setLoadingLegoPrice] = useState(false);
@@ -1145,6 +1178,19 @@ const SetCardComponent: React.FC<SetCardProps> = ({
                           mergedPrices = simulated;
                         }
 
+                        // LT.PRICE-ORDER: the sources with a price first (in the order of the
+                        // source list), those with none behind them. While the user is
+                        // scrolling the tiles the priced ones keep the order they had
+                        // (`heldPricedIds`), so a refresh landing mid-scroll cannot move a
+                        // tile under their finger; the new order shows once it stops.
+                        const { priced, unpriced } = splitSourcesByPrice(
+                          priceSources,
+                          mergedPrices
+                        );
+                        const pricedShown = heldPricedIds
+                          ? orderLike(priced, heldPricedIds)
+                          : priced;
+
                         return (
                           <div
                             className={`flex-1 relative group/scroll min-w-0 w-full overflow-hidden ${mergedPrices.error ? 'bg-red-50' : ''}`}
@@ -1195,30 +1241,14 @@ const SetCardComponent: React.FC<SetCardProps> = ({
                             )}
                             <div
                               ref={scrollContainerRef}
-                              onScroll={checkScroll}
+                              onScroll={onTilesScroll}
                               className="flex overflow-x-auto divide-x divide-gray-100 snap-x hide-scrollbar h-full"
                             >
-                              {priceSources.map((source) => {
+                              {pricedShown.map((source) => {
                                 const priceData = mergedPrices[source.id];
-                                if (!isPriceQuote(priceData))
-                                  // Same shape as a tile with a price: the name at the top
-                                  // (`TILE_NAME_ROW`), the value row at the bottom, so every
-                                  // name of a set sits on one row.
-                                  return (
-                                    <div key={source.id} className={`flex flex-col ${TILE_SIZE}`}>
-                                      <div className={TILE_NAME_ROW}>
-                                        <p
-                                          title={source.name}
-                                          className={`${TILE_NAME} text-gray-400`}
-                                        >
-                                          {source.name}
-                                        </p>
-                                      </div>
-                                      <p className="px-4 pb-4 pt-2 mt-auto text-sm font-black text-gray-300 tracking-tight">
-                                        N/A
-                                      </p>
-                                    </div>
-                                  );
+                                // Only a source with a quote gets a tile (`splitSourcesByPrice`
+                                // is the same test); this narrows the type.
+                                if (!isPriceQuote(priceData)) return null;
 
                                 // A Clubcard price (Tesco) is the best price while it runs
                                 // and sets the deal marks; it needs a Clubcard, so the
@@ -1240,6 +1270,7 @@ const SetCardComponent: React.FC<SetCardProps> = ({
                                 return (
                                   <div
                                     key={source.id}
+                                    data-priced-source={source.id}
                                     className={`text-left ${isGreatDeal ? 'bg-green-500 text-white shadow-inner' : mergedPrices.error ? 'bg-red-50' : 'bg-white'} transition-colors relative flex flex-col ${TILE_SIZE}`}
                                   >
                                     <div className={TILE_NAME_ROW}>
@@ -1325,6 +1356,34 @@ const SetCardComponent: React.FC<SetCardProps> = ({
                                   </div>
                                 );
                               })}
+                              {unpriced.length > 0 && (
+                                // The sources with no price hold no information, so they
+                                // share this one small tile at the back instead of a full
+                                // tile each (LT.PRICE-ORDER). Every name stays readable (it
+                                // wraps, never cut) and none has a link or action to lose:
+                                // teaching a source and its id are the Sources panel's.
+                                <div
+                                  role="group"
+                                  aria-label={`No price: ${unpriced.map((s) => s.name).join(', ')}`}
+                                  data-no-price-group
+                                  className={`flex flex-col ${NO_PRICE_TILE_SIZE}`}
+                                >
+                                  <div className={TILE_NAME_ROW}>
+                                    <p className={`${TILE_NAME} text-gray-400`}>No price</p>
+                                  </div>
+                                  <ul className="px-4 pb-4 pt-2 mt-auto flex flex-wrap gap-1">
+                                    {unpriced.map((source) => (
+                                      <li
+                                        key={source.id}
+                                        title={`${source.name}: no price`}
+                                        className="rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-bold leading-tight text-gray-400 break-words"
+                                      >
+                                        {source.name}
+                                      </li>
+                                    ))}
+                                  </ul>
+                                </div>
+                              )}
                             </div>
                           </div>
                         );
