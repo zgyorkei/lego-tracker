@@ -33,8 +33,10 @@ describe("the card's priority badge", () => {
     expect(card).toMatch(
       /const choosePriority = \(next: Priority\) => \{[\s\S]*?priorityUpdate\(set, next\)[\s\S]*?onUpdate\(set\.id, updates\)/
     );
-    // and the App hands every card the same updateSet its other edits use
-    expect(app).toMatch(/onUpdate=\{updateSet\}/);
+    // and the App hands every card the same updateSet its other edits use (through updateCardSet,
+    // which only swaps in the demo copy in Demo Mode, LT.SET-EDIT)
+    expect(app).toMatch(/onUpdate=\{updateCardSet\}/);
+    expect(app).toMatch(/await updateSet\(id, updates\)/);
   });
 
   it('keeps the sort menus priority orders', () => {

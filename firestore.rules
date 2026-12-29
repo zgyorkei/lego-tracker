@@ -165,7 +165,7 @@ service cloud.firestore {
             'createdAt' in existing() &&
             incoming().createdAt == existing().createdAt &&
             // Action: General Update
-            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'priority', 'orderedDate', 'orderedPriceHuf', 'orderedOriginalPrice', 'orderedCurrency', 'name', 'productImage', 'legoPriceHuf', 'legoUrl', 'isTemporary', 'releaseDate', 'hasFetchedLegoInfo', 'lastLegoPriceRefreshTime', 'marketPrices', 'lastPricesRefreshTime', 'legoPriceError', 'updatedAt', 'quantity', 'minifigures', 'minifiguresStatus', 'theme', 'dealThreshold'])
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'priority', 'orderedDate', 'orderedPriceHuf', 'orderedOriginalPrice', 'orderedCurrency', 'name', 'productImage', 'legoPriceHuf', 'legoUrl', 'isTemporary', 'releaseDate', 'hasFetchedLegoInfo', 'lastLegoPriceRefreshTime', 'marketPrices', 'lastPricesRefreshTime', 'legoPriceError', 'updatedAt', 'quantity', 'minifigures', 'minifiguresStatus', 'theme', 'dealThreshold', 'setNumber'])
           ) ||
           // Action: Repair an older doc
           repairsOlderSet()

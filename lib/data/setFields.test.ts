@@ -24,9 +24,16 @@ describe('SET_UPDATABLE_FIELDS', () => {
   });
 
   it('leaves out what only a create may set', () => {
-    for (const f of ['userId', 'createdAt', 'addedAt', 'setNumber']) {
+    for (const f of ['userId', 'createdAt', 'addedAt']) {
       expect(isSetUpdatableField(f)).toBe(false);
     }
     expect(isSetUpdatableField('marketPrices')).toBe(true);
+  });
+
+  it('lets a wrong set number be corrected (LT.SET-EDIT), through the same rule that checks its shape', () => {
+    expect(isSetUpdatableField('setNumber')).toBe(true);
+    // isValidSet still holds the number to a string of at most 20 characters.
+    const rules = readFileSync(rulesFile, 'utf8');
+    expect(rules).toMatch(/data\.setNumber is string && data\.setNumber\.size\(\) <= 20/);
   });
 });

@@ -19,6 +19,7 @@ import {
   ChevronRight,
   Undo2,
   Hourglass,
+  Pencil,
 } from 'lucide-react';
 import { baseSetNumber } from '../lib/retiring';
 import { shortDate } from '../lib/retiringInbox';
@@ -41,6 +42,7 @@ import { themeFill, themeUpdate, wantsTheme } from '../lib/theme';
 import { themeColor } from '../../lib/themes';
 import { DEFAULT_DEAL_THRESHOLD, meetsThreshold, ownThreshold, thresholdOf } from '../lib/deals';
 import { DealChip, DealThresholdDialog } from './DealThreshold';
+import { SetEditDialog } from './SetEditDialog';
 import { hasLocalBrowser, lookupFetch } from '../lib/platform';
 import { needsPriceRefresh } from '../lib/priceRefresh';
 import { identityFromQuotes, mergeLookupName } from '../lib/setIdentity';
@@ -232,7 +234,9 @@ const SetCardComponent: React.FC<SetCardProps> = ({
   const [showPriorityPicker, setShowPriorityPicker] = useState(false);
   const [showThemePicker, setShowThemePicker] = useState(false);
   const [showDealDialog, setShowDealDialog] = useState(false);
-  // LT.DEAL-SAVE-PHONE: a refused save of the set's own percentage, said on the card (the dialog is gone by then).
+  // LT.SET-EDIT: the Edit form (the pencil in the card's button row), on every set, in Demo Mode too.
+  const [showEditDialog, setShowEditDialog] = useState(false);
+  // LT.DEAL-SAVE-PHONE: a refused save of the set's own percentage (or of an Edit save, LT.SET-EDIT), said on the card (the dialog is gone by then).
   const [dealSaveMessage, setDealSaveMessage] = useState<string | null>(null);
   // LT.DEALS: the percentage that applies to this set (its own, else the global one).
   const ownDeal = ownThreshold(set);
@@ -860,6 +864,17 @@ const SetCardComponent: React.FC<SetCardProps> = ({
                           )}
                         </div>
                         <div className="flex items-center space-x-1 whitespace-nowrap">
+                          {/* LT.SET-EDIT: one Edit entry on every set, phone and PC layout alike. */}
+                          <button
+                            type="button"
+                            onClick={() => setShowEditDialog(true)}
+                            className="text-gray-400 hover:text-lego-blue transition-colors p-1"
+                            title="Edit set"
+                            aria-label="Edit set"
+                            aria-haspopup="dialog"
+                          >
+                            <Pencil size={18} />
+                          </button>
                           <button
                             onClick={() => (readOnly ? null : refreshLegoInfoOnly())}
                             disabled={loadingLegoInfo || readOnly}
@@ -1713,6 +1728,22 @@ const SetCardComponent: React.FC<SetCardProps> = ({
                   </button>
                 </motion.div>
               </Modal>
+            )}
+          </AnimatePresence>
+
+          {/* LT.SET-EDIT: the Edit form, with the set's current values (number, name, theme,
+          priority, the deal percentage of a planned set, the quantity of a purchased one). */}
+          <AnimatePresence>
+            {showEditDialog && (
+              <SetEditDialog
+                set={set}
+                global={dealThreshold}
+                themes={themes}
+                priceSources={priceSources}
+                onClose={() => setShowEditDialog(false)}
+                onUpdate={onUpdate}
+                onError={setDealSaveMessage}
+              />
             )}
           </AnimatePresence>
 

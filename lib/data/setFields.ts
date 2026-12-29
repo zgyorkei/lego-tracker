@@ -27,12 +27,15 @@ export const SET_UPDATABLE_FIELDS = [
   'minifiguresStatus',
   'theme',
   'dealThreshold',
+  // LT.SET-EDIT: the card's Edit form corrects a wrong set number. The rules must be synced to the
+  // Firebase store by hand: until then an update that carries it is refused as a whole.
+  'setNumber',
 ] as const;
 
 export type SetUpdatableField = (typeof SET_UPDATABLE_FIELDS)[number];
 
 /** Set only when the set is created (the rules pin them afterwards). */
-export const SET_CREATE_ONLY_FIELDS = ['userId', 'createdAt', 'addedAt', 'setNumber'] as const;
+export const SET_CREATE_ONLY_FIELDS = ['userId', 'createdAt', 'addedAt'] as const;
 
 const UPDATABLE = new Set<string>(SET_UPDATABLE_FIELDS);
 export const isSetUpdatableField = (field: string): field is SetUpdatableField =>

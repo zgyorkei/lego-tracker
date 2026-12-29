@@ -1131,6 +1131,20 @@ export default function App() {
     [isDemoMode, deleteSet]
   );
 
+  // LT.SET-EDIT: the cards' one way to change a set (the same updateSet its other edits use). Demo
+  // Mode edits the demo copy in memory only: the backend has no such set, and the demo must never
+  // write anything.
+  const updateCardSet = useCallback(
+    async (id: string, updates: Partial<LegoSet>): Promise<void> => {
+      if (isDemoMode) {
+        setMockSets((prev) => prev.map((s) => (s.id === id ? { ...s, ...updates } : s)));
+        return;
+      }
+      await updateSet(id, updates);
+    },
+    [isDemoMode, updateSet]
+  );
+
   // LT.DEALS: a card in the Deals view, the sets list's card with the deal chip always shown. Every
   // prop is the same stable value the list passes, so the memoised cards hold.
   const cardDelegate = !isDemoMode && !localReader ? delegateRefresh : undefined;
@@ -1138,7 +1152,7 @@ export default function App() {
     (set: LegoSet) => (
       <SetCard
         set={set}
-        onUpdate={updateSet}
+        onUpdate={updateCardSet}
         onDelete={handleDeleteSet}
         delegateRefresh={cardDelegate}
         getPriceHistory={priceHistoryFor}
@@ -1154,7 +1168,7 @@ export default function App() {
       />
     ),
     [
-      updateSet,
+      updateCardSet,
       handleDeleteSet,
       cardDelegate,
       priceHistoryFor,
@@ -1665,7 +1679,7 @@ export default function App() {
                     <div key={set.id} className="break-inside-avoid mb-6">
                       <SetCard
                         set={set}
-                        onUpdate={updateSet}
+                        onUpdate={updateCardSet}
                         onDelete={handleDeleteSet}
                         // Website only: hand the card's refreshes to the desktop
                         // app when it runs, unless this PC's lookup service reads

@@ -12,12 +12,18 @@ const codeOf = (err: unknown): string | undefined =>
  * A sentence for a failed save of `subject` ("your deal percentage", "this set's deal
  * percentage"). A refusal by the rules is the likely one while the Firestore rules in the
  * Firebase project are older than the app (they have to be synced by hand), so it says so
- * and what to do, instead of the generic "no access, sign in again".
+ * and what to do, instead of the generic "no access, sign in again". `needs` names the fields
+ * the rules must allow (the Edit form's save also carries a changed set number).
  */
-export function dealSaveError(err: unknown, subject: string, keptOnDevice = false): string {
+export function dealSaveError(
+  err: unknown,
+  subject: string,
+  keptOnDevice = false,
+  needs = 'dealThreshold'
+): string {
   const kept = keptOnDevice ? ' It is kept on this device and sent again when the app opens.' : '';
   if (codeOf(err) === 'permission-denied') {
-    return `Firebase refused to save ${subject}. The Firestore rules in your Firebase project are probably older than this app: sync firestore.rules (it must allow dealThreshold), then try again.${kept}`;
+    return `Firebase refused to save ${subject}. The Firestore rules in your Firebase project are probably older than this app: sync firestore.rules (it must allow ${needs}), then try again.${kept}`;
   }
   const detail = err instanceof Error && err.message ? ` ${err.message}` : '';
   return `Could not save ${subject}.${detail}${kept}`;

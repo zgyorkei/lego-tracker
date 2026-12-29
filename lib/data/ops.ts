@@ -68,6 +68,8 @@ const jsonSize = (v: unknown) => JSON.stringify(v).length;
 function checkSetFields(f: Record<string, unknown>): string | null {
   if ('status' in f && !STATUSES.includes(f.status as string)) return 'Unknown status';
   if ('priority' in f && !PRIORITIES.includes(f.priority as string)) return 'Unknown priority';
+  if ('setNumber' in f && !(typeof f.setNumber === 'string' && SET_NUMBER_RE.test(f.setNumber)))
+    return 'A set number is 1 to 20 letters, digits or hyphens';
   if ('name' in f && f.name !== null && !(typeof f.name === 'string' && f.name.length <= 200))
     return 'A set name is at most 200 characters';
   return null;
