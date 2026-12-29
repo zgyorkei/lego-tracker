@@ -866,6 +866,18 @@ export function retryAfterMs(value: unknown, capMs = 15_000, now = Date.now()): 
 // an Update All had a theme. The one retry waits what the answer asks.
 const BRICKSET_PAGE = /^https:\/\/brickset\.com\//;
 
+/**
+ * The response a failed request carries (axios puts it on the error), read from
+ * an unknown error through a narrowing, so a thrown string or null is just "no
+ * response". Not axios.isAxiosError: a plain object with a response counts too.
+ */
+function errorResponse(e: unknown): { status?: unknown; headers?: Record<string, unknown> } | null {
+  if (typeof e !== 'object' || e === null || !('response' in e)) return null;
+  const response = e.response;
+  if (typeof response !== 'object' || response === null) return null;
+  return response as { status?: unknown; headers?: Record<string, unknown> };
+}
+
 // Only ever called with fixed brickset.com / lego.com URLs built from a
 // validated set number, so no outbound-URL check is needed here.
 const axiosHtml: HtmlFetcher = async (url, opts = {}) => {
@@ -878,9 +890,10 @@ const axiosHtml: HtmlFetcher = async (url, opts = {}) => {
     let r;
     try {
       r = await get();
-    } catch (e: any) {
+    } catch (e: unknown) {
+      const response = errorResponse(e);
       const wait =
-        e?.response?.status === 429 ? retryAfterMs(e.response.headers?.['retry-after']) : null;
+        response?.status === 429 ? retryAfterMs(response.headers?.['retry-after']) : null;
       if (wait === null || !BRICKSET_PAGE.test(url)) throw e;
       console.warn(`Rate limited by ${new URL(url).host}, trying ${url} again in ${wait} ms`);
       await sleep(wait + 500);
@@ -965,8 +978,13 @@ function legoPageTheme($: cheerio.CheerioAPI): string {
         const data = JSON.parse($(el).text());
         for (const node of [data, ...(Array.isArray(data?.['@graph']) ? data['@graph'] : [])]) {
           if (node?.['@type'] !== 'BreadcrumbList') continue;
-          for (const item of [].concat(node.itemListElement ?? []) as any[]) {
-            if (/\/themes\//.test(String(item?.item ?? ''))) names.push(String(item?.name ?? ''));
+          const listed: unknown = node.itemListElement ?? [];
+          for (const entry of Array.isArray(listed) ? (listed as unknown[]) : [listed]) {
+            const crumb = (typeof entry === 'object' && entry !== null ? entry : {}) as {
+              item?: unknown;
+              name?: unknown;
+            };
+            if (/\/themes\//.test(String(crumb.item ?? ''))) names.push(String(crumb.name ?? ''));
           }
         }
       } catch {
