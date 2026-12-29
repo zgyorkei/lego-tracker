@@ -10,7 +10,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const axiosGets = vi.hoisted(() => [] as string[]);
 const axiosAnswers = vi.hoisted(() => ({
-  next: [] as Array<{ data?: string; status?: number; retryAfter?: string }>,
+  next: [] as Array<{ data?: string; status?: number; retryAfter?: string; noAnswer?: boolean }>,
 }));
 vi.mock('axios', () => ({
   default: {
@@ -18,6 +18,8 @@ vi.mock('axios', () => ({
       axiosGets.push(url);
       const answer = axiosAnswers.next.shift();
       if (!answer) throw new Error(`not in this spec: ${url}`);
+      // A timeout or a dropped connection: an error with no response, so no status.
+      if (answer.noAnswer) throw new Error('timeout of 7000ms exceeded');
       if (answer.status && answer.status !== 200) {
         throw Object.assign(new Error(`status ${answer.status}`), {
           response: {
@@ -36,6 +38,7 @@ import {
   parseLegoProductPage,
   retryAfterMs,
   scrapeSetTheme,
+  ThemeReadFailed,
 } from './server-api.js';
 
 const fixture = (name: string) =>
@@ -169,18 +172,24 @@ describe("Brickset's 429", () => {
     ]);
   });
 
-  it('is not waited out a second time', async () => {
+  // LT.THEME-AUTO.FIX2: a read that could not be made is a failed read (ThemeReadFailed, which the
+  // route answers with 502), never the "no theme" an answered page gives.
+  it('is not waited out a second time: the read has failed', async () => {
     vi.useFakeTimers();
     axiosAnswers.next.push({ status: 429, retryAfter: '1' }, { status: 429, retryAfter: '1' });
     const theme = scrapeSetTheme('75192', null);
+    const failed = expect(theme).rejects.toThrow(ThemeReadFailed);
     await vi.advanceTimersByTimeAsync(10_000);
-    expect(await theme).toBe('');
+    await failed;
+    await expect(theme).rejects.toThrow(/status 429/);
     expect(axiosGets).toHaveLength(2);
   });
 
-  it('is not retried for another status', async () => {
+  it('is not retried for another status: the read has failed', async () => {
     axiosAnswers.next.push({ status: 500 });
-    expect(await scrapeSetTheme('75192', null)).toBe('');
+    const theme = scrapeSetTheme('75192', null);
+    await expect(theme).rejects.toBeInstanceOf(ThemeReadFailed);
+    await expect(theme).rejects.toThrow(/status 500/);
     expect(axiosGets).toHaveLength(1);
   });
 });
@@ -210,11 +219,53 @@ describe('the theme-only read (scrapeSetTheme)', () => {
     expect(await scrapeSetTheme('75192', read)).toBe('Star Wars');
     expect(read).toHaveBeenCalledTimes(2);
     axiosAnswers.next.push({ status: 500 });
-    expect(await scrapeSetTheme('75192', null)).toBe('');
+    await expect(scrapeSetTheme('75192', null)).rejects.toBeInstanceOf(ThemeReadFailed);
+  });
+
+  it('is a failed read when the plain request and the browser both get no page', async () => {
+    const read = vi.fn(async () => null);
+    axiosAnswers.next.push({ status: 503 });
+    await expect(scrapeSetTheme('75192', read)).rejects.toThrow(/status 503/);
+    // LEGO.com's page, then the same Brickset page through the browser.
+    expect(read.mock.calls.map((c) => (c as unknown[])[0])).toEqual([
+      'https://www.lego.com/en-us/product/75192',
+      'https://brickset.com/sets/75192-1',
+    ]);
+  });
+
+  it('is a failed read for a timeout or a dropped connection (no status), not a missing theme', async () => {
+    axiosAnswers.next.push({ noAnswer: true });
+    const failed = scrapeSetTheme('75192', null);
+    await expect(failed).rejects.toBeInstanceOf(ThemeReadFailed);
+    await expect(failed).rejects.toThrow(/no answer/);
+    // A 200 whose body is no page at all is no read either.
+    axiosAnswers.next.push({ data: '' });
+    await expect(scrapeSetTheme('75192', null)).rejects.toBeInstanceOf(ThemeReadFailed);
+  });
+
+  it("is a failed read when LEGO.com's page names no theme and Brickset cannot be read", async () => {
+    const read = vi.fn(async (url: string) =>
+      url.includes('lego.com') ? fixture('lego/product-retired-no-theme.html') : null
+    );
+    axiosAnswers.next.push({ status: 500 });
+    await expect(scrapeSetTheme('10179', read)).rejects.toBeInstanceOf(ThemeReadFailed);
   });
 
   it('is empty when no source names one', async () => {
     axiosAnswers.next.push({ data: '<h1>1 N</h1>' });
     expect(await scrapeSetTheme('75192', null)).toBe('');
+  });
+
+  it('is empty when Brickset answers 404 (it does not know the set), and the browser is not asked', async () => {
+    const read = vi.fn(async () => null);
+    axiosAnswers.next.push({ status: 404 });
+    expect(await scrapeSetTheme('99999', read)).toBe('');
+    expect(axiosGets).toEqual(['https://brickset.com/sets/99999-1']);
+    // Only LEGO.com's page was asked of the browser, never Brickset's.
+    expect(read.mock.calls.map((c) => (c as unknown[])[0])).toEqual([
+      'https://www.lego.com/en-us/product/99999',
+    ]);
+    axiosAnswers.next.push({ status: 404 });
+    expect(await scrapeSetTheme('99999', null)).toBe('');
   });
 });

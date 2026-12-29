@@ -878,9 +878,19 @@ function errorResponse(e: unknown): { status?: unknown; headers?: Record<string,
   return response as { status?: unknown; headers?: Record<string, unknown> };
 }
 
+/**
+ * What one plain read of a page came to (LT.THEME-AUTO.FIX2): its text, or none and the HTTP status
+ * that refused it (null when there was no status: a timeout, a network error, a body that is not
+ * text). `axiosHtml` hands every other caller only the text, so a failure there is still null.
+ */
+interface PageRead {
+  html: string | null;
+  status: number | null;
+}
+
 // Only ever called with fixed brickset.com / lego.com URLs built from a
 // validated set number, so no outbound-URL check is needed here.
-const axiosHtml: HtmlFetcher = async (url, opts = {}) => {
+async function readPage(url: string, opts: Parameters<HtmlFetcher>[1] = {}): Promise<PageRead> {
   const get = () =>
     axios.get(url, {
       headers: { ...getCommonHeaders(), ...opts.headers },
@@ -899,12 +909,15 @@ const axiosHtml: HtmlFetcher = async (url, opts = {}) => {
       await sleep(wait + 500);
       r = await get();
     }
-    return typeof r.data === 'string' ? r.data : null;
-  } catch (e: any) {
-    console.warn(`Fetch failed for ${url}:`, e?.message || e);
-    return null;
+    return { html: typeof r.data === 'string' ? r.data : null, status: null };
+  } catch (e: unknown) {
+    console.warn(`Fetch failed for ${url}:`, e instanceof Error && e.message ? e.message : e);
+    const status = errorResponse(e)?.status;
+    return { html: null, status: typeof status === 'number' ? status : null };
   }
-};
+}
+
+const axiosHtml: HtmlFetcher = async (url, opts) => (await readPage(url, opts)).html;
 
 export interface MinifigureInfo {
   id: string;
@@ -1250,13 +1263,26 @@ export async function setDetailsViaBrowser(
   };
 }
 
+/** A theme-only read that no source could make, as against one that read a page naming no theme. */
+export class ThemeReadFailed extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ThemeReadFailed';
+  }
+}
+
 /**
  * A set's theme alone, for GET /api/lego/:setNumber?themeOnly=true, which the page's backfill of
  * the sets already added asks (LT.THEME-AUTO): one LEGO.com page and, only when that names none,
  * one Brickset page. With a local browser the en-us LEGO.com page is read first (its names are
  * the ones the app groups by); a plain request cannot read LEGO.com (403), so the website goes to
- * Brickset alone and never to Gemini (a guess would be filed as if it were read). '' when no source
- * names a theme.
+ * Brickset alone and never to Gemini (a guess would be filed as if it were read).
+ *
+ * '' means no source names a theme: a Brickset page that was read and names none, or Brickset's own
+ * 404 (it does not know the set). A read that could not be made, with no theme found elsewhere (the
+ * one 429 retry also throttled, a timeout, a network error, a 5xx, a body that is no page), throws
+ * `ThemeReadFailed`, which the route answers with 502, so the page's backfill tells it from "no
+ * theme" and does not note the set as having none for a week (LT.THEME-AUTO.FIX2).
  */
 export async function scrapeSetTheme(
   setNumber: string,
@@ -1268,9 +1294,18 @@ export async function scrapeSetTheme(
     if (en?.isProduct && en.theme) return en.theme;
   }
   const url = `https://brickset.com/sets/${setNumber}-1`;
-  const bsHtml =
-    (await axiosHtml(url, { timeout: 7000 })) ?? (browserHtml ? await browserHtml(url) : null);
-  return bsHtml ? parseBricksetSetPage(bsHtml).theme : '';
+  const plain = await readPage(url, { timeout: 7000 });
+  // Brickset's own answer that it has no such set is a definitive "no theme", not a failed read.
+  if (plain.html === null && plain.status === 404) return '';
+  const bsHtml = plain.html ?? (browserHtml ? await browserHtml(url) : null);
+  if (!bsHtml) {
+    throw new ThemeReadFailed(
+      `Brickset's page for set ${setNumber} could not be read (${
+        plain.status === null ? 'no answer' : `status ${plain.status}`
+      }).`
+    );
+  }
+  return parseBricksetSetPage(bsHtml).theme;
 }
 
 /** GET /api/minifigures/:setNumber with a local browser: Brickset by plain request, then through the browser. */
@@ -2105,8 +2140,15 @@ Return ONLY a JSON object mapping each set number to its image URL. Example form
       try {
         const theme = await scrapeSetTheme(setNumber, browserHtml);
         if (theme) return res.json({ theme });
+        // 404 only for a read that was made: the page names no theme, or Brickset has no such set.
         return res.status(404).json({ error: `No theme was found for set ${setNumber}.` });
       } catch (e) {
+        // A read that could not be made (throttled, timed out, 5xx) is not "no theme": 502, which
+        // the page's backfill counts as an error (asked again in an hour, the batch stops).
+        if (e instanceof ThemeReadFailed) {
+          console.warn(`Theme read failed for ${setNumber}: ${e.message}`);
+          return res.status(502).json({ error: e.message });
+        }
         return lookupFailed(e);
       }
     }

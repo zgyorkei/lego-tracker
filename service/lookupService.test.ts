@@ -9,8 +9,10 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import type { PriceScraper } from '../lib/server-api.js';
 import { GEMINI_KEY_NOTE, geminiKeySet, isLookupRoute, lookupRoutes } from './lookupService';
 
-// The plain requests of the shared routes go through axios, replaced here by one saved
-// Brickset page (for the theme), so nothing in this spec reaches the network.
+// The plain requests of the shared routes go through axios, replaced here by a few saved
+// Brickset answers (for the theme), so nothing in this spec reaches the network: 31393 is a
+// page with a theme, 88888 a page that names none, 99999 Brickset's own 404 (no such set) and
+// 77777 a 503 (the read cannot be made, LT.THEME-AUTO.FIX2).
 const axiosGets = vi.hoisted(() => [] as string[]);
 vi.mock('axios', () => ({
   default: {
@@ -21,6 +23,13 @@ vi.mock('axios', () => ({
           data: '<h1>31393 Grey Wolf</h1><dl><dt>Theme group</dt><dd>Modern day</dd><dt>Theme</dt><dd><a>Creator</a></dd><dt>Subtheme</dt><dd><a>3 in 1</a></dd></dl>',
         };
       }
+      if (url.startsWith('https://brickset.com/sets/88888-1')) {
+        return { data: '<h1>88888 Plain Box</h1><dl><dt>Pieces</dt><dd>12</dd></dl>' };
+      }
+      const refused = (status: number) =>
+        Object.assign(new Error(`status ${status}`), { response: { status, headers: {} } });
+      if (url.startsWith('https://brickset.com/sets/99999-1')) throw refused(404);
+      if (url.startsWith('https://brickset.com/sets/77777-1')) throw refused(503);
       throw new Error(`not in this spec: ${url}`);
     },
   },
@@ -169,11 +178,26 @@ describe('the lt-lookup routes', () => {
   });
 
   it('answers 404 to a theme-only read when no source names a theme', async () => {
+    // Brickset has no such set (its own 404), and a Brickset page that was read and names none.
     const res = await fetch(`${base}/api/lego/99999?themeOnly=true`);
     expect(res.status).toBe(404);
     expect((await res.json()).error).toMatch(/No theme was found for set 99999/);
+    const plain = await fetch(`${base}/api/lego/88888?themeOnly=true`);
+    expect(plain.status).toBe(404);
+    expect((await plain.json()).error).toMatch(/No theme was found for set 88888/);
     const bad = await fetch(`${base}/api/lego/${encodeURIComponent('31393;x')}?themeOnly=true`);
     expect(bad.status).toBe(400);
+  });
+
+  // LT.THEME-AUTO.FIX2: a read that could not be made is not "no theme": the page's backfill maps
+  // 404 to "none" (not asked again for a week) and any other failure to "error" (asked again in an
+  // hour, the batch stops), so a throttled or failing Brickset must not answer 404.
+  it('answers an error status, not 404, to a theme-only read that could not be made', async () => {
+    const res = await fetch(`${base}/api/lego/77777?themeOnly=true`);
+    expect(res.status).toBe(502);
+    const body = await res.json();
+    expect(body.error).toMatch(/set 77777 could not be read \(status 503\)/);
+    expect(body.error).not.toMatch(/No theme was found/);
   });
 
   it('reads the JSON body and checks it as the website does', async () => {

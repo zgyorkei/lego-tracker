@@ -132,6 +132,8 @@ describe('one theme-only read', () => {
   it('takes a throttle, a server error and a network failure for an error', async () => {
     expect(await readTheme('1', answer(429, {}))).toEqual({ kind: 'error' });
     expect(await readTheme('1', answer(500, {}))).toEqual({ kind: 'error' });
+    // 502 is the theme-only route's answer for a read it could not make (LT.THEME-AUTO.FIX2).
+    expect(await readTheme('1', answer(502, { error: 'x' }))).toEqual({ kind: 'error' });
     expect(await readTheme('1', answer(503, {}))).toEqual({ kind: 'error' });
     expect(
       await readTheme(

@@ -84,9 +84,26 @@ describe('canonicalTheme', () => {
   it('cuts an absurdly long theme', () => {
     expect(canonicalTheme('x'.repeat(200)).length).toBe(THEME_MAX_LENGTH);
   });
+
+  // LT.THEME-AUTO.FIX2: the alias is looked up by the theme's lower-cased name, which a user can type
+  // or a page can name; the names Object.prototype has ("constructor", "__proto__") are not aliases.
+  it('keeps a theme named like an Object.prototype member as it is, with no error', () => {
+    expect(canonicalTheme('constructor')).toBe('constructor');
+    expect(canonicalTheme('Constructor')).toBe('Constructor');
+    expect(canonicalTheme('__proto__')).toBe('__proto__');
+    expect(canonicalTheme('toString')).toBe('toString');
+    expect(canonicalTheme('hasOwnProperty')).toBe('hasOwnProperty');
+    expect(canonicalTheme('valueOf', 'constructor')).toBe('valueOf');
+  });
 });
 
 describe('normalizeThemeInput', () => {
+  it('keeps a typed theme named like an Object.prototype member (LT.THEME-AUTO.FIX2)', () => {
+    expect(normalizeThemeInput('constructor')).toBe('constructor');
+    expect(normalizeThemeInput(' __proto__ ')).toBe('__proto__');
+    expect(normalizeThemeInput('CONSTRUCTOR', ['Constructor'])).toBe('Constructor');
+  });
+
   it('tidies spacing and cuts the length', () => {
     expect(normalizeThemeInput('  Star    Wars ')).toBe('Star Wars');
     expect(normalizeThemeInput('y'.repeat(200)).length).toBe(THEME_MAX_LENGTH);

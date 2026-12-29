@@ -50,13 +50,16 @@ const TRADEMARK_MARKS = /[®™©]/g;
 // The two sources (LEGO.com's own page, Brickset's) name a few themes differently. These are the
 // names the app files them under, the ones the picked design drew (docs/proposals/themes-deals:
 // "Marvel", "Icons", "Minifigures"), so a set read from either source lands in the same filter
-// entry. Keyed by themeKey; every other name is kept as the source writes it.
-const THEME_ALIASES: Readonly<Record<string, string>> = {
-  'lego icons': 'Icons',
-  'marvel super heroes': 'Marvel',
-  'collectable minifigures': 'Minifigures',
-  'collectible minifigures': 'Minifigures',
-};
+// entry. Keyed by themeKey; every other name is kept as the source writes it. A Map, not an object
+// literal: the key is a theme's lower-cased name, which the user can type, and an object would
+// answer "constructor" or "__proto__" with a member it inherits from Object.prototype
+// (LT.THEME-AUTO.FIX2). A Map has only the keys put in it.
+const THEME_ALIASES: ReadonlyMap<string, string> = new Map([
+  ['lego icons', 'Icons'],
+  ['marvel super heroes', 'Marvel'],
+  ['collectable minifigures', 'Minifigures'],
+  ['collectible minifigures', 'Minifigures'],
+]);
 
 /**
  * The theme a set is filed under, from the source's theme and subtheme: the
@@ -73,7 +76,7 @@ export function canonicalTheme(theme: unknown, subtheme: unknown = ''): string {
   if (DC_BATMAN_NAMES.has(key)) return THEME_DC_BATMAN;
   if (CREATOR_THREE_IN_ONE.test(t)) return THEME_CREATOR_3IN1;
   if (key === 'creator' && THREE_IN_ONE.test(tidy(subtheme))) return THEME_CREATOR_3IN1;
-  return (THEME_ALIASES[key] ?? t).slice(0, THEME_MAX_LENGTH).trim();
+  return (THEME_ALIASES.get(key) ?? t).slice(0, THEME_MAX_LENGTH).trim();
 }
 
 /**

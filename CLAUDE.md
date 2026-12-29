@@ -348,7 +348,8 @@ exclusive.
   `canonicalTheme` merges DC Comics Super Heroes / DC Super Heroes / DC / Batman into
   "DC / Batman", files Creator with the subtheme "3 in 1" (or the theme "Creator
   3-in-1") under "Creator 3-in-1", drops the trademark marks LEGO.com adds ("Star Wars™"), puts the
-  few names the two sources spell differently on one (`THEME_ALIASES`: Marvel Super Heroes to
+  few names the two sources spell differently on one (`THEME_ALIASES`, a `Map` so a typed
+  "constructor" is no alias: Marvel Super Heroes to
   Marvel, LEGO Icons to Icons, Collectable Minifigures to Minifigures, the names the picked design
   drew), and keeps every other name as the source writes it;
   `themeKey` folds case and spacing, so "IDEAS" and "Ideas" are one theme in the
@@ -373,8 +374,14 @@ exclusive.
   refusals), which used to be read as "no data" so an Update All gave only its first few sets a
   theme: `axiosHtml` now waits a Brickset 429's Retry-After once (`retryAfterMs`, cap 15 s) and
   tries again. `GET /api/lego/:n` carries `theme` and takes `?skipTheme=true`;
-  `GET /api/lego/:n?themeOnly=true` (`scrapeSetTheme`) answers `{ theme }` or 404 and reads
-  nothing else. **No extra reads, no rewrites:** `themeFill`
+  `GET /api/lego/:n?themeOnly=true` (`scrapeSetTheme`) answers `{ theme }`, 404 or 502 and reads
+  nothing else (LT.THEME-AUTO.FIX2: **404 only for a read that was made**, a Brickset page that
+  names no theme or Brickset's own 404 for the set; a read that could not be made, with no theme
+  found on LEGO.com either (the one 429 retry also throttled, a timeout, a network error, a 5xx,
+  an empty body), throws `ThemeReadFailed` and is a 502, which the backfill counts as an error, so
+  a throttled Brickset does not note a whole batch "no theme" for a week; `readPage` is
+  `axiosHtml`'s core and also gives the status, `axiosHtml` still answers `null` to every other
+  caller). **No extra reads, no rewrites:** `themeFill`
   (`src/lib/theme.ts`) adds `{ theme }` to a details write only while the set has
   none (the user's choice and an earlier lookup are never overwritten), and every
   caller passes `skipTheme` for a set that has one (`wantsTheme`: App's Update All,
