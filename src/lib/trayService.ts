@@ -8,8 +8,9 @@
  * (storageSummary.ts). pwa-kit 0.6.0 sends only the count and the actions, so the page posts the menu and the line to
  * the same route itself (desktop-kit's "An app's own menu and tooltip").
  *
- * The name is the service's own key for this app (lower case, digits and hyphens): it names the tray icon and the
- * routes, so do not change it without changing the service's profile.
+ * The name is the service's own key for this app (lower case, digits and hyphens), the "app" field of
+ * desktop-kit.app.json (not its tray name, "Brick Tracker"): it names the tray icon and the routes, so do not change
+ * it without changing the service's profile. A route under another name is a 404, and the tray never links the page.
  */
 import {
   DEFAULT_SERVICE_PORT,
@@ -18,7 +19,7 @@ import {
   type ServiceAction,
 } from 'pwa-kit/service';
 
-export const TRAY_APP_NAME = 'bricktracker';
+export const TRAY_APP_NAME = 'lego-tracker';
 
 /** The menu's quick actions: pages of this app, read by readQuickAction (quickAction.ts). */
 export const TRAY_ACTIONS: ServiceAction[] = [

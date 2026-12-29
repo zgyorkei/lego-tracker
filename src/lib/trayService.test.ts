@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { startTrayService, TRAY_ACTIONS, TRAY_APP_NAME, TRAY_MENU } from './trayService';
 import { readQuickAction } from './quickAction';
@@ -97,6 +99,13 @@ const extras = (calls: Call[]) => posts(calls).filter((p) => 'menu' in p);
 describe('trayService', () => {
   it('names the app the way the service knows it', () => {
     expect(TRAY_APP_NAME).toMatch(/^[a-z0-9][a-z0-9-]{0,47}$/);
+  });
+
+  it('names the app by the key of desktop-kit.app.json\'s "app" field, so the two cannot drift', () => {
+    const profile = JSON.parse(
+      readFileSync(fileURLToPath(new URL('../../desktop-kit.app.json', import.meta.url)), 'utf8')
+    ) as { app: string };
+    expect(TRAY_APP_NAME).toBe(profile.app);
   });
 
   it("offers the desktop app's tray: Open, Refresh prices now, Settings..., Start with Windows, Quit", () => {

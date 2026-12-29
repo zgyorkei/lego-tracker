@@ -594,8 +594,12 @@ exclusive.
   service's own start at sign-in, not the app's) and Quit (`window.close()`).
   The tooltip is `storageLine` (`src/lib/storageSummary.ts`). pwa-kit 0.6.0's
   `connectService` drops fields it does not know, so the page posts `status`
-  and `menu` to `/tray/bricktracker` itself; keep both in step with
-  desktop-kit's `MENU_TOKEN`.
+  and `menu` to `/tray/lego-tracker` itself; keep both in step with
+  desktop-kit's `MENU_TOKEN`. The app's name there (`TRAY_APP_NAME`) is the
+  service's key for it, the `app` field of `desktop-kit.app.json`
+  (`lego-tracker`; its tray name "Brick Tracker" is not the key): a page that
+  names another route gets a 404 and the tray never links it, so it shows no
+  Exit. `trayService.test.ts` reads the JSON file and holds the two equal.
 - **Automatic refresh is the local service's alone**, daily at 04:00 local
   (`lt-prices`, `service/refresh.ts`). The page has no scheduler any more (the
   one in `App.tsx`, gated on `isDesktopApp`, went with the Electron app,
