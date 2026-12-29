@@ -52,7 +52,7 @@ export interface ThresholdSaverOptions {
   save: (value: number) => Promise<void>;
   store: UnsavedStore;
   /** The newest save's failure (any error), or null once a save has gone through. */
-  onError: (error: unknown | null) => void;
+  onError: (error: unknown) => void;
   page?: PageEvents;
   debounceMs?: number;
 }
@@ -91,7 +91,7 @@ export function createThresholdSaver(options: ThresholdSaverOptions): ThresholdS
     try {
       written = save(job.value);
     } catch (err) {
-      written = Promise.reject(err);
+      written = Promise.reject(err instanceof Error ? err : new Error(String(err)));
     }
     last = written.then(
       () => {

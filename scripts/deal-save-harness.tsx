@@ -2,7 +2,7 @@
 // type-checked: scripts/ is outside tsconfig). It mounts the REAL useDealThreshold hook, DealStepper and
 // DealThresholdDialog over a fake backend that the check controls through window.__fake, so the browser
 // check can see what reaches "the account" without Firebase or anybody's data.
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../src/index.css';
 import { useDealThreshold } from '../src/hooks/useDealThreshold';
