@@ -349,7 +349,25 @@ exclusive.
   the device), saved 700 ms after the last stepper change with a merge, since the settings doc
   is shared with `priceSources` (which the rules now allow to be missing). Default 20, device
   cache `bt.deals.threshold.v1`, Demo Mode in memory. **The rules must be synced to the
-  Firebase store by hand.** **The view** (`DealsView`, `view === 'deals'` in `App.tsx`, the
+  Firebase store by hand.** **Saving reaches the account even when the page goes away**
+  (LT.DEAL-SAVE-PHONE: a percentage set on the phone fell back to the default): the write
+  goes through `createThresholdSaver` (`src/lib/thresholdSaver.ts`, plain TypeScript with the
+  page and the storage handed in), never a bare timer, because a phone that locks or
+  backgrounds the PWA inside the 700 ms pause never runs the timer. It writes at once on
+  `visibilitychange` to hidden, `pagehide` and when the hook unmounts or the account changes,
+  still one write per change (no polling). A value the account has not confirmed is kept per
+  account on the device (`bt.deals.threshold.unsaved.v1.<uid>`), sent again when the app opens
+  (`resume()`), and no older stored value replaces it while it is there (`dirty()`). A refused
+  save is said, never swallowed (`dealSaveError`, `src/lib/dealSaveError.ts`: a
+  `permission-denied` names `firestore.rules`, which is synced by hand and the likely cause of
+  a value that "falls back"): the hook's `error` shows in the Deals view and, outside it, in
+  `App`'s toast; a set's own percentage reports through `DealThresholdDialog`'s `onError` on
+  the card and in the Deals view (`useSets.updateSet` rethrows the backend's own error so its
+  code survives). The percentage field is `type="text"` with `inputMode="numeric"`, read by
+  `parseTypedThreshold` / `typedNumber` (a phone keyboard leaves "30%" or "12," in it, which a
+  `type="number"` field hands back as ""). `npm run dev` plus `node scripts/deal-save-check.cjs`
+  mounts the real hook and dialog over a fake backend (`scripts/deal-save-harness.tsx`) in Edge
+  at phone and PC sizes (not in CI); `src/dealSaveWiring.test.ts` reads the wiring. **The view** (`DealsView`, `view === 'deals'` in `App.tsx`, the
   red Deals button beside Magazines with `countDeals`) works on `activeSets` as loaded (no
   read of its own), narrowed by the same `themeChoice` as the list; its theme select lists the
   deals' themes. It shows the deals with a red flag and the chip (`showDealChip`),

@@ -52,6 +52,8 @@ export function DealsView({
   onBack,
 }: Props) {
   const [changing, setChanging] = useState<LegoSet | null>(null);
+  // A refused save of one set's own percentage (LT.DEAL-SAVE-PHONE): the dialog has closed by then.
+  const [setSaveError, setSetSaveError] = useState<string | null>(null);
   const note = leftOutNote(lists);
   const themed = themeChoice !== ALL_THEMES;
 
@@ -81,6 +83,18 @@ export function DealsView({
       {thresholdError && (
         <p role="alert" className="mb-3 text-xs font-bold text-red-600">
           {thresholdError}
+        </p>
+      )}
+      {setSaveError && (
+        <p role="alert" className="mb-3 text-xs font-bold text-red-600">
+          {setSaveError}{' '}
+          <button
+            type="button"
+            onClick={() => setSetSaveError(null)}
+            className="underline font-black uppercase"
+          >
+            Dismiss
+          </button>
         </p>
       )}
 
@@ -227,6 +241,7 @@ export function DealsView({
             priceSources={priceSources}
             onClose={() => setChanging(null)}
             onUpdate={onUpdate}
+            onError={setSetSaveError}
           />
         )}
       </AnimatePresence>

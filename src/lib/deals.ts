@@ -35,7 +35,7 @@ export const isValidThreshold = (value: unknown): value is number =>
  * `parseTypedThreshold` and `clampThreshold`.
  */
 export function typedNumber(text: string): number | null {
-  const cleaned = text.replace(/[%\s ]/g, '').replace(',', '.');
+  const cleaned = text.replace(/[%\s]/g, '').replace(',', '.');
   if (!/^\d+(\.\d+)?$/.test(cleaned)) return null;
   const n = Number(cleaned);
   return Number.isFinite(n) ? n : null;

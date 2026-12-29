@@ -86,7 +86,7 @@ const noScroll = (page) => page.evaluate(() => document.documentElement.scrollWi
     await shot(page, `${label}-deals`, { fullPage: label === 'pc' });
 
     // The global stepper: typing 30 leaves Barad-dur (31%) and the set with its own 10%.
-    const input = page.getByRole('spinbutton', { name: 'global deal percentage' });
+    const input = page.getByRole('textbox', { name: 'global deal percentage' });
     await input.fill('30');
     await input.blur();
     await settle(page, 500);

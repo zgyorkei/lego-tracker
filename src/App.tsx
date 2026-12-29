@@ -580,6 +580,10 @@ export default function App() {
     setThreshold: setDealThreshold,
     error: dealThresholdError,
   } = useDealThreshold(backend, isDemoMode, uid);
+  // A save the account refused after the Deals view was left (it shows the message itself).
+  useEffect(() => {
+    if (dealThresholdError && !showDeals) setActionError(dealThresholdError);
+  }, [dealThresholdError, showDeals]);
   const dealWatch = useDealWatch(
     activeSets,
     priceSources,
