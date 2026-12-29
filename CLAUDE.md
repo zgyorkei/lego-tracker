@@ -300,6 +300,42 @@ exclusive.
   so no rules change; the card and `compareSets`' priority orders read the set,
   so both follow at once. The picker works the same on the phone layout (a
   portalled dialog, no layout of its own).
+- **A set can be edited after it is added** (LT.SET-EDIT: the user could not reach a set's own
+  deal percentage once it was added; the chip that opens its dialog shows only on a planned set in
+  the Deals view or one that already has its own percentage). **One Edit entry on every card:** the
+  pencil ("Edit set") first in the card's header button row, the same DOM on the phone and the PC
+  layout, shown in Demo Mode too (no `readOnly` gate). It opens `SetEditDialog`
+  (`src/components/SetEditDialog.tsx`; the hook-free `SetEditFormView` is the markup, tested by
+  calling it) with the set's current values: number, name, theme, priority (`PriorityPicker`), the
+  deal percentage of a planned set (the global one, or "This set only" with `DealStepper`, plus the
+  `dealHint` preview) and the quantity of a purchased set (1 to 99). **The rules of the save are one
+  pure module, `src/lib/setEdit.ts`:** `setEditErrors` (what is wrong, field by field) and
+  `planSetEdit(set, draft, knownThemes)` build **one** update of only the changed fields, through the
+  helpers the card's own pickers use (`priorityUpdate`, `themeUpdate`, `dealThresholdUpdate`), so
+  "changed" means the same on every path; nothing changed means no write at all, and Cancel,
+  Escape and the backdrop never write. No extra reads, no polling. **A changed number** writes
+  `setNumber` and `hasFetchedLegoInfo: false`; the card's existing effect (on `set.setNumber`,
+  `set.status`) then reads the details again by itself, `delegateRefresh` path included. A
+  *different* base number (`baseSetNumber`, so "75192" to "75192-2" is the same set) also starts the
+  set's own details over (`startedOver`: name `Lego Set <n>`, no picture or lego.com link or price,
+  `marketPrices {}`, no figures, theme `''`), because a details lookup keeps the old value when it
+  finds nothing; a name or theme typed in the same save wins. The price history of the old number
+  stays under the set's document (rows are keyed by the set, not the number). **`setNumber` is now
+  updatable:** `firestore.rules` (update `hasOnly` list), `SET_UPDATABLE_FIELDS`
+  (`lib/data/setFields.ts`, no longer in `SET_CREATE_ONLY_FIELDS`) and `checkSetFields`
+  (`lib/data/ops.ts`, `SET_NUMBER_RE`); **the rules must be synced to the Firebase store by hand**,
+  and until they are a save that changes the number is refused. `dealSaveError`'s fourth parameter
+  names the fields the rules must allow (`'setNumber and dealThreshold'` for this dialog), so the
+  card says why. A refused save is said on the card (`onError={setDealSaveMessage}`, the red line
+  under the theme chip) because the dialog has closed by then. **App** gives every card
+  `updateCardSet` (a `useCallback` around `updateSet`; in Demo Mode it edits `mockSets` in memory
+  and never reaches the backend), in the list and in the Deals view's `renderDealSet`. Specs:
+  `setEdit.test.ts`, `SetEditDialog.test.ts`, `setEditWiring.test.ts`, `dealSaveError.test.ts`;
+  `PORT=3144 VITE_GOOGLE_CLIENT_ID=<dummy> npx tsx server.ts` plus `node scripts/set-edit-check.cjs`
+  mounts the real `SetCard` over a fake account kept in localStorage
+  (`scripts/set-edit-harness.tsx`) in Edge at phone and PC sizes and checks the edit, the reload,
+  Cancel, the number's re-read and a refused save (not in CI; the page under `scripts/` is outside
+  tsconfig).
 - **A set's LEGO theme is one field, filled by the details lookup and the user's
   own choice wins** (LT.THEME-FILTER; the user's pick A from
   `docs/proposals/themes-deals/`, with "Theme" as the word, never "Line"). The app's

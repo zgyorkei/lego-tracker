@@ -11,6 +11,7 @@ Brick Tracker is a comprehensive web application designed for Lego enthusiasts t
 - **Official LEGO Data**: Retrieves the official price and image of Lego sets by their set number. Contains logic to bypass images or cache errors.
 - **Purchase Tracking and Analytics**: Track how much you spent on Lego sets manually. If purchased in a different currency, the app fetches the historical exchange rate on the date of purchase.
 - **Priority**: Choose low, medium or high when you add a set, and change it later by tapping the priority badge on the card's picture.
+- **Edit a set**: Every card has a pencil button ("Edit set"), the same on the phone and on the PC. It opens a form with the set's current values: its number, name, theme, priority, and, for a planned set, the deal percentage ("Use the global percentage" or "This set only") or, for a purchased set, the quantity. Save writes only what you changed, in one update; Cancel, Escape and a save with nothing changed write nothing. Changing the number reads the set's details again (for a different set, the old set's name, picture, prices and figures start over; the price history of the old number stays with the card). In Demo Mode edits stay in the page only.
 - **LEGO Theme filter**: Every set carries its LEGO theme (Star Wars, IDEAS, DC / Batman, Marvel, Creator 3-in-1, Icons ...), read from its Brickset page the next time its details refresh, and shown as a chip on the card. A "Filter by theme" menu beside the sort menu narrows the list to one theme, with the number of sets in each, and combines with All / Planned / Purchased and the sorting. DC and Batman are one theme, and Creator 3-in-1 stands on its own. Tap the chip to choose another theme or type your own: your choice is kept, and Automatic goes back to Brickset's. (Not to be confused with **Looks**, the colour schemes below.)
 - **Deals**: The red Deals button in the header (with the number of deals now) opens a view of the planned sets whose lowest tracked price (a running Clubcard price included) is at least your percentage below the lego.com price, each with its discount. Set the global percentage with the stepper at the top (1 to 90, 20% to start); tap the deal chip on a card to give that set its own percentage, which overrides the global one for that set only and can be set back to the global one. The card's green "great deal" tile follows the same percentage. Sets without a lego.com price or without a tracked price are left out, with a note of how many; the theme filter works there too; near misses are listed under "Close, not yet", and purchased sets show what you saved against lego.com. A planned set that becomes a deal appears once in the bell (again if it drops out and comes back). Both percentages are saved to your account.
 - **Sorting Options**: 
@@ -194,7 +195,11 @@ add the missing fields and keep the rest. The `theme` field (a string of at most
 from before the theme filter must be synced again to store a theme. Likewise
 the Deals percentages: a set's own `dealThreshold` (null, or a whole number 1 to
 90) and `userSettings/{uid}.dealThreshold` (the global one) need the rules from
-LT.DEALS synced, or saving a percentage is refused.
+LT.DEALS synced, or saving a percentage is refused. A set's `setNumber` can be
+changed after the set was added (LT.SET-EDIT, the card's Edit form), so it is in
+the update rule's list of changeable fields too: a copy of the rules from before
+that must be synced again, or an Edit save that changes the number is refused
+(the card says so and names the field).
 
 ### Planned Sets API
 
