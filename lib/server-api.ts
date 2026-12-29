@@ -847,14 +847,44 @@ export type HtmlFetcher = (
   opts?: { headers?: Record<string, string>; timeout?: number }
 ) => Promise<string | null>;
 
+/**
+ * How long a 429's Retry-After asks to wait, in ms (delay-seconds or an HTTP
+ * date), at most `capMs`; null when the header is absent or not understood.
+ */
+export function retryAfterMs(value: unknown, capMs = 15_000, now = Date.now()): number | null {
+  const text = Array.isArray(value) ? String(value[0] ?? '') : String(value ?? '');
+  if (!text.trim()) return null;
+  const seconds = /^\s*\d+\s*$/.test(text) ? Number(text) : (Date.parse(text) - now) / 1000;
+  if (!Number.isFinite(seconds)) return null;
+  return Math.min(Math.max(seconds, 0) * 1000, capMs);
+}
+
+// Brickset (behind Cloudflare) answers a quick run of set pages with 429 and a Retry-After of
+// about 15 s: measured live on 29 Dec 2026, 6 pages in a row at one a second were read, the
+// next 16 got 429 (LT.THEME-AUTO). A page that failed so was read as "no theme, no name" and the
+// caller went on to LEGO.com (403 for a plain request) or Gemini, so only the first few sets of
+// an Update All had a theme. The one retry waits what the answer asks.
+const BRICKSET_PAGE = /^https:\/\/brickset\.com\//;
+
 // Only ever called with fixed brickset.com / lego.com URLs built from a
 // validated set number, so no outbound-URL check is needed here.
 const axiosHtml: HtmlFetcher = async (url, opts = {}) => {
-  try {
-    const r = await axios.get(url, {
+  const get = () =>
+    axios.get(url, {
       headers: { ...getCommonHeaders(), ...opts.headers },
       timeout: opts.timeout ?? 8000,
     });
+  try {
+    let r;
+    try {
+      r = await get();
+    } catch (e: any) {
+      const wait = e?.response?.status === 429 ? retryAfterMs(e.response.headers?.['retry-after']) : null;
+      if (wait === null || !BRICKSET_PAGE.test(url)) throw e;
+      console.warn(`Rate limited by ${new URL(url).host}, trying ${url} again in ${wait} ms`);
+      await sleep(wait + 500);
+      r = await get();
+    }
     return typeof r.data === 'string' ? r.data : null;
   } catch (e: any) {
     console.warn(`Fetch failed for ${url}:`, e?.message || e);
@@ -912,16 +942,54 @@ export function parseBricksetSetPage(html: string): {
 }
 
 /**
+ * The theme a rendered LEGO.com product page files the set under (LT.THEME-AUTO),
+ * grouped by canonicalTheme. The page lists it twice, checked live on the en-us
+ * page of 75192 (29 Dec 2026): as a link among the product overview's category
+ * links (`data-test="product-overview-category-<name>"`, its href under
+ * `/themes/`, where the other links point to `/categories/`) and as the
+ * breadcrumb's second item in the page's BreadcrumbList data. The links come
+ * first, the breadcrumb is the second source. A set LEGO files under more than one
+ * theme ("Minifigures" and "Star Wars" for an up-scaled figure) is filed under
+ * the first that is not the generic "Minifigures". '' when the page names none
+ * (a retired set's page, LEGO's not-found page).
+ */
+function legoPageTheme($: cheerio.CheerioAPI): string {
+  const names: string[] = [];
+  $('a[data-test^="product-overview-category-"]').each((_i, el) => {
+    if (/\/themes\//.test($(el).attr('href') ?? '')) names.push($(el).text());
+  });
+  if (!names.length) {
+    $('script[type="application/ld+json"]').each((_i, el) => {
+      try {
+        const data = JSON.parse($(el).text());
+        for (const node of [data, ...(Array.isArray(data?.['@graph']) ? data['@graph'] : [])]) {
+          if (node?.['@type'] !== 'BreadcrumbList') continue;
+          for (const item of [].concat(node.itemListElement ?? []) as any[]) {
+            if (/\/themes\//.test(String(item?.item ?? ''))) names.push(String(item?.name ?? ''));
+          }
+        }
+      } catch {
+        /* not JSON */
+      }
+    });
+  }
+  const themes = names.map((n) => canonicalTheme(n)).filter(Boolean);
+  return themes.find((t) => t !== 'Minifigures') ?? themes[0] ?? '';
+}
+
+/**
  * A LEGO.com product page: displayed name, price in the page's currency (HUF
- * on hu-hu), image. `isProduct` is false for LEGO's not-found page, whose h1
- * ("OH BRICKS!" / "A kockába!") must never be taken for a set name; leaked
- * and unannounced sets land there.
+ * on hu-hu), image, and the theme the page files the set under ('' when none;
+ * read from the en-us page, whose names the app's grouping knows). `isProduct`
+ * is false for LEGO's not-found page, whose h1 ("OH BRICKS!" / "A kockába!")
+ * must never be taken for a set name; leaked and unannounced sets land there.
  */
 export function parseLegoProductPage(html: string): {
   name: string;
   priceHuf: number;
   image: string | null;
   isProduct: boolean;
+  theme: string;
 } {
   const $ = cheerio.load(html);
   const canonical = $('link[rel="canonical"]').attr('href') || '';
@@ -956,7 +1024,7 @@ export function parseLegoProductPage(html: string): {
     ? $('h1[data-test="product-overview-name"]').first().text().trim() ||
       $('h1').first().text().trim()
     : '';
-  return { name, priceHuf, image, isProduct };
+  return { name, priceHuf, image, isProduct, theme: isProduct ? legoPageTheme($) : '' };
 }
 
 /** Brickset's "minifigs in set" page. */
@@ -1070,9 +1138,10 @@ interface LegoInfo {
  * and client-side rendering are no obstacle, so the official HUF price, the
  * product image and LEGO's own English name (en-us page) come straight from
  * the source. Brickset (plain request, then browser) fills in only what
- * LEGO.com lacks, which covers leaked, unannounced and retired sets, and the
- * theme (only Brickset has it), unless the caller has it already (`needTheme`
- * false: then no page is read for it).
+ * LEGO.com lacks, which covers leaked, unannounced and retired sets. The theme
+ * is the one LEGO.com's en-us page files the set under, Brickset's when that
+ * page names none; a caller that has it already passes `needTheme` false, and
+ * then no page is read for it.
  */
 async function scrapeLegoInfoViaBrowser(
   setNumber: string,
@@ -1090,17 +1159,20 @@ async function scrapeLegoInfoViaBrowser(
     let name = en?.isProduct && en.name ? en.name : '';
     let image = skipImage ? null : hu.image;
     let priceHuf = hu.priceHuf;
-    let theme = '';
+    // The theme is LEGO.com's own (the en-us page read just above, no extra page); Brickset's
+    // only fills it in for a set the page does not file under one.
+    let theme = needTheme && en?.isProduct ? en.theme : '';
 
     // Brickset only for gaps: an English name, an image, or the RRP of a set
-    // LEGO.com lists without a price (sold out, retired); and for the theme.
-    if (!name || (!skipImage && !image) || !priceHuf || needTheme) {
+    // LEGO.com lists without a price (sold out, retired); and for the theme
+    // when LEGO.com's page named none.
+    if (!name || (!skipImage && !image) || !priceHuf || (needTheme && !theme)) {
       const bsHtml =
         (await axiosHtml(`https://brickset.com/sets/${setNumber}-1`, { timeout: 7000 })) ??
         (await browserHtml(`https://brickset.com/sets/${setNumber}-1`));
       const bs = bsHtml ? parseBricksetSetPage(bsHtml) : null;
       if (bs) {
-        theme = bs.theme;
+        theme = theme || bs.theme;
         name = name || bs.name;
         if (!skipImage) image = image || bs.image;
         if (!priceHuf && bs.priceEur > 0) {

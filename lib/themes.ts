@@ -43,20 +43,37 @@ const THREE_IN_ONE = /^3\s*-?\s*in\s*-?\s*1$/i;
 // A theme that already carries the range in its name ("Creator 3-in-1").
 const CREATOR_THREE_IN_ONE = /^creator\s+3\s*-?\s*in\s*-?\s*1$/i;
 
+// LEGO.com writes its trademarks into the names ("Star Wars™", "Technic™", "LEGO® Icons"); a theme
+// is plain text, so the marks go (LT.THEME-AUTO).
+const TRADEMARK_MARKS = /[®™©]/g;
+
+// The two sources (LEGO.com's own page, Brickset's) name a few themes differently. These are the
+// names the app files them under, the ones the picked design drew (docs/proposals/themes-deals:
+// "Marvel", "Icons", "Minifigures"), so a set read from either source lands in the same filter
+// entry. Keyed by themeKey; every other name is kept as the source writes it.
+const THEME_ALIASES: Readonly<Record<string, string>> = {
+  'lego icons': 'Icons',
+  'marvel super heroes': 'Marvel',
+  'collectable minifigures': 'Minifigures',
+  'collectible minifigures': 'Minifigures',
+};
+
 /**
  * The theme a set is filed under, from the source's theme and subtheme: the
  * user's small table (DC and Batman merged, Creator 3-in-1 on its own, which
- * Brickset shows only as the subtheme "3 in 1" of "Creator"), and every other
- * theme as the source names it. '' when the source names none.
+ * Brickset shows only as the subtheme "3 in 1" of "Creator"), the few names the
+ * two sources spell differently put on one (THEME_ALIASES), the trademark marks
+ * LEGO.com adds left out, and every other theme as the source names it. ''
+ * when the source names none.
  */
 export function canonicalTheme(theme: unknown, subtheme: unknown = ''): string {
-  const t = tidy(theme);
+  const t = tidy(typeof theme === 'string' ? theme.replace(TRADEMARK_MARKS, '') : theme);
   if (!t) return '';
   const key = t.toLowerCase();
   if (DC_BATMAN_NAMES.has(key)) return THEME_DC_BATMAN;
   if (CREATOR_THREE_IN_ONE.test(t)) return THEME_CREATOR_3IN1;
   if (key === 'creator' && THREE_IN_ONE.test(tidy(subtheme))) return THEME_CREATOR_3IN1;
-  return t.slice(0, THEME_MAX_LENGTH).trim();
+  return (THEME_ALIASES[key] ?? t).slice(0, THEME_MAX_LENGTH).trim();
 }
 
 /**

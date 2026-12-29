@@ -21,8 +21,34 @@ describe('canonicalTheme', () => {
   it('keeps a theme as the source names it', () => {
     expect(canonicalTheme('Star Wars')).toBe('Star Wars');
     expect(canonicalTheme('Ideas')).toBe('Ideas');
-    expect(canonicalTheme('Marvel Super Heroes')).toBe('Marvel Super Heroes');
+    expect(canonicalTheme('Speed Champions', 'Ferrari')).toBe('Speed Champions');
     expect(canonicalTheme('Icons', 'Ultimate Collector Series')).toBe('Icons');
+  });
+
+  // LT.THEME-AUTO: LEGO.com's own page is a source now, and it writes its trademarks into the names.
+  it('leaves LEGO.com\'s trademark marks out', () => {
+    expect(canonicalTheme('Star Wars™')).toBe('Star Wars');
+    expect(canonicalTheme('Technic™')).toBe('Technic');
+    expect(canonicalTheme('LEGO® Icons')).toBe('Icons');
+    expect(canonicalTheme('™')).toBe('');
+  });
+
+  it('puts the names the two sources spell differently on one', () => {
+    // Brickset: "Marvel Super Heroes" and "Collectable Minifigures"; LEGO.com: "Marvel", "LEGO(R) Icons",
+    // "Minifigures". One filter entry each, the names the picked design drew.
+    expect(canonicalTheme('Marvel Super Heroes')).toBe('Marvel');
+    expect(canonicalTheme('Marvel')).toBe('Marvel');
+    expect(canonicalTheme('Collectable Minifigures')).toBe('Minifigures');
+    expect(canonicalTheme('Minifigures')).toBe('Minifigures');
+    expect(canonicalTheme('LEGO Icons')).toBe('Icons');
+    expect(canonicalTheme('Icons')).toBe('Icons');
+    expect(themeKey(canonicalTheme('MARVEL SUPER HEROES'))).toBe(themeKey(canonicalTheme('Marvel')));
+  });
+
+  it('merges LEGO.com\'s DC and Batman names like Brickset\'s', () => {
+    expect(canonicalTheme('Batman™')).toBe(THEME_DC_BATMAN);
+    expect(canonicalTheme('DC')).toBe(THEME_DC_BATMAN);
+    expect(canonicalTheme('Creator 3-in-1')).toBe(THEME_CREATOR_3IN1);
   });
 
   it('merges DC and Batman into one theme', () => {

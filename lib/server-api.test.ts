@@ -81,7 +81,7 @@ describe('page parsers', () => {
     });
 
     it('keeps the other themes as Brickset names them', () => {
-      for (const name of ['Ideas', 'Marvel Super Heroes', 'Icons', 'Technic']) {
+      for (const name of ['Ideas', 'Speed Champions', 'Icons', 'Technic']) {
         expect(parseBricksetSetPage(details(`<dt>Theme</dt><dd><a>${name}</a></dd>`)).theme).toBe(
           name
         );
@@ -116,6 +116,7 @@ describe('page parsers', () => {
       priceHuf: 16999,
       image: 'https://x/img.png',
       isProduct: true,
+      theme: '',
     });
   });
 
@@ -127,6 +128,7 @@ describe('page parsers', () => {
       priceHuf: 0,
       image: null,
       isProduct: false,
+      theme: '',
     });
     const listedNoPrice =
       '<link rel="canonical" href="https://www.lego.com/hu-hu/product/retired-set-12345"><h1>Retired Set</h1>';
