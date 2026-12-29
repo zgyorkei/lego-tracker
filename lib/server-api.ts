@@ -879,7 +879,8 @@ const axiosHtml: HtmlFetcher = async (url, opts = {}) => {
     try {
       r = await get();
     } catch (e: any) {
-      const wait = e?.response?.status === 429 ? retryAfterMs(e.response.headers?.['retry-after']) : null;
+      const wait =
+        e?.response?.status === 429 ? retryAfterMs(e.response.headers?.['retry-after']) : null;
       if (wait === null || !BRICKSET_PAGE.test(url)) throw e;
       console.warn(`Rate limited by ${new URL(url).host}, trying ${url} again in ${wait} ms`);
       await sleep(wait + 500);
@@ -1231,6 +1232,29 @@ export async function setDetailsViaBrowser(
   };
 }
 
+/**
+ * A set's theme alone, for GET /api/lego/:setNumber?themeOnly=true, which the page's backfill of
+ * the sets already added asks (LT.THEME-AUTO): one LEGO.com page and, only when that names none,
+ * one Brickset page. With a local browser the en-us LEGO.com page is read first (its names are
+ * the ones the app groups by); a plain request cannot read LEGO.com (403), so the website goes to
+ * Brickset alone and never to Gemini (a guess would be filed as if it were read). '' when no source
+ * names a theme.
+ */
+export async function scrapeSetTheme(
+  setNumber: string,
+  browserHtml: HtmlFetcher | null
+): Promise<string> {
+  if (browserHtml) {
+    const enHtml = await browserHtml(`https://www.lego.com/en-us/product/${setNumber}`);
+    const en = enHtml ? parseLegoProductPage(enHtml) : null;
+    if (en?.isProduct && en.theme) return en.theme;
+  }
+  const url = `https://brickset.com/sets/${setNumber}-1`;
+  const bsHtml =
+    (await axiosHtml(url, { timeout: 7000 })) ?? (browserHtml ? await browserHtml(url) : null);
+  return bsHtml ? parseBricksetSetPage(bsHtml).theme : '';
+}
+
 /** GET /api/minifigures/:setNumber with a local browser: Brickset by plain request, then through the browser. */
 export async function minifiguresViaBrowser(
   setNumber: string,
@@ -1276,7 +1300,7 @@ async function scrapeLegoInfo(
   setNumber: string,
   skipImage: boolean,
   fetchHtml: HtmlFetcher
-): Promise<{ result?: LegoInfo; name: string | null; image: string | null }> {
+): Promise<{ result?: LegoInfo; name: string | null; image: string | null; theme?: string }> {
   const url = `https://www.lego.com/hu-hu/product/${setNumber}`;
   let name: string | null = null;
   let image: string | null = null;
@@ -1331,7 +1355,10 @@ async function scrapeLegoInfo(
           Cookie: 'cs-setCountry=US; cs-setLanguage=en_US; cs-CountryRegion=US;',
         },
       });
-      const enName = enHtml ? parseLegoProductPage(enHtml).name : '';
+      const en = enHtml ? parseLegoProductPage(enHtml) : null;
+      const enName = en?.name ?? '';
+      // The en-us page's own theme, when Brickset gave none.
+      theme = theme || en?.theme || '';
       const finalName = enName || hu.name || `Lego Set ${setNumber}`;
       return {
         result: {
@@ -1343,10 +1370,11 @@ async function scrapeLegoInfo(
         },
         name,
         image,
+        theme,
       };
     }
   }
-  return { name, image };
+  return { name, image, theme };
 }
 
 /**
@@ -2054,6 +2082,17 @@ Return ONLY a JSON object mapping each set number to its image URL. Example form
         .json({ error: `Set info lookup failed: ${(e as Error)?.message || String(e)}` });
     };
 
+    // The theme alone, for a set already added (the page's backfill): no name, price or image.
+    if (req.query.themeOnly === 'true') {
+      try {
+        const theme = await scrapeSetTheme(setNumber, browserHtml);
+        if (theme) return res.json({ theme });
+        return res.status(404).json({ error: `No theme was found for set ${setNumber}.` });
+      } catch (e) {
+        return lookupFailed(e);
+      }
+    }
+
     // 1-3a. Desktop: LEGO.com in the local browser first, Brickset for gaps,
     // no AI (setDetailsViaBrowser).
     if (browserHtml) {
@@ -2087,6 +2126,7 @@ Return ONLY a JSON object mapping each set number to its image URL. Example form
     // The best name and image seen, for the fallback below.
     const fallbackName = info.name;
     const fallbackImage = info.image;
+    const fallbackTheme = info.theme ?? '';
 
     // 3b. Web: Gemini search.
     console.warn(
@@ -2095,7 +2135,13 @@ Return ONLY a JSON object mapping each set number to its image URL. Example form
     try {
       const imagePrompt = skipImage ? '' : 'and the main product image URL. ';
       const imageJsonFormat = skipImage ? '' : ', "imageUrl": "string"';
-      const prompt = `Search for Lego set ${setNumber}. ALWAYS find the official ENGLISH name, current HUF price, ${imagePrompt}If it's an unreleased set or not on lego.com, prioritize searching jaysbrickblog.com and brickfanatics.com to find information such as price (convert USD/EUR to HUF roughly), image, and release date. If you get the info from an unofficial source like jaysbrickblog or brickfanatics, set 'isTemporary' to true. Return ONLY a JSON object: { "name": "string", "priceHuf": 1234${imageJsonFormat}, "isTemporary": boolean, "releaseDate": "string | null" }.`;
+      // Last resort for the theme, after Brickset and LEGO.com could not be read (LT.THEME-AUTO):
+      // the name the official lego.com product page shows next to the set number, no subtheme.
+      const themePrompt = needTheme
+        ? 'and the LEGO theme the official lego.com product page lists it under (for example "Star Wars", "Technic", "Icons", "Ideas"; an empty string if you are not sure). '
+        : '';
+      const themeJsonFormat = needTheme ? ', "theme": "string"' : '';
+      const prompt = `Search for Lego set ${setNumber}. ALWAYS find the official ENGLISH name, current HUF price, ${imagePrompt}${themePrompt}If it's an unreleased set or not on lego.com, prioritize searching jaysbrickblog.com and brickfanatics.com to find information such as price (convert USD/EUR to HUF roughly), image, and release date. If you get the info from an unofficial source like jaysbrickblog or brickfanatics, set 'isTemporary' to true. Return ONLY a JSON object: { "name": "string", "priceHuf": 1234${imageJsonFormat}${themeJsonFormat}, "isTemporary": boolean, "releaseDate": "string | null" }.`;
 
       const text = await callGeminiWithFallback({
         prompt,
@@ -2107,6 +2153,8 @@ Return ONLY a JSON object mapping each set number to its image URL. Example form
       const json = extractJson(text);
       if (!json) throw new Error('Could not parse Gemini response');
       const data = JSON.parse(json);
+      // A theme a page was read for beats Gemini's.
+      const theme = needTheme ? fallbackTheme || canonicalTheme(data.theme) : '';
       res.json({
         name: data.name || fallbackName || `Lego Set ${setNumber}`,
         priceHuf: data.priceHuf,
@@ -2114,6 +2162,7 @@ Return ONLY a JSON object mapping each set number to its image URL. Example form
         url: legoUrlHuf,
         isTemporary: data.isTemporary || false,
         releaseDate: data.releaseDate || null,
+        ...(theme ? { theme } : {}),
       });
     } catch (fallbackError: any) {
       console.error('Gemini failed:', fallbackError);

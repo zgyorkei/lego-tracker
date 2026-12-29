@@ -26,7 +26,7 @@ describe('canonicalTheme', () => {
   });
 
   // LT.THEME-AUTO: LEGO.com's own page is a source now, and it writes its trademarks into the names.
-  it('leaves LEGO.com\'s trademark marks out', () => {
+  it("leaves LEGO.com's trademark marks out", () => {
     expect(canonicalTheme('Star Wars™')).toBe('Star Wars');
     expect(canonicalTheme('Technic™')).toBe('Technic');
     expect(canonicalTheme('LEGO® Icons')).toBe('Icons');
@@ -42,10 +42,12 @@ describe('canonicalTheme', () => {
     expect(canonicalTheme('Minifigures')).toBe('Minifigures');
     expect(canonicalTheme('LEGO Icons')).toBe('Icons');
     expect(canonicalTheme('Icons')).toBe('Icons');
-    expect(themeKey(canonicalTheme('MARVEL SUPER HEROES'))).toBe(themeKey(canonicalTheme('Marvel')));
+    expect(themeKey(canonicalTheme('MARVEL SUPER HEROES'))).toBe(
+      themeKey(canonicalTheme('Marvel'))
+    );
   });
 
-  it('merges LEGO.com\'s DC and Batman names like Brickset\'s', () => {
+  it("merges LEGO.com's DC and Batman names like Brickset's", () => {
     expect(canonicalTheme('Batman™')).toBe(THEME_DC_BATMAN);
     expect(canonicalTheme('DC')).toBe(THEME_DC_BATMAN);
     expect(canonicalTheme('Creator 3-in-1')).toBe(THEME_CREATOR_3IN1);

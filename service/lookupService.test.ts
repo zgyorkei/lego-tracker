@@ -158,6 +158,24 @@ describe('the lt-lookup routes', () => {
     expect(axiosGets).toEqual([]);
   });
 
+  it("answers a set's theme alone for the page's backfill (themeOnly): one LEGO.com page, then Brickset", async () => {
+    axiosGets.length = 0;
+    pages.mockClear();
+    const res = await fetch(`${base}/api/lego/31393?themeOnly=true`);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ theme: 'Creator 3-in-1' });
+    expect(pages.mock.calls.map((c) => c[0])).toEqual(['https://www.lego.com/en-us/product/31393']);
+    expect(axiosGets).toEqual(['https://brickset.com/sets/31393-1']);
+  });
+
+  it('answers 404 to a theme-only read when no source names a theme', async () => {
+    const res = await fetch(`${base}/api/lego/99999?themeOnly=true`);
+    expect(res.status).toBe(404);
+    expect((await res.json()).error).toMatch(/No theme was found for set 99999/);
+    const bad = await fetch(`${base}/api/lego/${encodeURIComponent('31393;x')}?themeOnly=true`);
+    expect(bad.status).toBe(400);
+  });
+
   it('reads the JSON body and checks it as the website does', async () => {
     const res = await fetch(`${base}/api/batch-images`, {
       method: 'POST',
