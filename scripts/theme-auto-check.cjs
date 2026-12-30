@@ -29,7 +29,9 @@ const check = (name, ok, detail = '') => {
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const updates = (page) => page.evaluate(() => window.__fake.updates.slice());
 
-async function open(browser, viewport, extra, offsite, lookups) {
+// `state.throttle` makes the theme-only route answer 429 (Brickset's Cloudflare throttle, the route's own
+// rate limit), so a phase can see the line that says the sources are busy and then let it through.
+async function open(browser, viewport, extra, offsite, lookups, state = { throttle: false }) {
   const context = await browser.newContext({ viewport, ...extra });
   const here = new URL(base).host;
   await context.route('**/*', (route) => {
@@ -38,6 +40,13 @@ async function open(browser, viewport, extra, offsite, lookups) {
       const number = decodeURIComponent(u.pathname.slice('/api/lego/'.length));
       const themeOnly = u.searchParams.get('themeOnly') === 'true';
       lookups.push(`${number}${themeOnly ? ' themeOnly' : ''}`);
+      if (themeOnly && state.throttle) {
+        return route.fulfill({
+          status: 429,
+          contentType: 'application/json',
+          body: '{"error":"Too many requests."}',
+        });
+      }
       if (themeOnly) {
         if (number === '21348') {
           return route.fulfill({ status: 200, contentType: 'application/json', body: '{"theme":"Ideas"}' });
@@ -80,6 +89,62 @@ async function open(browser, viewport, extra, offsite, lookups) {
   return { context, page, errors };
 }
 
+// LT.THEME.PHONE-MISSING: the theme sources answer 429. The fill used to stop with a console warning only
+// (invisible on a phone); now the line says the sources are busy, the filter is still there, and "Read
+// themes now" asks again once the route lets the reads through.
+async function throttledPhase(browser, label, viewport, extra, offsite) {
+  const lookups = [];
+  const state = { throttle: true };
+  const { context, page, errors } = await open(browser, viewport, extra, offsite, lookups, state);
+  const line = page.getByTestId('theme-backfill-line');
+  await page.locator('[data-testid="theme-backfill-line"][data-tone="problem"]').waitFor({ timeout: 30000 }).catch(() => {});
+  const text = await line.innerText().catch(() => '');
+  check(`${label}, 429: the line says the theme sources are busy`,
+    (await line.getAttribute('data-tone').catch(() => null)) === 'problem' && /busy/i.test(text), text);
+  check(`${label}, 429: it stopped at the first refusal (one read, no write)`,
+    lookups.filter((l) => l.endsWith('themeOnly')).length === 1 && (await updates(page)).length === 0, lookups.join(', '));
+  check(`${label}, 429: the filter is still there, with "No theme yet (2)"`,
+    (await page.getByRole('combobox', { name: 'Filter by theme' }).locator('option').allTextContents()).includes('No theme yet (2)'));
+  check(`${label}, 429: "Read themes now" is offered`,
+    (await page.getByRole('button', { name: 'Read themes now' }).count()) === 1);
+  state.throttle = false;
+  await page.getByRole('button', { name: 'Read themes now' }).click();
+  await page.getByRole('button', { name: 'Theme Ideas, change', exact: true }).waitFor({ timeout: 30000 }).catch(() => {});
+  check(`${label}, 429: after "Read themes now" the theme is filled in`,
+    (await page.getByRole('button', { name: 'Theme Ideas, change', exact: true }).count()) === 1);
+  await line.waitFor({ state: 'detached', timeout: 30000 }).catch(() => {});
+  check(`${label}, 429: the line goes once no set waits for a theme`, (await line.count()) === 0);
+  check(`${label}, 429: no page error`, errors.length === 0, errors.join(' | '));
+  await context.close();
+}
+
+// A write the Firestore rules refuse (the rules in the Firebase project older than the app): the line
+// names firestore.rules and the fill does not try set after set; after the rules are synced (here: the
+// harness stops refusing) "Read themes now" saves the theme.
+async function refusedPhase(browser, label, viewport, extra, offsite) {
+  const lookups = [];
+  const { context, page, errors } = await open(browser, viewport, extra, offsite, lookups);
+  await page.evaluate(() => {
+    window.__fake.refuse = true;
+  });
+  const line = page.getByTestId('theme-backfill-line');
+  await page.locator('[data-testid="theme-backfill-line"][data-tone="problem"]').waitFor({ timeout: 30000 }).catch(() => {});
+  const text = await line.innerText().catch(() => '');
+  check(`${label}, refused: the line names firestore.rules`, /firestore\.rules/.test(text), text);
+  await page.waitForTimeout(12000);
+  check(`${label}, refused: it did not go on to the next set (one read)`,
+    lookups.filter((l) => l.endsWith('themeOnly')).length === 1, lookups.join(', '));
+  await page.evaluate(() => {
+    window.__fake.refuse = false;
+  });
+  await page.getByRole('button', { name: 'Read themes now' }).click();
+  await page.getByRole('button', { name: 'Theme Ideas, change', exact: true }).waitFor({ timeout: 30000 }).catch(() => {});
+  check(`${label}, refused: once writes work, "Read themes now" saves the theme`,
+    (await page.getByRole('button', { name: 'Theme Ideas, change', exact: true }).count()) === 1);
+  check(`${label}, refused: no page error`, errors.length === 0, errors.join(' | '));
+  await context.close();
+}
+
 (async () => {
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
   const offsite = [];
@@ -95,6 +160,27 @@ async function open(browser, viewport, extra, offsite, lookups) {
     check(`${label}: before the backfill two sets show no theme and one shows its own`,
       (await chip('No theme yet, set one').count()) === 2 && (await chip('Theme My shelf, change').count()) === 1);
 
+    // LT.THEME.PHONE-MISSING: the filter shows before any theme was read, with "No theme yet (n)", and
+    // the line under the toolbar says the fill is under way.
+    const filter = page.getByRole('combobox', { name: 'Filter by theme' });
+    check(`${label}: the theme filter is there before any theme was read`, (await filter.count()) === 1);
+    const labels = await filter.locator('option').allTextContents();
+    check(`${label}: it lists All themes, the user's own theme and "No theme yet (2)"`,
+      same(labels, ['All themes', 'My shelf (1)', 'No theme yet (2)']), labels.join(' | '));
+    const line = page.getByTestId('theme-backfill-line');
+    check(`${label}: a line says the sets are waiting for a theme`,
+      (await line.count()) === 1 && /theme/i.test(await line.innerText()), await line.innerText().catch(() => ''));
+    await filter.selectOption({ label: 'No theme yet (2)' });
+    check(`${label}: "No theme yet" lists the two sets with none`,
+      (await page.getByRole('heading', { name: 'Dungeons and Dragons' }).count()) === 1 &&
+        (await page.getByRole('heading', { name: 'Unlisted' }).count()) === 1 &&
+        (await page.getByRole('heading', { name: 'Rivendell' }).count()) === 0);
+    await filter.selectOption({ label: 'My shelf (1)' });
+    check(`${label}: "My shelf" lists only the set filed there`,
+      (await page.getByRole('heading', { name: 'Rivendell' }).count()) === 1 &&
+        (await page.getByRole('heading', { name: 'Unlisted' }).count()) === 0);
+    await filter.selectOption({ label: 'All themes' });
+
     // The first read starts a few seconds after the page opens, the next one 5 s later.
     await chip('Theme Ideas, change').waitFor({ timeout: 30000 }).catch(() => {});
     check(`${label}: a set with no theme is filed under the theme the route names`, (await chip('Theme Ideas, change').count()) === 1);
@@ -104,6 +190,9 @@ async function open(browser, viewport, extra, offsite, lookups) {
       same(lookups.filter((l) => l.endsWith('themeOnly')), ['21348 themeOnly', '99999 themeOnly']), lookups.join(', '));
     check(`${label}: a set no source names a theme for stays without one`, (await chip('No theme yet, set one').count()) === 1);
     check(`${label}: the user's own theme is kept`, (await chip('Theme My shelf, change').count()) === 1);
+    const after = await filter.locator('option').allTextContents();
+    check(`${label}: the filter now lists Ideas and still "No theme yet (1)"`,
+      after.includes('Ideas (1)') && after.includes('No theme yet (1)'), after.join(' | '));
     const written = await updates(page);
     check(`${label}: one write of the theme alone, for the set that was found`,
       same(written, [{ id: 'set-a', updates: { theme: 'Ideas' } }]), JSON.stringify(written));
@@ -128,6 +217,9 @@ async function open(browser, viewport, extra, offsite, lookups) {
       same(lookups.filter((l) => l.endsWith('themeOnly')), []), lookups.join(', '));
     check(`${label}: no page error`, errors.length === 0, errors.join(' | '));
     await context.close();
+
+    await throttledPhase(browser, label, viewport, extra, offsite);
+    await refusedPhase(browser, label, viewport, extra, offsite);
   }
 
   check('nothing left the dev server', offsite.length === 0, offsite.join(', '));

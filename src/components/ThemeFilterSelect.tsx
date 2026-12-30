@@ -1,9 +1,4 @@
-import {
-  ALL_THEMES,
-  NO_THEME,
-  themeOptionLabel,
-  type ThemeSelectOptions,
-} from '../../lib/themes';
+import { ALL_THEMES, NO_THEME, themeOptionLabel, type ThemeSelectOptions } from '../../lib/themes';
 
 /**
  * LT.THEME-FILTER: narrows the sets list to one LEGO theme (the user's pick A, a select like the sort

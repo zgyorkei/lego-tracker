@@ -9,6 +9,9 @@ import { createRoot } from 'react-dom/client';
 import '../src/index.css';
 import { SetCard } from '../src/components/SetCard';
 import { useThemeBackfill } from '../src/hooks/useThemeBackfill';
+import { ThemeBackfillLineView } from '../src/components/ThemeBackfillLine';
+import { ThemeFilterSelect } from '../src/components/ThemeFilterSelect';
+import { ALL_THEMES, filterSetsByTheme, themeSelectOptions } from '../lib/themes';
 
 const KEY = 'themeAutoHarness.sets.v1';
 
@@ -41,7 +44,12 @@ const load = () => {
   return first;
 };
 
-const fake = { updates: [] as { id: string; updates: Record<string, unknown> }[] };
+// `refuse` makes every write of a theme fail the way Firestore's rules do (LT.THEME.PHONE-MISSING),
+// so the check can see the line that says why, flip it off and press "Read themes now".
+const fake = {
+  updates: [] as { id: string; updates: Record<string, unknown> }[],
+  refuse: false,
+};
 (window as unknown as { __fake: typeof fake }).__fake = fake;
 
 const getPriceHistory = async () => [];
@@ -50,7 +58,13 @@ const onDelete = () => {};
 
 function Page() {
   const [sets, setSets] = useState(load);
+  const [themeChoice, setThemeChoice] = useState(ALL_THEMES);
   const onUpdate = useCallback(async (id: string, updates: Record<string, unknown>) => {
+    if (fake.refuse) {
+      throw Object.assign(new Error('Missing or insufficient permissions.'), {
+        code: 'permission-denied',
+      });
+    }
     fake.updates.push({ id, updates });
     setSets((prev: Record<string, unknown>[]) => {
       const next = prev.map((s) => (s.id === id ? { ...s, ...updates } : s));
@@ -75,13 +89,23 @@ function Page() {
       localStorage.setItem(KEY, JSON.stringify(next));
       return next;
     });
-  useThemeBackfill(sets, onUpdate as never, true);
+  const backfill = useThemeBackfill(sets, onUpdate as never, true);
+  const shown = filterSetsByTheme(sets, themeChoice);
   return (
     <main className="p-3 flex flex-col gap-4 max-w-5xl mx-auto">
       <button type="button" onClick={addSet} className="self-start border rounded px-3 py-1">
         Add set 75192
       </button>
-      {sets.map((set: never) => (
+      <div className="flex flex-wrap items-center gap-3">
+        <ThemeFilterSelect
+          scopedCount={sets.length}
+          options={themeSelectOptions(sets, themeChoice)}
+          value={themeChoice}
+          onChange={setThemeChoice}
+        />
+      </div>
+      <ThemeBackfillLineView status={backfill.status} onStart={backfill.start} />
+      {shown.map((set: never) => (
         <SetCard
           key={(set as { id: string }).id}
           set={set}

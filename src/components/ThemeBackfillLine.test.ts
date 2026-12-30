@@ -41,7 +41,7 @@ describe('the theme fill line', () => {
 
   it('writes no dash', () => {
     for (const problem of ['throttled', 'offline', 'server', 'refused', 'save-failed'] as const) {
-      expect(render({ phase: 'stopped', problem })).not.toMatch(/[–—]/);
+      expect(render({ phase: 'stopped', problem })).not.toMatch(/[\u2013\u2014]/);
     }
   });
 });

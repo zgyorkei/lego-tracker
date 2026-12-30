@@ -440,7 +440,7 @@ describe('the line that says where the fill stands', () => {
       'save-failed',
       'unconfirmed',
     ] as const) {
-      expect(backfillProblemText(p)).not.toMatch(/[–—]/);
+      expect(backfillProblemText(p)).not.toMatch(/[\u2013\u2014]/);
     }
   });
 });

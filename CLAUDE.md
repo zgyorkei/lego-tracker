@@ -427,20 +427,45 @@ exclusive.
   has no theme (a hand-picked one is a theme, and the write re-checks the set as it is when the
   answer arrives, so a pick made meanwhile is never overwritten), its details were read
   (`hasFetchedLegoInfo` not false: the card's own effect reads those and takes the theme with
-  them) and the device's record (`bt.theme.tried.v1`) has no recent try: a set no source named a
+  them) and the device's record (`bt.theme.tried.v2`; the v1 key of an earlier build is removed,
+  `THEME_TRIED_OLD_KEYS`) has no recent try: a set no source named a
   theme for waits 7 days, a failed read 1 hour, and the batch stops at the first failed read or a
   write the server does not confirm in 10 s (offline, quota out). A found theme is one
   `{ theme }` update, no Firestore read. `scripts/theme-auto-check.cjs` (with
-  `theme-auto-harness.tsx`, the real card and hook over a fake account, Edge at phone and PC
-  sizes, the routes answered by the script; not in CI) checks it. The card's chip opens
+  `theme-auto-harness.tsx`, the real card, hook, line and select over a fake account, Edge at
+  phone and PC sizes, the routes answered by the script; not in CI) checks it, including a 429
+  and a refused write. The card's chip opens
   `ThemePicker` (a theme the collection uses, a typed one, or Automatic: `''`,
-  so the next lookup refills it); `themeUpdate` writes only a change. **The filter**
-  (`App.tsx`, `aria-label="Filter by theme"`, beside the sort select) lists the themes
+  so the next lookup refills it); `themeUpdate` writes only a change. **The fill says where it
+  is** (LT.THEME.PHONE-MISSING: on a phone the fill's failures were only a `console.warn`, so
+  "no theme" and "not tried yet" looked alike): the hook returns `{ status, start }`;
+  `ThemeBackfillLineView` (`src/components/ThemeBackfillLine.tsx`, after the toolbar, not in Demo
+  Mode, nothing when no set waits and nothing went wrong) shows "Reading themes: 3 of 41", "n sets
+  have no theme yet" or why it stopped (`BackfillProblem`: throttled, offline, server, refused,
+  save-failed, unconfirmed; words in `backfillProblemText`, `src/lib/themeBackfill.ts`), with
+  **Read themes now** (`start`: drops the failed-read records, clears a refusal, runs at once). A
+  refused or failed write (`saveProblem`: Firestore `permission-denied` is "refused", the rules in
+  the Firebase project older than `firestore.rules`, which is synced by hand and must allow
+  `theme`) stays stopped until the user presses the button, so it does not retry set after set.
+  **The filter**
+  (`ThemeFilterSelect`, `src/components/ThemeFilterSelect.tsx`, used in `App.tsx`,
+  `aria-label="Filter by theme"`, beside the sort select) lists the themes
   of the sets the status filter shows with their counts plus "No theme yet", and is
   one memo with the status filter and the sort (`filterSetsByTheme(statusSets,
   themeChoice)`); it narrows Update All like the status filter does;
-  `resolveThemeChoice` drops a theme no set carries any more. `src/themeWiring.test.ts`
-  reads `App.tsx` and `SetCard.tsx` for the wiring.
+  `resolveThemeChoice` drops a theme no set carries any more. **It shows whenever the list has a
+  set** (it used to wait for the first theme, so a collection whose themes were not read yet
+  showed no filter at all); with no theme yet it holds "All themes" and "No theme yet (n)", and
+  it stays while a theme is chosen, so the choice can be undone. The Deals view's own select
+  still waits for a theme. **A stale open copy offers Reload:** an installed phone app kept in
+  the recent apps keeps its old bundle for ever (the worker takes a deploy over at once, but only
+  a navigation loads it), so `useStaleBuild` (`src/hooks/useStaleBuild.ts`, pure parts in
+  `src/lib/staleBuild.ts`) asks `GET /api/version` when the page opens and each time it becomes
+  visible (at most once in 5 minutes, no timer) and `NewVersionBar` (top of `App`) offers
+  **Reload** when the commit differs (`compareBuilds`; a dev build never does). It never reloads
+  by itself. A copy older than this feature has no bar: it needs one close and reopen of the app.
+  `src/themeWiring.test.ts` and `src/themePhoneWiring.test.ts` read `App.tsx`,
+  `ThemeFilterSelect.tsx` and `SetCard.tsx` for the wiring.
 - **Deals is a view of its own with one rule** (LT.DEALS, the user's pick A from
   `docs/proposals/themes-deals/`). A planned set is a deal when its lowest tracked price
   (`getLowestPrices` limit 1, a live Clubcard price counts) is at least its percentage below

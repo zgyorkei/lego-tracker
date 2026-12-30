@@ -1543,7 +1543,6 @@ export default function App() {
                   value={themeChoice}
                   onChange={setThemeFilter}
                 />
-
               </div>
 
               <div className="flex flex-wrap items-center justify-end gap-4 shrink-0 sm:ml-auto mt-4 sm:mt-0 w-full sm:w-auto">

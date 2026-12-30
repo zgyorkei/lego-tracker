@@ -18,7 +18,7 @@ describe('the new version bar', () => {
     const html = renderToStaticMarkup(
       createElement(NewVersionBarView, { serverCommit: '7a6d511', onReload: () => {} })
     );
-    expect(html).not.toMatch(/[–—]/);
+    expect(html).not.toMatch(/[\u2013\u2014]/);
   });
 
   it('shows nothing until the server has said it runs a newer build (a dev build never does)', () => {
