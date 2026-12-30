@@ -9,19 +9,23 @@ import { collectThemes } from '../lib/themes';
 const app = readFileSync(new URL('./App.tsx', import.meta.url), 'utf8');
 const card = readFileSync(new URL('./components/SetCard.tsx', import.meta.url), 'utf8');
 const css = readFileSync(new URL('./index.css', import.meta.url), 'utf8');
+const filterSelect = readFileSync(
+  new URL('./components/ThemeFilterSelect.tsx', import.meta.url),
+  'utf8'
+);
 
 describe('the theme filter in the toolbar', () => {
-  it('is a select beside the sort one, with "All themes" first', () => {
-    expect(app).toMatch(
-      /aria-label="Sort sets by"[\s\S]*?<\/select>[\s\S]*?aria-label="Filter by theme"/
-    );
-    expect(app).toContain('<option value={ALL_THEMES}>All themes</option>');
+  it('is a select beside the sort one (ThemeFilterSelect), with "All themes" first', () => {
+    expect(app).toMatch(/aria-label="Sort sets by"[\s\S]*?<\/select>[\s\S]*?<ThemeFilterSelect/);
+    expect(filterSelect).toContain('aria-label="Filter by theme"');
+    expect(filterSelect).toContain('<option value={ALL_THEMES}>All themes</option>');
   });
 
   it('lists the themes of the status-filtered sets, with a "No theme yet" entry', () => {
     expect(app).toMatch(/themeSelectOptions\(statusSets, themeChoice\)/);
     expect(app).toMatch(/statusSets = useMemo\(\(\) => filterSetsByStatus\(activeSets, filter\)/);
-    expect(app).toMatch(/<option value=\{NO_THEME\}>No theme yet/);
+    expect(app).toMatch(/options=\{themeOptions\}/);
+    expect(filterSelect).toMatch(/<option value=\{NO_THEME\}>No theme yet/);
   });
 
   it('combines with the status filter and the sort, in one memo', () => {

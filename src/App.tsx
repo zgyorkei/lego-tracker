@@ -59,6 +59,9 @@ import {
 } from './data/googleWebSession';
 import type { DataBackend, SessionProvider } from './data/types';
 import { DataSourceBanner } from './components/DataSourceBanner';
+import { NewVersionBar } from './components/NewVersionBar';
+import { ThemeBackfillLineView } from './components/ThemeBackfillLine';
+import { ThemeFilterSelect } from './components/ThemeFilterSelect';
 import { classifyFirebaseError, isProblem, stepsFor, type Health } from './lib/dataHealth';
 import {
   FIRESTORE_PROBE_MS,
@@ -97,11 +100,9 @@ import { withSetDates } from './lib/setDates';
 import { compareSets } from './lib/sortSets';
 import {
   ALL_THEMES,
-  NO_THEME,
   collectThemes,
   filterSetsByTheme,
   resolveThemeChoice,
-  themeOptionLabel,
   themeSelectOptions,
 } from '../lib/themes';
 import { wantsTheme } from './lib/theme';
@@ -497,7 +498,12 @@ export default function App() {
   const activeSets = isDemoMode ? mockSets : retiring.sets;
   // LT.THEME-AUTO: a set that has no theme yet (added before it was read by itself, or whose lookup
   // failed) is filed under the one LEGO.com or Brickset names, a few at a time while the page is open.
-  useThemeBackfill(sets, updateSet, !isDemoMode && !loading && !setsError && user != null);
+  // It says where it is (the line under the toolbar), so a phone shows "reading" or why it stopped.
+  const themeBackfill = useThemeBackfill(
+    sets,
+    updateSet,
+    !isDemoMode && !loading && !setsError && user != null
+  );
   const magazines = useMagazines(isDemoMode, isDemoMode || user != null, openMagazines);
   const magazineBell = useMemo<MagazineBellEntry | undefined>(() => {
     if (magazines.unseen.length === 0) return undefined;
@@ -1294,6 +1300,8 @@ export default function App() {
 
   return (
     <div className="min-h-screen pb-20">
+      {/* An installed copy kept open (a phone's recent apps) keeps its old bundle until reloaded. */}
+      <NewVersionBar />
       {!isDemoMode && (
         <DataSourceBanner
           choice={choice}
@@ -1526,27 +1534,16 @@ export default function App() {
                 </select>
 
                 {/* LT.THEME-FILTER: narrows the list to one LEGO theme (user's pick A, a select
-                    like the sort one). Counts follow the status filter. Hidden while no set has
-                    a theme and none is chosen, so a collection not yet filled in shows no empty
-                    menu. */}
-                {(themeOptions.themes.length > 0 || themeChoice !== ALL_THEMES) && (
-                  <select
-                    aria-label="Filter by theme"
-                    value={themeChoice}
-                    onChange={(e) => setThemeFilter(e.target.value)}
-                    className="px-3 py-2 text-xs font-black uppercase rounded-lg border-2 border-black shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] bg-white cursor-pointer hover:bg-gray-50 focus:outline-none max-w-full max-md:flex-1 max-md:min-w-[9rem]"
-                  >
-                    <option value={ALL_THEMES}>All themes</option>
-                    {themeOptions.themes.map((t) => (
-                      <option key={t.theme} value={t.theme}>
-                        {themeOptionLabel(t)}
-                      </option>
-                    ))}
-                    {(themeOptions.withoutTheme > 0 || themeChoice === NO_THEME) && (
-                      <option value={NO_THEME}>No theme yet ({themeOptions.withoutTheme})</option>
-                    )}
-                  </select>
-                )}
+                    like the sort one), counts following the status filter. LT.THEME.PHONE-MISSING:
+                    it shows whenever the status-filtered list has a set, with "No theme yet (n)"
+                    while no theme has been read, so the feature is never invisible. */}
+                <ThemeFilterSelect
+                  scopedCount={statusSets.length}
+                  options={themeOptions}
+                  value={themeChoice}
+                  onChange={setThemeFilter}
+                />
+
               </div>
 
               <div className="flex flex-wrap items-center justify-end gap-4 shrink-0 sm:ml-auto mt-4 sm:mt-0 w-full sm:w-auto">
@@ -1636,6 +1633,9 @@ export default function App() {
                 )}
               </div>
             </div>
+            {!isDemoMode && (
+              <ThemeBackfillLineView status={themeBackfill.status} onStart={themeBackfill.start} />
+            )}
             {refreshServiceOn && (
               <ServiceRefreshPanel
                 service={refreshService}

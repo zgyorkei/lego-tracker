@@ -3,9 +3,14 @@ import type { LegoSet } from '../types';
 import {
   BACKFILL_BATCH,
   BACKFILL_GAP_MS,
+  IDLE_BACKFILL,
   RETRY_ERROR_MS,
   RETRY_NONE_MS,
   SAVE_WAIT_MS,
+  THEME_TRIED_KEY,
+  THEME_TRIED_OLD_KEYS,
+  backfillLine,
+  backfillProblemText,
   countThemeBackfill,
   pickThemeBackfill,
   pruneTried,
@@ -13,7 +18,10 @@ import {
   retryDue,
   runBackfillBatch,
   sanitizeTried,
+  saveProblem,
+  withoutErrors,
   type BackfillDeps,
+  type BackfillStatus,
   type ThemeRead,
   type TriedMap,
 } from './themeBackfill';
@@ -129,20 +137,43 @@ describe('one theme-only read', () => {
     expect(await readTheme('1', answer(200, { theme: 7 }))).toEqual({ kind: 'none' });
   });
 
-  it('takes a throttle, a server error and a network failure for an error', async () => {
-    expect(await readTheme('1', answer(429, {}))).toEqual({ kind: 'error' });
-    expect(await readTheme('1', answer(500, {}))).toEqual({ kind: 'error' });
+  it('takes a throttle, a server error and a network failure for an error, each with its reason', async () => {
+    expect(await readTheme('1', answer(429, {}))).toEqual({ kind: 'error', reason: 'throttled' });
+    expect(await readTheme('1', answer(500, {}))).toEqual({ kind: 'error', reason: 'server' });
     // 502 is the theme-only route's answer for a read it could not make (LT.THEME-AUTO.FIX2).
-    expect(await readTheme('1', answer(502, { error: 'x' }))).toEqual({ kind: 'error' });
-    expect(await readTheme('1', answer(503, {}))).toEqual({ kind: 'error' });
+    expect(await readTheme('1', answer(502, { error: 'x' }))).toEqual({
+      kind: 'error',
+      reason: 'server',
+    });
+    expect(await readTheme('1', answer(503, {}))).toEqual({ kind: 'error', reason: 'server' });
     expect(
       await readTheme(
         '1',
         vi.fn(async () => Promise.reject(new Error('offline')))
       )
-    ).toEqual({
-      kind: 'error',
-    });
+    ).toEqual({ kind: 'error', reason: 'offline' });
+  });
+});
+
+describe('the record key', () => {
+  it('is v2, so a record written before LT.THEME-AUTO.FIX2 (week-long "none" for throttled reads) is not read', () => {
+    expect(THEME_TRIED_KEY).toBe('bt.theme.tried.v2');
+    expect(THEME_TRIED_OLD_KEYS).toContain('bt.theme.tried.v1');
+    expect(THEME_TRIED_OLD_KEYS).not.toContain(THEME_TRIED_KEY);
+  });
+
+  it('"Read themes now" drops the failed reads and keeps the "none found" ones', () => {
+    const tried: TriedMap = {
+      a: { at: 1, outcome: 'error' },
+      b: { at: 2, outcome: 'none' },
+    };
+    expect(withoutErrors(tried)).toEqual({ b: { at: 2, outcome: 'none' } });
+    // The stored record is not changed.
+    expect(tried.a).toBeDefined();
+    // So a set whose read failed a minute ago is due again, one with "none" is not.
+    const sets = [mk('a'), mk('b')];
+    expect(pickThemeBackfill(sets, tried, 3).map((s) => s.id)).toEqual([]);
+    expect(pickThemeBackfill(sets, withoutErrors(tried), 3).map((s) => s.id)).toEqual(['a']);
   });
 });
 
@@ -246,13 +277,36 @@ describe('a batch', () => {
   it('stops at the first failed read (the next would meet the same wall) and remembers it for an hour', async () => {
     const t = setup([mk('s1'), mk('s2'), mk('s3')], {
       '1': { kind: 'found', theme: 'Icons' },
-      '2': { kind: 'error' },
+      '2': { kind: 'error', reason: 'throttled' },
     });
     const result = await runBackfillBatch(t.deps);
     expect(result.stopped).toBe('halted');
+    // The reason travels with the stop, for the line the page shows.
+    expect(result.problem).toBe('throttled');
     expect(t.reads).toEqual(['1', '2']);
     expect(result.tried).toEqual({ s2: { at: NOW, outcome: 'error' } });
     expect(result.filled).toBe(1);
+  });
+
+  it('names a refusal by the rules apart from another failed write', async () => {
+    const run = (error: unknown) =>
+      runBackfillBatch(
+        setup(
+          [mk('s1')],
+          { '1': { kind: 'found', theme: 'Icons' } },
+          {
+            save: vi.fn(async () => {
+              throw error;
+            }),
+          }
+        ).deps
+      );
+    expect((await run(Object.assign(new Error('x'), { code: 'permission-denied' }))).problem).toBe(
+      'refused'
+    );
+    expect((await run(new Error('boom'))).problem).toBe('save-failed');
+    expect(saveProblem({ code: 'unavailable' })).toBe('save-failed');
+    expect(saveProblem(null)).toBe('save-failed');
   });
 
   it('stops at a refused write, and at one the server does not confirm in time', async () => {
@@ -281,7 +335,12 @@ describe('a batch', () => {
     const result = await runBackfillBatch(hung.deps);
     // Offline or out of quota: the write is kept by Firestore's copy, the batch goes no further,
     // and the set is not asked again (its theme shows from the device's copy).
-    expect(result).toMatchObject({ filled: 1, stopped: 'halted', tried: {} });
+    expect(result).toMatchObject({
+      filled: 1,
+      stopped: 'halted',
+      problem: 'unconfirmed',
+      tried: {},
+    });
     expect(hung.reads).toEqual(['1']);
   });
 
@@ -315,5 +374,73 @@ describe('a batch', () => {
     const t = setup([mk('s1', { theme: 'Icons' })], {});
     expect(await runBackfillBatch(t.deps)).toMatchObject({ filled: 0, stopped: 'done' });
     expect(t.reads).toEqual([]);
+  });
+});
+
+describe('the line that says where the fill stands', () => {
+  const st = (over: Partial<BackfillStatus>): BackfillStatus => ({ ...IDLE_BACKFILL, ...over });
+
+  it('says nothing when no set waits for a theme and nothing went wrong', () => {
+    expect(backfillLine(IDLE_BACKFILL)).toBeNull();
+    expect(backfillLine(st({ phase: 'waiting', due: 0, total: 0 }))).toBeNull();
+  });
+
+  it('counts the sets dealt with while it reads: "Reading themes: 3 of 41"', () => {
+    expect(backfillLine(st({ phase: 'reading', due: 38, total: 41 }))).toEqual({
+      text: 'Reading themes: 3 of 41',
+      tone: 'info',
+      canStart: false,
+    });
+    // Between two batches it is waiting, and the button is there to skip the pause.
+    expect(backfillLine(st({ phase: 'waiting', due: 33, total: 41 }))).toMatchObject({
+      text: 'Reading themes: 8 of 41',
+      canStart: true,
+    });
+    // More sets arrived than the run began with: the total never falls below what is due.
+    expect(backfillLine(st({ phase: 'reading', due: 12, total: 5 }))?.text).toBe(
+      'Reading themes: 0 of 12'
+    );
+  });
+
+  it('says how many sets have no theme yet when idle, with the button', () => {
+    expect(backfillLine(st({ phase: 'idle', due: 1 }))).toEqual({
+      text: '1 set has no theme yet.',
+      tone: 'info',
+      canStart: true,
+    });
+    expect(backfillLine(st({ phase: 'idle', due: 5 }))?.text).toBe('5 sets have no theme yet.');
+  });
+
+  it('gives the reason it stopped, with the button, even when nothing is due any more', () => {
+    for (const problem of [
+      'throttled',
+      'offline',
+      'server',
+      'refused',
+      'save-failed',
+      'unconfirmed',
+    ] as const) {
+      const line = backfillLine(st({ phase: 'stopped', due: 0, problem }));
+      expect(line?.text).toBe(backfillProblemText(problem));
+      expect(line?.canStart).toBe(true);
+    }
+    expect(backfillLine(st({ phase: 'stopped', problem: 'refused' }))?.tone).toBe('problem');
+    // Kept on the device and sent later is not a failure.
+    expect(backfillLine(st({ phase: 'stopped', problem: 'unconfirmed' }))?.tone).toBe('info');
+  });
+
+  it('tells a refusal by the rules what to sync, and every sentence is free of dashes', () => {
+    expect(backfillProblemText('refused')).toContain('firestore.rules');
+    expect(backfillProblemText('refused')).toContain('theme');
+    for (const p of [
+      'throttled',
+      'offline',
+      'server',
+      'refused',
+      'save-failed',
+      'unconfirmed',
+    ] as const) {
+      expect(backfillProblemText(p)).not.toMatch(/[–—]/);
+    }
   });
 });

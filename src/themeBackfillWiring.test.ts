@@ -11,7 +11,7 @@ describe('the theme backfill in the page', () => {
   it('runs on the backend sets with useSets updateSet, never in Demo Mode, before the sets load or after a load error', () => {
     expect(app).toContain("import { useThemeBackfill } from './hooks/useThemeBackfill';");
     expect(app).toMatch(
-      /useThemeBackfill\(sets, updateSet, !isDemoMode && !loading && !setsError && user != null\)/
+      /useThemeBackfill\(\s*sets,\s*updateSet,\s*!isDemoMode && !loading && !setsError && user != null\s*\)/
     );
   });
 
@@ -31,8 +31,11 @@ describe('the theme backfill in the page', () => {
     expect(hook).not.toContain('setInterval');
     expect(hook).toContain("document.addEventListener('visibilitychange', onVisible)");
     expect(hook).toMatch(/document\.removeEventListener\('visibilitychange', onVisible\)/);
+    // The next batch is scheduled only while the page is visible and a set is still due
+    // (`dueNow` is countThemeBackfill over the sets as they are now).
     expect(hook).toMatch(
-      /countThemeBackfill\([\s\S]*?\) > 0\) \{\s*schedule\(BACKFILL_BATCH_PAUSE_MS\)/
+      /if \(!pageHidden\(\) && dueNow\(\) > 0\) schedule\(BACKFILL_BATCH_PAUSE_MS\)/
     );
+    expect(hook).toMatch(/const dueNow = \(\) =>\s*countThemeBackfill\(/);
   });
 });
