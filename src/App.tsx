@@ -115,6 +115,7 @@ import { DEMO_SETS, demoPriceHistory } from './demoData';
 import { readStoredString, readStoredJson, writeStored } from './lib/storage';
 import { usePriceSources } from './hooks/usePriceSources';
 import { lookupFetch } from './lib/platform';
+import { onPhoneDevice } from './lib/device';
 import { scraperFailureOf } from './lib/desktopWorker';
 import { firebaseAvailable } from './lib/firebase';
 import { firebaseConfig } from './lib/firebaseConfig';
@@ -341,13 +342,17 @@ export default function App() {
   } = useSets(user, backend);
   const [isDemoMode, setIsDemoMode] = useState(false);
   const [mockSets, setMockSets] = useState<LegoSet[]>(() => getMockSets());
+  // LT.PHONE.SERVICE-LINE-HIDE: a phone or a tablet never has the local service (it runs on a PC), so it is not
+  // looked for there and the strip about it, "not running on this PC", is not shown. By the device, never the
+  // window's width: the Chrome app in a narrow PC window keeps both (src/lib/device.ts).
+  const onPhone = useMemo(() => onPhoneDevice(), []);
   // The local service's 04:00 refresh (service/), which writes Firestore.
-  const refreshServiceOn = !isDemoMode && firebaseUser != null;
+  const refreshServiceOn = !isDemoMode && firebaseUser != null && !onPhone;
   const refreshService = useRefreshService(firebaseUser?.uid ?? null, refreshServiceOn);
   // The local service's lookup routes (src/lib/platform.ts): set details,
   // images and prices read with a real browser, no AI. Null when the
   // website's Gemini routes answer.
-  const localReader = useLocalBrowser(!isDemoMode && user != null);
+  const localReader = useLocalBrowser(!isDemoMode && user != null && !onPhone);
 
   // Cache sets whenever they change
   useEffect(() => {

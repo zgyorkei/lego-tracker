@@ -1,5 +1,6 @@
 import { Loader2, RefreshCcw, Server } from 'lucide-react';
 import type { RefreshServiceState } from '../hooks/useRefreshService';
+import { onPhoneDevice } from '../lib/device';
 import {
   PAGE_RUNNING_LINE,
   notHereLine,
@@ -28,13 +29,20 @@ export function ServiceRefreshPanel({
   service,
   uid,
   pageRefresh,
+  phone = onPhoneDevice(),
 }: {
   service: RefreshServiceState;
   uid: string | null;
   pageRefresh?: StripPageRefresh;
+  /**
+   * The page is open on a phone or a tablet (LT.PHONE.SERVICE-LINE-HIDE): such a device never has the local
+   * service, so the panel, which is all about the service on a PC, is not shown. Decided by the device
+   * (`onPhoneDevice`), never by the window's width.
+   */
+  phone?: boolean;
 }) {
   const { view, status, error, starting } = service;
-  if (!view) return null;
+  if (phone || !view) return null;
 
   if (view.kind !== 'here') {
     return (

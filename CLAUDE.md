@@ -711,6 +711,23 @@ the sets. `server.ts` and `vercel.json` already send every path to `index.html`.
   rules. A fixed-id 04:00 request it claims (another PC's, or an old desktop
   app's) is recorded as the day's run. The heartbeat cannot say which one is online, so the
   website's hand-off messages say "on your PC".
+- **A phone or a tablet never has the local service, so the page does not look for it or talk
+  about it there** (LT.PHONE.SERVICE-LINE-HIDE; the user: "the local service is not running on this
+  PC text should not be shown on the mobile"). One pure rule, `isPhoneDevice` (`src/lib/device.ts`,
+  `onPhoneDevice` reads the browser): Chromium's `userAgentData.mobile`, a mobile user agent
+  (Android, iPhone, iPad, iPod, "Mobi"), an iPad that sends the Mac agent (`MacIntel` with touch
+  points), or a touch-only device (`pointer: coarse` and no `any-pointer: fine`) that is not a
+  Windows or ChromeOS agent. **By the device, never the window's width**: the Chrome app on a PC in
+  a narrow window keeps the text (it acts exactly like the desktop app did), and so does a Windows
+  tablet with no mouse, which can run the service. On a phone `App` keeps `refreshServiceOn` and
+  `useLocalBrowser`'s watch off (no health check of 127.0.0.1 every minute, which a phone could
+  only answer with its own address), and the two components say nothing by themselves through their
+  `phone` prop (default `onPhoneDevice()`): `ServiceRefreshPanel` returns nothing (its
+  `notHereLine`, "not running on this PC"), and `TeachSourcePanel` returns nothing (its Gemini note
+  and its "The local service is not running on this PC" error both name the PC). A PC keeps every
+  line as before. Specs: `device.test.ts`, `ServiceRefreshPanel.test.ts`,
+  `TeachSourcePanel.test.ts`, `phoneServiceWiring.test.ts` (reads `App.tsx`). A new line about the
+  local service or "this PC" needs the same check, not a width breakpoint.
 - **The website is an installable app (PWA), on pwa-kit** (`C:/git_personal/pwa-kit`,
   linked as `file:../pwa-kit`): `pwa.config.ts` states the manifest and the
   three quick actions the user picked (Track a set, Log a purchase, Refresh

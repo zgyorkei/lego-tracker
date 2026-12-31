@@ -4,6 +4,7 @@ import type { PriceSource } from '../types';
 import type { ScrapeRecipe } from '../../lib/scrapeRecipe';
 import type { TeachResult } from '../../lib/teachSource';
 import { scrapingStatus } from '../lib/priceSources';
+import { onPhoneDevice } from '../lib/device';
 import { localBrowserUrl } from '../lib/platform';
 
 interface TeachSourcePanelProps {
@@ -13,6 +14,12 @@ interface TeachSourcePanelProps {
   onSave: (recipe: ScrapeRecipe) => void;
   /** The local service has no GEMINI_API_KEY: a note instead of the Teach button. */
   geminiMissing?: boolean;
+  /**
+   * The page is open on a phone or a tablet (LT.PHONE.SERVICE-LINE-HIDE): teaching needs the local service on a PC,
+   * which such a device never has, so nothing is shown (neither the button, the Gemini note nor "the local service
+   * is not running on this PC"). Decided by the device (`onPhoneDevice`), never by the window's width.
+   */
+  phone?: boolean;
 }
 
 export const GEMINI_MISSING_NOTE =
@@ -37,6 +44,7 @@ export function TeachSourcePanel({
   sampleSetNumbers,
   onSave,
   geminiMissing = false,
+  phone = onPhoneDevice(),
 }: TeachSourcePanelProps) {
   const [running, setRunning] = useState(false);
   const [result, setResult] = useState<TeachResult | null>(null);
@@ -78,6 +86,8 @@ export function TeachSourcePanel({
       setRunning(false);
     }
   };
+
+  if (phone) return null;
 
   if (geminiMissing)
     return (

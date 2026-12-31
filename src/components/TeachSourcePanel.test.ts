@@ -12,13 +12,14 @@ const source = {
   color: '#123456',
 } as PriceSource;
 
-const render = (geminiMissing?: boolean) =>
+const render = (geminiMissing?: boolean, phone?: boolean) =>
   renderToStaticMarkup(
     createElement(TeachSourcePanel, {
       source,
       sampleSetNumbers: ['31393'],
       onSave: () => {},
       geminiMissing,
+      phone,
     })
   );
 
@@ -35,5 +36,16 @@ describe('the Teach panel', () => {
     expect(html).toContain('Not taught yet');
     expect(html).not.toContain('<button');
     expect(html).not.toContain('<input');
+  });
+
+  it('shows nothing on a phone or a tablet: it has no local service to teach with (LT.PHONE.SERVICE-LINE-HIDE)', () => {
+    expect(render(false, true)).toBe('');
+    // Not the Gemini note either: it names "this PC".
+    expect(render(true, true)).toBe('');
+  });
+
+  it('keeps the button and the note on a PC (a node run, told or not, is not a phone)', () => {
+    expect(render(false, false)).toContain('>Teach</button>');
+    expect(render(true, false)).toContain(GEMINI_MISSING_NOTE);
   });
 });

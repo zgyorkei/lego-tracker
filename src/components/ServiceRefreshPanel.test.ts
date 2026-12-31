@@ -175,6 +175,37 @@ describe('the Refresh panel', () => {
   });
 });
 
+describe('the strip on a phone (LT.PHONE.SERVICE-LINE-HIDE)', () => {
+  const renderOn = (phone: boolean, state: Partial<RefreshServiceState>) =>
+    renderToStaticMarkup(
+      createElement(ServiceRefreshPanel, { service: service(state), uid: 'u1', phone })
+    );
+
+  it('shows nothing on a phone or a tablet, whichever way the service answered', () => {
+    for (const view of [
+      { kind: 'absent' },
+      { kind: 'standby', state: null },
+      { kind: 'standby', state: 'failed' },
+      { kind: 'here' },
+    ] as const) {
+      expect(renderOn(true, { view, status: null })).toBe('');
+    }
+  });
+
+  it('keeps the line on a PC, in a window of any width (the device decides, not the width)', () => {
+    const absent = renderOn(false, { view: { kind: 'absent' }, status: null });
+    expect(absent).toContain('The local service is not running on this PC');
+    expect(absent).toContain('role="status"');
+    // The panel itself has no width rule: no responsive class hides it.
+    expect(absent).not.toMatch(/class="(?:[^"]*\s)?(?:hidden|max-[a-z]+:|[a-z]+:hidden)/);
+    expect(renderOn(false, { status: status({ lastRun }) })).toContain('Refresh now');
+  });
+
+  it('takes the device from the browser when it is not told: a node run is a PC', () => {
+    expect(render({ view: { kind: 'absent' }, status: null })).toContain('not running on this PC');
+  });
+});
+
 describe('Refresh now takes the same path as Update All (LT.REFRESH-STRIP.429)', () => {
   it('runs the page path, not the service, when the page has planned sets', () => {
     const refreshNow = vi.fn(async () => {});
