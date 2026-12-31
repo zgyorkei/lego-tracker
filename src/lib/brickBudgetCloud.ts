@@ -148,26 +148,42 @@ export interface CloudMagazines {
   error?: string | null;
 }
 
+/** The words for a listener that failed: a refusal says whose rules, anything else is a plain failure. */
+export function cloudFailureText(err: unknown): string {
+  return (err as { code?: unknown } | null)?.code === 'permission-denied'
+    ? "This account cannot read BrickBudget's magazines."
+    : "Could not read BrickBudget's magazines.";
+}
+
+/**
+ * What a magazines snapshot tells the view. An empty answer from the browser's own cache is not "no magazines": the
+ * memory cache holds nothing yet, and Firestore raises exactly that when the device is offline (a phone out of
+ * coverage), so it is reported as a failed read, and the server's answer replaces it when it arrives.
+ */
+export function issuesPart(snap: {
+  docs: { id: string; data(): unknown }[];
+  metadata: { fromCache: boolean };
+}): CloudMagazines {
+  if (snap.metadata.fromCache && snap.docs.length === 0)
+    return { error: "Could not reach BrickBudget. Check the connection and try again." };
+  return {
+    issues: readCloudIssues(snap.docs.map((d) => ({ id: d.id, data: d.data() }))),
+    error: null,
+  };
+}
+
 /** Listens to the account's magazines and new-issue list, read-only. */
 export function watchCloudMagazines(
   uid: string,
   onChange: (part: CloudMagazines) => void
 ): () => void {
   const store = cloudDb();
-  const failed = (err: unknown) =>
-    onChange({
-      error:
-        (err as { code?: unknown } | null)?.code === 'permission-denied'
-          ? "This account cannot read BrickBudget's magazines."
-          : "Could not read BrickBudget's magazines.",
-    });
+  const failed = (err: unknown) => onChange({ error: cloudFailureText(err) });
+  // Metadata changes too: the empty answer from the cache and the server's own answer can hold the same documents.
   const stopIssues = onSnapshot(
     collection(store, 'users', uid, 'magazines'),
-    (snap) =>
-      onChange({
-        issues: readCloudIssues(snap.docs.map((d) => ({ id: d.id, data: d.data() }))),
-        error: null,
-      }),
+    { includeMetadataChanges: true },
+    (snap) => onChange(issuesPart(snap)),
     failed
   );
   const stopNews = onSnapshot(

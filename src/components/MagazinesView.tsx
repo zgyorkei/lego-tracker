@@ -21,6 +21,8 @@ import {
   type Shelf,
 } from '../lib/magazines';
 import type { MagazinesState } from '../hooks/useMagazines';
+import { onPhoneDevice } from '../lib/device';
+import { emptyMagazinesNote } from '../lib/magazineSource';
 
 // LT.MAGAZINES.MAKE: the Magazines view, the user's final pick of 17 Dec 2026: design D only
 // (docs/design/magazines/d.html), its own view from the header's Magazines button, one shelf per series, a spine per
@@ -352,10 +354,18 @@ interface ViewProps {
   exchangeRates: ExchangeRates;
   /** Back to the set grid. */
   onBack(): void;
+  /** A phone or a tablet (default: this device): it has no local service, so an empty list is worded for it. */
+  phone?: boolean;
 }
 
 /** The Magazines view, in place of the set grid while it is open. */
-export function MagazinesView({ magazines, displayCurrency, exchangeRates, onBack }: ViewProps) {
+export function MagazinesView({
+  magazines,
+  displayCurrency,
+  exchangeRates,
+  onBack,
+  phone = onPhoneDevice(),
+}: ViewProps) {
   const { source, issues, unseen, readAt, markSeen, cloud, notices } = magazines;
   // The new marks this visit showed stay on their spines while it lasts; the bell forgets them at once.
   const [shownNew, setShownNew] = useState<string[]>(unseen);
@@ -422,20 +432,27 @@ export function MagazinesView({ magazines, displayCurrency, exchangeRates, onBac
     const all = brickBudgetLink('all');
     const canConnect =
       source === 'none' && (cloud.state === 'signed-out' || cloud.state === 'connecting');
-    const text =
-      source === 'service'
-        ? 'BrickBudget on this PC has not read the magazines yet. Its first read lists them here.'
-        : source === 'cloud'
-          ? "BrickBudget's synced copy has no magazines yet."
-          : canConnect
-            ? 'The magazines are read on your PC. Connect BrickBudget to see its synced copy here, read-only.'
-            : 'The magazines are read on your PC, and this device has no copy of them.';
+    // Connected (and so something to undo): the wrong Google account is the usual reason for an empty copy.
+    const canDisconnect = (source === 'none' || source === 'cloud') && cloud.state === 'connected';
+    // LT.PHONE.MAGAZINES-EMPTY: each reason for an empty list in its own words (a phone is told what to do).
+    const note = emptyMagazinesNote({ source, cloudState: cloud.state, phone });
     return (
       <section aria-label="Magazines" data-magazines-source={source}>
         {back}
         {title}
-        <div className="px-4 py-6 sm:py-7 text-center border-4 border-dashed border-gray-300 rounded-lg bg-white/60 text-gray-500 font-extrabold">
-          <p className="m-0 mb-3">{text}</p>
+        <div
+          data-magazines-empty={cloud.state}
+          className="px-4 py-6 sm:py-7 text-center border-4 border-dashed border-gray-300 rounded-lg bg-white/60 text-gray-500 font-extrabold"
+        >
+          <p className="m-0 mb-3">{note.text}</p>
+          {note.setting && (
+            <p className="m-0 mb-3 text-xs font-bold break-all">
+              <code data-magazines-setting="">{note.setting}</code>
+            </p>
+          )}
+          {canDisconnect && cloud.account && (
+            <p className="m-0 mb-3 text-xs font-bold">Connected as {cloud.account}.</p>
+          )}
           <div className="flex flex-wrap items-center justify-center gap-4">
             {canConnect && (
               <button
@@ -445,6 +462,11 @@ export function MagazinesView({ magazines, displayCurrency, exchangeRates, onBac
                 className={plainButton}
               >
                 {cloud.state === 'connecting' ? 'Connecting...' : 'Connect BrickBudget'}
+              </button>
+            )}
+            {canDisconnect && (
+              <button type="button" onClick={cloud.disconnect} className={plainButton}>
+                Disconnect
               </button>
             )}
             {all && (

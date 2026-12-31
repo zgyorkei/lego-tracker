@@ -20,6 +20,8 @@ import {
   watchCloudMagazines,
   type CloudAccount,
 } from '../lib/brickBudgetCloud';
+import { onPhoneDevice } from '../lib/device';
+import { pickMagazineSource, type CloudState, type MagazineSource } from '../lib/magazineSource';
 import {
   noticePermission,
   requestNoticePermission,
@@ -35,17 +37,7 @@ const NOTIFIED_KEY = 'bt.magazines.notified.v1';
 /** The address a notice's tap opens (`open=magazines`, src/lib/quickAction.ts). */
 export const MAGAZINES_PATH = '/?open=magazines';
 
-/**
- * Where the list comes from: this PC's bt-magazines (`service`), BrickBudget's synced copy (`cloud`, the phone),
- * Demo Mode's made-up issues (`demo`), nowhere on this device (`none`), or still asking.
- */
-export type MagazineSource = 'checking' | 'service' | 'cloud' | 'demo' | 'none';
-
-/**
- * The synced copy's connection: not set up in this build (`off`), being looked up, nobody connected, the sign-in
- * popup open, or connected.
- */
-export type CloudState = 'off' | 'checking' | 'signed-out' | 'connecting' | 'connected';
+export type { CloudState, MagazineSource };
 
 export interface MagazinesState {
   source: MagazineSource;
@@ -90,22 +82,26 @@ export function useMagazines(
   const [asked, setAsked] = useState(false);
   const [demoUnseen, setDemoUnseen] = useState<string[]>(DEMO_MAGAZINES.unseen);
   const loadingRef = useRef(false);
+  // A phone or a tablet never has the service (LT.PHONE.SERVICE-LINE-HIDE): it is not asked, so the synced copy is the
+  // list at once, with no 4 s wait on 127.0.0.1 (the phone's own address) and no local-network prompt.
+  const [phone] = useState(onPhoneDevice);
 
   const load = useCallback(async () => {
     if (loadingRef.current) return;
     loadingRef.current = true;
     try {
-      setCatalog(await fetchMagazineCatalog());
+      setCatalog(phone ? null : await fetchMagazineCatalog());
     } finally {
       loadingRef.current = false;
       setAsked(true);
     }
-  }, []);
+  }, [phone]);
 
   // This PC's service: on start, when the page shows again, and every few minutes (hidden too, for the notices).
   useEffect(() => {
     if (!active || isDemoMode) return;
     void load();
+    if (phone) return;
     const timer = setInterval(() => void load(), POLL_MS);
     const onShow = () => {
       if (document.visibilityState === 'visible') void load();
@@ -115,7 +111,7 @@ export function useMagazines(
       clearInterval(timer);
       document.removeEventListener('visibilitychange', onShow);
     };
-  }, [active, isDemoMode, load]);
+  }, [active, isDemoMode, load, phone]);
 
   // BrickBudget's synced copy, once this device has no service to ask and the build knows BrickBudget's project.
   const useCloud = active && !isDemoMode && asked && catalog === null && BRICKBUDGET_CLOUD !== null;
@@ -138,6 +134,7 @@ export function useMagazines(
         setAccount(a);
         setCloudIssues(null);
         setCloudNew([]);
+        setCloudError(null);
         if (!a) {
           setCloudState('signed-out');
           return;
@@ -175,13 +172,15 @@ export function useMagazines(
     void disconnectBrickBudget();
   }, []);
 
-  let source: MagazineSource;
-  if (isDemoMode) source = 'demo';
-  else if (catalog) source = 'service';
-  else if (!asked) source = 'checking';
-  else if (!useCloud) source = 'none';
-  else if (cloudState === 'connected') source = cloudIssues ? 'cloud' : 'checking';
-  else source = cloudState === 'checking' ? 'checking' : 'none';
+  const source: MagazineSource = pickMagazineSource({
+    demo: isDemoMode,
+    hasCatalog: catalog !== null,
+    asked,
+    useCloud,
+    cloudState,
+    hasCloudIssues: cloudIssues !== null,
+    cloudFailed: cloudError !== null,
+  });
 
   const issues = useMemo(() => {
     if (source === 'demo') return DEMO_MAGAZINES.issues;
