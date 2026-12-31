@@ -68,7 +68,19 @@ import {
   isMinifigureSeries,
   wantsFigures,
 } from '../lib/minifigureSeries';
-import type { DelegateOutcome } from '../lib/desktopWorker';
+import { reportOfOutcome } from '../lib/desktopWorker';
+import type { DelegateOutcome, RelayReport } from '../lib/desktopWorker';
+import {
+  detailsRoute,
+  failedRoute,
+  lookupNote,
+  pricesRoute,
+  serverErrorOf,
+  type LookupNote,
+  type RouteResult,
+  type RouteVia,
+} from '../lib/lookupFeedback';
+import { LookupNoteView } from './LookupNoteLine';
 
 // Lazy so recharts (~350 kB with its d3 deps) is only fetched when a user
 // actually opens the price-history panel.
@@ -135,8 +147,13 @@ interface SetCardProps {
    * Website only: hands a refresh to the desktop app (useDesktopWorker).
    * "done" means it did the work and the results arrive through the sets
    * subscription; anything else means fall back to the web (Gemini) route.
+   * A report (LT.PHONE.LOOKUP-FEEDBACK) also says why it was not done and what
+   * the PC found; a bare outcome (the Drive mailbox's) says only which.
    */
-  delegateRefresh?: (kind: 'details' | 'prices', setIds: string[]) => Promise<DelegateOutcome>;
+  delegateRefresh?: (
+    kind: 'details' | 'prices',
+    setIds: string[]
+  ) => Promise<DelegateOutcome | RelayReport>;
 }
 
 // A default that keeps its identity between renders (a fresh [] each time would defeat React.memo).
@@ -285,6 +302,9 @@ const SetCardComponent: React.FC<SetCardProps> = ({
 
   const [loadingLegoInfo, setLoadingLegoInfo] = useState(false);
   const [loadingLegoPrice, setLoadingLegoPrice] = useState(false);
+  // LT.PHONE.LOOKUP-FEEDBACK: how the last lookup of this card ended (the PC found data, found nothing, the website
+  // was used instead and why, or it failed). Kept until dismissed or the next lookup starts.
+  const [lookupResult, setLookupResult] = useState<LookupNote | null>(null);
 
   const [showOrderDialog, setShowOrderDialog] = useState(false);
   const [orderPrice, setOrderPrice] = useState('');
@@ -497,18 +517,27 @@ const SetCardComponent: React.FC<SetCardProps> = ({
       });
     }
 
+    // A new lookup clears the last one's note (LT.PHONE.LOOKUP-FEEDBACK).
+    setLookupResult(null);
+
     // Website: the desktop app (or the local service) looks the set up with its
     // own browser when it runs; the details arrive through the sets subscription.
+    let relay: RelayReport | null = null;
     if (delegateRefresh) {
       onStatusUpdate?.({ setId: set.setNumber, message: 'Looking up the set on your PC' });
-      if ((await delegateRefresh('details', [set.id])) === 'done') {
+      relay = reportOfOutcome(await delegateRefresh('details', [set.id]));
+      if (relay.outcome === 'done') {
         if (updateInfo) setLoadingLegoInfo(false);
         if (updatePrice) setLoadingLegoPrice(false);
         onStatusUpdate?.(null);
+        setLookupResult(lookupNote({ kind: 'details', setNumber: set.setNumber, relay }));
         return;
       }
     }
 
+    // How the route that ran here (the website's, or this PC's local browser) ended, for the card's note.
+    const via: RouteVia = hasLocalBrowser() ? 'local-browser' : 'website';
+    let route: RouteResult | null = null;
     try {
       const shouldSkipImage = !updateInfo;
 
@@ -519,10 +548,15 @@ const SetCardComponent: React.FC<SetCardProps> = ({
         `/api/lego/${set.setNumber}?skipImage=${shouldSkipImage}${skipTheme ? '&skipTheme=true' : ''}`
       );
       if (res.status === 429) {
+        route = failedRoute(429, null, via);
         throw new Error('Rate limit exceeded (429)');
       }
-      if (!res.ok) throw new Error('API error');
+      if (!res.ok) {
+        route = failedRoute(res.status, await serverErrorOf(res), via);
+        throw new Error('API error');
+      }
       const data = await res.json();
+      route = detailsRoute(data, set.setNumber, via);
 
       const updates: Partial<LegoSet> = {};
 
@@ -566,6 +600,8 @@ const SetCardComponent: React.FC<SetCardProps> = ({
 
       onUpdate(set.id, updates);
     } catch (e) {
+      // No answer from the route at all (offline, the server unreachable, an answer that is not JSON).
+      route ??= failedRoute(null, null, via);
       const updates: Partial<LegoSet> = {};
       if (updateInfo) {
         updates.hasFetchedLegoInfo = true;
@@ -579,6 +615,7 @@ const SetCardComponent: React.FC<SetCardProps> = ({
       if (updateInfo) setLoadingLegoInfo(false);
       if (updatePrice) setLoadingLegoPrice(false);
       if (onStatusUpdate) onStatusUpdate(null);
+      setLookupResult(lookupNote({ kind: 'details', setNumber: set.setNumber, relay, route }));
     }
   };
 
@@ -598,21 +635,29 @@ const SetCardComponent: React.FC<SetCardProps> = ({
       });
     }
 
+    // A new lookup clears the last one's note (LT.PHONE.LOOKUP-FEEDBACK).
+    setLookupResult(null);
+
     // Website: the local service reads the shops with its own browser when it
     // runs (no AI); prices and history arrive through the sets subscription.
+    let relay: RelayReport | null = null;
     if (delegateRefresh) {
       onStatusUpdate?.({
         setId: set.setNumber,
         message: 'Reading market prices on your PC',
       });
-      if ((await delegateRefresh('prices', [set.id])) === 'done') {
+      relay = reportOfOutcome(await delegateRefresh('prices', [set.id]));
+      if (relay.outcome === 'done') {
         setLoadingMarketPrices(false);
         onStatusUpdate?.(null);
+        setLookupResult(lookupNote({ kind: 'prices', setNumber: set.setNumber, relay }));
         return;
       }
       onStatusUpdate?.({ setId: set.setNumber, message: 'Fetching Market Price using Gemini' });
     }
 
+    const via: RouteVia = hasLocalBrowser() ? 'local-browser' : 'website';
+    let route: RouteResult | null = null;
     try {
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
       const res = await lookupFetch(`/api/prices/${set.setNumber}`, {
@@ -621,11 +666,16 @@ const SetCardComponent: React.FC<SetCardProps> = ({
         body: JSON.stringify({ sources: priceSources }),
       });
       if (res.status === 429) {
+        route = failedRoute(429, null, via);
         throw new Error('Rate limit exceeded (429)');
       }
-      if (!res.ok) throw new Error('API error');
+      if (!res.ok) {
+        route = failedRoute(res.status, await serverErrorOf(res), via);
+        throw new Error('API error');
+      }
 
       const data = await res.json();
+      route = pricesRoute(data, priceSources.length, via);
 
       onUpdate(set.id, {
         marketPrices: keepDesktopOnlyQuotes(set.marketPrices, data, priceSources),
@@ -647,6 +697,7 @@ const SetCardComponent: React.FC<SetCardProps> = ({
         });
       }
     } catch (e) {
+      route ??= failedRoute(null, null, via);
       onUpdate(set.id, {
         marketPrices: { ...(set.marketPrices || {}), error: true } as any,
         lastPricesRefreshTime: Date.now(),
@@ -654,6 +705,7 @@ const SetCardComponent: React.FC<SetCardProps> = ({
     } finally {
       setLoadingMarketPrices(false);
       if (onStatusUpdate) onStatusUpdate(null);
+      setLookupResult(lookupNote({ kind: 'prices', setNumber: set.setNumber, relay, route }));
     }
   };
 
@@ -970,6 +1022,10 @@ const SetCardComponent: React.FC<SetCardProps> = ({
                           </button>
                         </div>
                       </div>
+                      {/* LT.PHONE.LOOKUP-FEEDBACK: how the last lookup ended, until dismissed or the next one. */}
+                      {lookupResult && (
+                        <LookupNoteView note={lookupResult} onDismiss={() => setLookupResult(null)} />
+                      )}
                     </div>
 
                     <div className="mt-4 pt-4 border-t border-gray-100 flex justify-between items-center">

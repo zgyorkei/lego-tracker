@@ -29,6 +29,7 @@ import {
   dailyJobId,
   isDesktopOnline as jobDesktopOnline,
   newJob,
+  newJobId,
   outcomeFor as jobOutcomeFor,
   shouldClaim as jobShouldClaim,
   stalePendingMs,
@@ -95,6 +96,49 @@ export interface RefreshRequest {
   claimedAt?: string;
   finishedAt?: string;
   error?: string;
+  /**
+   * What a finished run found (LT.PHONE.LOOKUP-FEEDBACK), written by the service beside `done`. Only the
+   * service writes it, and nothing updates a finished request afterwards (the website deletes it), so the
+   * rules' `hasOnly` list needs no entry for it; a request finished by an older service has none.
+   */
+  result?: RequestResult;
+}
+
+/**
+ * What a run of a request found, per set it named (service/refresh.ts): a lookup that ended "done" can still have
+ * found nothing, and the page says which. `found` + `nothing` + `failed` is at most `sets` (a set deleted while the
+ * run was on is in none of them).
+ */
+export interface RequestResult {
+  /** Sets of the account the request named. */
+  sets: number;
+  /** Sets the run found something to save for (details: a price and the rest; prices: a shop with a price). */
+  found: number;
+  /** Sets it read properly and found nothing for. */
+  nothing: number;
+  /** Sets it could not read (the page or shop failed). */
+  failed: number;
+  /** Prices only: the shops with a price, added over the sets, and the shops asked for each set. */
+  quotes?: number;
+  sources?: number;
+}
+
+const wholeCount = (v: unknown): v is number =>
+  typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 100_000;
+
+/** A request's `result` as the page may trust it: every count a whole number, else none. */
+export function readRequestResult(raw: unknown): RequestResult | undefined {
+  if (typeof raw !== 'object' || raw === null) return undefined;
+  const r = raw as Record<string, unknown>;
+  if (!wholeCount(r.sets) || !wholeCount(r.found) || !wholeCount(r.nothing) || !wholeCount(r.failed))
+    return undefined;
+  return {
+    sets: r.sets,
+    found: r.found,
+    nothing: r.nothing,
+    failed: r.failed,
+    ...(wholeCount(r.quotes) && wholeCount(r.sources) ? { quotes: r.quotes, sources: r.sources } : {}),
+  };
 }
 
 /**
@@ -147,6 +191,148 @@ export const refreshJobs = (api: JobsApi, db: Firestore) =>
     timing: TIMING,
     warn: (message, err) => console.warn(message, err),
   });
+
+// ---- A hand-off that says what happened (LT.PHONE.LOOKUP-FEEDBACK) ------------------------------
+//
+// desktop-kit's `delegate` answers only done / failed / unavailable, and "unavailable" is five different things (no PC
+// seen, the request could not be written, nobody claimed it in 90 s, the service stopped under it, the watch broke).
+// A card's lookup has to tell the user which, so it goes through `delegateReported`, the same protocol (the kit's own
+// helpers, this app's timing) returning the reason, the service's error text and what the run found. The batch
+// refresh keeps the kit's `delegate` (it only needs the outcome).
+
+/** Why a hand-off ended as it did. `done` is the only one where the PC did the work. */
+export type RelayReason =
+  | 'done'
+  /** No heartbeat, or one older than the online window: nothing was written. */
+  | 'no-pc'
+  /** The request could not be written (rules, offline, quota). */
+  | 'not-sent'
+  /** Written, but no PC claimed it within the claim wait; it was cancelled. */
+  | 'no-claim'
+  /** The service ended it without running it (it was stopped, e.g. the tray's Exit). */
+  | 'cancelled'
+  /** A PC claimed it and the run failed (`error` has its reason). */
+  | 'failed'
+  /** A PC claimed it and did not finish within the run wait. */
+  | 'timeout'
+  /** The watch on the request broke (permission, offline). */
+  | 'lost'
+  /** A hand-off that only says its outcome (the Drive mailbox's): which of the above is not known. */
+  | 'unknown';
+
+export interface RelayReport {
+  outcome: DelegateOutcome;
+  reason: RelayReason;
+  /** `failed`: the service's own words; `not-sent` and `lost`: the Firestore error code or message. */
+  error?: string;
+  /** `done`: what the run found, when the service wrote it (an older service does not). */
+  result?: RequestResult;
+  /** `no-pc`: the heartbeat the page read (null: none, or it could not be read). */
+  lastSeenAt?: string | null;
+}
+
+/** A report for a hand-off that answers only its outcome (the Drive backend's `delegateRefresh`). */
+export function reportOfOutcome(outcome: DelegateOutcome | RelayReport): RelayReport {
+  if (typeof outcome !== 'string') return outcome;
+  return {
+    outcome,
+    reason: outcome === 'done' ? 'done' : outcome === 'failed' ? 'failed' : 'unknown',
+  };
+}
+
+/** The short text of an error from Firestore: its code when it has one, else its first line. */
+export function errorText(err: unknown): string {
+  const code = (err as { code?: unknown } | null)?.code;
+  if (typeof code === 'string' && code) return code.replace(/^firestore\//, '');
+  const message = err instanceof Error ? err.message : String(err);
+  return message.split('\n')[0].slice(0, 200);
+}
+
+/**
+ * desktop-kit's `delegate` with the reason kept: writes a pending request for `kind` and the sets, waits for a PC to
+ * claim it (CLAIM_TIMEOUT_MS, then cancels it in a transaction so no PC can pick it up afterwards) and to finish it
+ * (RUN_TIMEOUT_MS), and removes the request. `outcome` is exactly what the kit's would be.
+ */
+export function delegateReported(
+  api: JobsApi,
+  db: Firestore,
+  uid: string,
+  kind: RefreshKind,
+  setIds: string[],
+  lastSeenAt: string | null,
+  now: () => Date = () => new Date()
+): Promise<RelayReport> {
+  if (!isDesktopOnline(lastSeenAt, now().getTime()))
+    return Promise.resolve({ outcome: 'unavailable', reason: 'no-pc', lastSeenAt });
+  const ref = api.doc(db, REFRESH_REQUESTS_COLLECTION, newJobId());
+  return (async (): Promise<RelayReport> => {
+    try {
+      await api.setDoc(ref, newJob(uid, kind, { setIds: requestSetIds(setIds) }, now()));
+    } catch (err) {
+      return { outcome: 'unavailable', reason: 'not-sent', error: errorText(err) };
+    }
+    const report = await new Promise<RelayReport>((resolve) => {
+      let settled = false;
+      const timers: { claim?: ReturnType<typeof setTimeout>; run?: ReturnType<typeof setTimeout> } =
+        {};
+      let unsubscribe = () => {};
+      const settle = (x: RelayReport) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timers.claim);
+        clearTimeout(timers.run);
+        unsubscribe();
+        resolve(x);
+      };
+      unsubscribe = api.onSnapshot(
+        ref,
+        (snap: { data(): unknown }) => {
+          const job = snap.data() as Partial<RefreshRequest> | undefined;
+          const outcome = jobOutcomeFor(job?.status);
+          if (outcome === 'done') {
+            const result = readRequestResult(job?.result);
+            return settle({ outcome, reason: 'done', ...(result ? { result } : {}) });
+          }
+          if (outcome === 'failed')
+            return settle({
+              outcome,
+              reason: 'failed',
+              ...(typeof job?.error === 'string' && job.error ? { error: job.error } : {}),
+            });
+          if (outcome) return settle({ outcome, reason: 'cancelled' });
+          if (job?.status === 'running' && !timers.run) {
+            clearTimeout(timers.claim);
+            timers.run = setTimeout(
+              () => settle({ outcome: 'failed', reason: 'timeout' }),
+              TIMING.runTimeoutMs
+            );
+          }
+        },
+        (err: unknown) => settle({ outcome: 'unavailable', reason: 'lost', error: errorText(err) })
+      );
+      if (settled) return unsubscribe();
+      const cancelUnclaimed = async () => {
+        try {
+          const cancelled = await api.runTransaction(db, async (tx) => {
+            const snap = await tx.get(ref);
+            if (!jobCanCancel(snap.data() as Pick<RefreshRequest, 'status'> | undefined))
+              return false;
+            tx.update(ref, { status: 'cancelled', finishedAt: now().toISOString() });
+            return true;
+          });
+          if (cancelled) settle({ outcome: 'unavailable', reason: 'no-claim' });
+        } catch (err) {
+          settle({ outcome: 'unavailable', reason: 'lost', error: errorText(err) });
+        }
+      };
+      timers.claim = setTimeout(() => {
+        void cancelUnclaimed();
+      }, TIMING.claimTimeoutMs);
+    });
+    await api.deleteDoc(ref).catch(() => {});
+    return report;
+  })();
+}
 
 // ---- The daily 4AM refresh -------------------------------------------------
 //

@@ -15,11 +15,12 @@ import type { AuthUser } from '../data/types';
 import { getDb } from '../lib/firebase';
 import {
   DESKTOP_STATUS_COLLECTION,
+  delegateReported,
+  errorText,
   isDesktopOnline,
-  refreshJobs,
-  requestSetIds,
   type DelegateOutcome,
   type RefreshKind,
+  type RelayReport,
 } from '../lib/desktopWorker';
 import {
   browserPageVisibility,
@@ -45,12 +46,19 @@ const JOBS_API = {
  * One plain read of the desktop's heartbeat, `desktopStatus/<uid>.lastSeenAt` (no listener: a live one cost every
  * open client a read per heartbeat). A missing document, a missing rule or being offline reads as no desktop (null).
  */
-async function readDesktopSeen(uid: string): Promise<string | null> {
+async function readDesktopSeen(
+  uid: string,
+  onProblem?: (problem: string | null) => void
+): Promise<string | null> {
   try {
     const snap = await getDoc(doc(getDb(), DESKTOP_STATUS_COLLECTION, uid));
     const seen = snap.data()?.lastSeenAt;
+    onProblem?.(null);
     return typeof seen === 'string' ? seen : null;
-  } catch {
+  } catch (err) {
+    // LT.PHONE.LOOKUP-FEEDBACK: still "no PC" to the caller, but a lookup that finds none can say the read failed
+    // (a stale deployed rules copy answers permission-denied) instead of "no PC was seen".
+    onProblem?.(errorText(err));
     return null;
   }
 }
@@ -63,9 +71,10 @@ async function readDesktopSeen(uid: string): Promise<string | null> {
 export function watchDesktopSeen(
   uid: string,
   onSeen: (lastSeenAt: string | null) => void,
-  page: PageVisibility | null = browserPageVisibility()
+  page: PageVisibility | null = browserPageVisibility(),
+  onProblem?: (problem: string | null) => void
 ): DesktopSeenReader {
-  return startDesktopSeenReader({ read: () => readDesktopSeen(uid), onSeen, page });
+  return startDesktopSeenReader({ read: () => readDesktopSeen(uid, onProblem), onSeen, page });
 }
 
 /**
@@ -78,6 +87,21 @@ export async function delegateWhenOnline(
 ): Promise<DelegateOutcome> {
   const seen = await readSeen();
   return isDesktopOnline(seen) ? hand(seen) : 'unavailable';
+}
+
+/**
+ * `delegateWhenOnline` with the reason kept (LT.PHONE.LOOKUP-FEEDBACK): a desktop not seen lately is `no-pc`, with
+ * the heartbeat read and, when that read itself failed (`problem`), the failure's code.
+ */
+export async function reportWhenOnline(
+  readSeen: () => Promise<string | null>,
+  hand: (lastSeenAt: string | null) => Promise<RelayReport>,
+  problem: () => string | null = () => null
+): Promise<RelayReport> {
+  const seen = await readSeen();
+  if (isDesktopOnline(seen)) return hand(seen);
+  const why = problem();
+  return { outcome: 'unavailable', reason: 'no-pc', lastSeenAt: seen, ...(why ? { error: why } : {}) };
 }
 
 /**
@@ -100,6 +124,8 @@ export function useDesktopWorker(user: AuthUser | null, isDemoMode: boolean) {
   const [lastSeenAt, setLastSeenAt] = useState<string | null>(null);
   const lastSeenRef = useRef<string | null>(null);
   const readerRef = useRef<DesktopSeenReader | null>(null);
+  // Why the last heartbeat read failed (its code), or null: said by a lookup that finds no PC.
+  const problemRef = useRef<string | null>(null);
 
   // No listener (LT.FIRESTORE-QUOTA.FIX-3): the heartbeat is read when the page is shown, at most every 5 minutes
   // while it stays shown, and right before a hand-off; `lastSeenAt` is the last value read.
@@ -109,10 +135,17 @@ export function useDesktopWorker(user: AuthUser | null, isDemoMode: boolean) {
       lastSeenRef.current = null;
       return;
     }
-    const reader = watchDesktopSeen(uid, (seen) => {
-      lastSeenRef.current = seen;
-      setLastSeenAt(seen);
-    });
+    const reader = watchDesktopSeen(
+      uid,
+      (seen) => {
+        lastSeenRef.current = seen;
+        setLastSeenAt(seen);
+      },
+      undefined,
+      (problem) => {
+        problemRef.current = problem;
+      }
+    );
     readerRef.current = reader;
     return () => {
       reader.stop();
@@ -128,17 +161,27 @@ export function useDesktopWorker(user: AuthUser | null, isDemoMode: boolean) {
   );
 
   // Stable identity: SetCard is memoised and receives this as a prop. The heartbeat is read right before the hand-off,
-  // so a PC that came online (or went away) since the last read is judged on its current heartbeat. desktop-kit's
-  // delegate writes the request, waits CLAIM_TIMEOUT_MS for a claim (then cancels it in a transaction) and
-  // RUN_TIMEOUT_MS for the run, and deletes the request once it has served its purpose (the results are in the sets).
-  const delegate = useCallback(
-    async (kind: RefreshKind, setIds: string[]): Promise<DelegateOutcome> => {
-      if (!uid || setIds.length === 0) return 'unavailable';
-      return delegateWhenOnline(seenNow, (seen) =>
-        refreshJobs(JOBS_API, getDb()).delegate(uid, kind, { setIds: requestSetIds(setIds) }, seen)
+  // so a PC that came online (or went away) since the last read is judged on its current heartbeat. The hand-off
+  // (`delegateReported`, desktop-kit's protocol with the reason kept) writes the request, waits CLAIM_TIMEOUT_MS for
+  // a claim (then cancels it in a transaction) and RUN_TIMEOUT_MS for the run, and deletes the request once it has
+  // served its purpose (the results are in the sets). The report says which of the ways it ended.
+  const delegateReport = useCallback(
+    async (kind: RefreshKind, setIds: string[]): Promise<RelayReport> => {
+      if (!uid || setIds.length === 0) return { outcome: 'unavailable', reason: 'no-pc' };
+      return reportWhenOnline(
+        seenNow,
+        (seen) => delegateReported(JOBS_API, getDb(), uid, kind, setIds, seen),
+        () => problemRef.current
       );
     },
     [uid, seenNow]
+  );
+
+  // The outcome alone, for the batch refresh (Update All), which only needs to know whether the PC did the work.
+  const delegate = useCallback(
+    async (kind: RefreshKind, setIds: string[]): Promise<DelegateOutcome> =>
+      (await delegateReport(kind, setIds)).outcome,
+    [delegateReport]
   );
 
   // Whether the desktop is online on its heartbeat read just now, for a click that decides where
@@ -153,5 +196,7 @@ export function useDesktopWorker(user: AuthUser | null, isDemoMode: boolean) {
     desktopOnline: isDesktopOnline(lastSeenAt),
     checkDesktop,
     delegate,
+    /** `delegate` with the reason and what the PC found (a card's lookup says it). */
+    delegateReport,
   };
 }
