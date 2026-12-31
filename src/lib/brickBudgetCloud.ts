@@ -165,7 +165,7 @@ export function issuesPart(snap: {
   metadata: { fromCache: boolean };
 }): CloudMagazines {
   if (snap.metadata.fromCache && snap.docs.length === 0)
-    return { error: "Could not reach BrickBudget. Check the connection and try again." };
+    return { error: 'Could not reach BrickBudget. Check the connection and try again.' };
   return {
     issues: readCloudIssues(snap.docs.map((d) => ({ id: d.id, data: d.data() }))),
     error: null,

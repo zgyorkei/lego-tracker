@@ -1058,7 +1058,31 @@ the sets. `server.ts` and `vercel.json` already send every path to `index.html`.
   Seen and notified marks for the synced copy stay on the device
   (`bt.magazines.seen.v1`, `bt.magazines.notified.v1`). Demo Mode shows
   `DEMO_MAGAZINES` and never asks the service. `scripts/magazines-check.cjs`
-  checks the view in Edge (Demo Mode, not in CI).
+  checks the view in Edge (Demo Mode, not in CI). **A phone says why its list is
+  empty** (LT.PHONE.MAGAZINES-EMPTY; the user: "magazines don't show any
+  magazines"). The real cause was that the deployed website was built without
+  `VITE_BRICKBUDGET_FIREBASE_CONFIG` (the bundle's reader folds to `null`, so
+  `BRICKBUDGET_CLOUD` is null, the cloud path never runs and the view fell to source
+  `none` with "this device has no copy of them", the PC's words). The source rule
+  is one pure module, `src/lib/magazineSource.ts` (`pickMagazineSource`,
+  `emptyMagazinesNote`, `CLOUD_SETTING`; the types `MagazineSource` and `CloudState`
+  live there and `useMagazines` re-exports them): a connected copy whose read failed
+  (`cloudError`) is `none`, never `checking` for ever. `emptyMagazinesNote` words
+  each reason, by the device (`MagazinesView`'s `phone` prop, default
+  `onPhoneDevice()`, never the window width): no connection details in the build
+  (it names the setting in a `<code data-magazines-setting>`, the website's hosting
+  needs it and a new deploy), nobody connected (Connect BrickBudget), connected but
+  unreadable, and connected with an empty copy (it shows "Connected as <account>"
+  and Disconnect, since the wrong Google account is the usual reason). **The PC
+  keeps its own words exactly** (the Chrome app acts like the desktop app).
+  **A phone does not ask `127.0.0.1`** (it is the phone's own address; the hook's
+  `load` sets `asked` without `fetchMagazineCatalog` and starts no 10 minute poll), so
+  the synced copy is the list at once. **An empty answer from the browser's own cache
+  is a failed read, not "no magazines"** (`issuesPart`, `src/lib/brickBudgetCloud.ts`;
+  the issues listener has `includeMetadataChanges`, the cache is memory-only and
+  Firestore raises exactly that empty cache answer when the device is offline); the
+  server's answer, empty or not, replaces it. Specs: `magazineSource.test.ts`,
+  `brickBudgetCloud.test.ts`, `MagazinesView.test.ts`, `magazinesPhoneWiring.test.ts`.
 - **The Electron desktop app is retired** (CHROME.RETIRE): `desktop/`, its
   installer, updater, packaging and desktop-only sign-in are gone, and so is
   `--mode desktop`. The local service (`service/`, on desktop-kit's host) is

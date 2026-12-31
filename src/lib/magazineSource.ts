@@ -78,7 +78,7 @@ export function emptyMagazinesNote(f: {
     };
   if (f.cloudState === 'connected')
     return {
-      text: "BrickBudget is connected, but its magazines could not be read just now. Disconnect and connect again, or try later.",
+      text: 'BrickBudget is connected, but its magazines could not be read just now. Disconnect and connect again, or try later.',
       setting: null,
     };
   const canConnect = f.cloudState === 'signed-out' || f.cloudState === 'connecting';

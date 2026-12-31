@@ -44,7 +44,7 @@ code{background:#eef2ff;padding:1px 5px;border-radius:4px}
 <b>Settings the user gives (non-secret)</b>
 <ul>
 <li><code>VITE_BRICKBUDGET_URL</code>: BrickBudget's address, for the Open in BrickBudget links. Without it no link shows.</li>
-<li><code>VITE_BRICKBUDGET_FIREBASE_CONFIG</code>: BrickBudget's web Firebase config (JSON, with <code>firestoreDatabaseId</code> for a named database), for the phone's synced copy. Without it the phone shows "this device has no copy of them". LEGO Tracker's own address must be an authorised domain in BrickBudget's Firebase Authentication for the sign-in popup.</li>
+<li><code>VITE_BRICKBUDGET_FIREBASE_CONFIG</code>: BrickBudget's web Firebase config (JSON, with <code>firestoreDatabaseId</code> for a named database), for the phone's synced copy. Without it (the deployed website was built without it, LT.PHONE.MAGAZINES-EMPTY) the phone says that this copy of LEGO Tracker was built without BrickBudget's connection details and names this setting; the website's hosting needs it and a new deploy. With it, a phone that is not connected is offered Connect BrickBudget, and a connected one whose copy is empty or unreadable is told so, with the account and a Disconnect. The phone never asks <code>127.0.0.1</code> for the service. LEGO Tracker's own address must be an authorised domain in BrickBudget's Firebase Authentication for the sign-in popup.</li>
 </ul>
 </div>
 <p>The tray: nothing new. The magazines have no tray entry; the bell and system notifications are the user's pick.</p>

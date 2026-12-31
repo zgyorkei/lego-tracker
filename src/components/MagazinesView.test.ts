@@ -32,13 +32,15 @@ const state = (extra: Partial<MagazinesState> = {}): MagazinesState => ({
   ...extra,
 });
 
-const render = (s: MagazinesState) =>
+// `phone` is the device (default in node: not a phone, so the PC's words).
+const render = (s: MagazinesState, phone = false) =>
   renderToStaticMarkup(
     createElement(MagazinesView, {
       magazines: s,
       displayCurrency: 'HUF',
       exchangeRates: { EUR: 1, HUF: 395 },
       onBack: vi.fn(),
+      phone,
     })
   );
 const count = (html: string, re: RegExp) => (html.match(re) ?? []).length;
@@ -153,6 +155,62 @@ describe('MagazinesView (design D)', () => {
     expect(failed).toContain('role="alert"');
     expect(failed).toContain('No connection.');
     expect(render(state({ source: 'none', issues: [] }))).not.toContain('Connect BrickBudget');
+  });
+
+  // LT.PHONE.MAGAZINES-EMPTY: the phone is told the real reason, and what to do.
+  describe('on a phone with no magazines', () => {
+    const none = (cloud: Partial<MagazinesState['cloud']>) =>
+      state({ source: 'none', issues: [], cloud: { ...state().cloud, ...cloud } });
+
+    it('says the build lacks the BrickBudget setting, and names it', () => {
+      const html = render(none({ state: 'off' }), true);
+      expect(html).toContain('built without BrickBudget&#x27;s connection details');
+      expect(html).toMatch(
+        /<code data-magazines-setting="">VITE_BRICKBUDGET_FIREBASE_CONFIG<\/code>/
+      );
+      expect(html).not.toContain('this device has no copy of them');
+      expect(html).not.toContain('Connect BrickBudget');
+      expect(html).toContain('data-magazines-empty="off"');
+    });
+
+    it('offers Connect BrickBudget when nobody is connected, with no PC wording', () => {
+      const html = render(none({ state: 'signed-out' }), true);
+      expect(html).toContain('The magazines are kept in BrickBudget.');
+      expect(html).not.toContain('your PC');
+      expect(html).toContain('Connect BrickBudget</button>');
+      expect(html).not.toContain('data-magazines-setting');
+      expect(render(none({ state: 'connecting' }), true)).toContain('Connecting...');
+    });
+
+    it('says a connected copy could not be read, with the account and a Disconnect', () => {
+      const html = render(none({ state: 'connected', account: 'me@example.com' }), true);
+      expect(html).toContain('connected, but its magazines could not be read');
+      expect(html).toContain('Connected as me@example.com.');
+      expect(html).toContain('Disconnect');
+      expect(html).not.toContain('Connect BrickBudget</button>');
+    });
+
+    it('asks to check the account when the synced copy is empty, and offers Disconnect', () => {
+      const html = render(
+        state({
+          source: 'cloud',
+          issues: [],
+          cloud: { ...state().cloud, state: 'connected', account: 'me@example.com' },
+        }),
+        true
+      );
+      expect(html).toContain('Google account BrickBudget uses');
+      expect(html).toContain('Connected as me@example.com.');
+      expect(html).toContain('Disconnect');
+    });
+
+    it('leaves a PC with its own words', () => {
+      expect(render(none({ state: 'off' }))).toContain('this device has no copy of them');
+      expect(render(none({ state: 'off' }))).not.toContain('data-magazines-setting');
+      expect(render(none({ state: 'signed-out' }))).toContain(
+        'The magazines are read on your PC. Connect BrickBudget'
+      );
+    });
   });
 });
 

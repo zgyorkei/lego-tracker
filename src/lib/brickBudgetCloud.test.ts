@@ -24,8 +24,10 @@ vi.mock('firebase/firestore', () => ({
 
 import {
   BRICKBUDGET_CLOUD,
+  cloudFailureText,
   connectErrorText,
   disconnectBrickBudget,
+  issuesPart,
   readCloudConfig,
 } from './brickBudgetCloud';
 
@@ -80,6 +82,46 @@ describe("BrickBudget's Firebase web config", () => {
       expect(fb.signOut).not.toHaveBeenCalled();
     }
   );
+});
+
+// LT.PHONE.MAGAZINES-EMPTY: an empty answer from the browser's own cache is not "no magazines".
+describe("what a magazines snapshot tells the view (a phone's synced copy)", () => {
+  const doc = (id: string) => ({
+    id,
+    data: () => ({ id, title: `LEGO Batman ${id}`, series: 'LEGO Batman' }),
+  });
+  const snap = (ids: string[], fromCache: boolean) => ({
+    docs: ids.map(doc),
+    metadata: { fromCache },
+  });
+
+  it('reports an empty answer from the cache as a failed read, with no issues', () => {
+    const part = issuesPart(snap([], true));
+    expect(part.issues).toBeUndefined();
+    expect(part.error).toMatch(/Could not reach BrickBudget/);
+  });
+
+  it("reports an empty answer from the server as 'no magazines', and clears an earlier failure", () => {
+    expect(issuesPart(snap([], false))).toEqual({ issues: [], error: null });
+  });
+
+  it('reports documents as issues whether the server or the cache gave them', () => {
+    for (const fromCache of [false, true]) {
+      const part = issuesPart(snap(['6112'], fromCache));
+      expect(part.issues?.map((i) => i.id)).toEqual(['6112']);
+      expect(part.error).toBeNull();
+    }
+  });
+
+  it('words a refused listener apart from any other failure', () => {
+    expect(cloudFailureText({ code: 'permission-denied' })).toBe(
+      "This account cannot read BrickBudget's magazines."
+    );
+    expect(cloudFailureText({ code: 'unavailable' })).toBe(
+      "Could not read BrickBudget's magazines."
+    );
+    expect(cloudFailureText(null)).toBe("Could not read BrickBudget's magazines.");
+  });
 });
 
 describe('a failed connect', () => {
