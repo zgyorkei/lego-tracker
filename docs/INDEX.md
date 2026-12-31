@@ -7,17 +7,17 @@ with the orchestrator, `aao docs find <words>`, then `aao docs get <id>#<section
 
 ## Live documents
 
-- [CLAUDE.md](../CLAUDE.md) (16k): Guidance for agents working in this repo.
+- [CLAUDE.md](../CLAUDE.md) (20k): Guidance for agents working in this repo.
   - [Writing style](../CLAUDE.md#writing-style) 30
   - [Commands](../CLAUDE.md#commands) 210
   - [Architecture](../CLAUDE.md#architecture) 3.3k
-  - [Gotchas](../CLAUDE.md#gotchas) 12k
+  - [Gotchas](../CLAUDE.md#gotchas) 17k
   - [Conventions](../CLAUDE.md#conventions) 270
-- [README.md](../README.md) (4.2k): Introduction, features and the full setup guide:
-  - [Features](../README.md#features) 1.2k
+- [README.md](../README.md) (4.5k): Introduction, features and the full setup guide:
+  - [Features](../README.md#features) 1.3k
   - [Installation & Setup](../README.md#installation--setup) 190
   - [Scripts](../README.md#scripts) 1.7k
-  - [Deployment](../README.md#deployment) 1k
+  - [Deployment](../README.md#deployment) 1.1k
 - [docs/DECISIONS.md](DECISIONS.md) (370): The user's decisions on lego-tracker, each with the user's own words verbatim, the decision in one line, where it applies and its status.
   - [D-LEGOTR-0001: Brick Tracker logo: Glim the Ghost (D-LEGOTR-0001)](DECISIONS.md#d-legotr-0001-brick-tracker-logo-glim-the-ghost-d-legotr-0001) 110
   - [Left out](DECISIONS.md#left-out) 40
@@ -38,10 +38,10 @@ with the orchestrator, `aao docs find <words>`, then `aao docs get <id>#<section
   - [9. What I need from you](reports/firestore-quota.md#9-what-i-need-from-you) 270
   - [10. Not worth a fix, and what is left](reports/firestore-quota.md#10-not-worth-a-fix-and-what-is-left) 130
   - [11. Measured since: when the quota actually ran out, and what spent it (LT.REFRESH-STRIP.429, 24 Dec 2026)](reports/firestore-quota.md#11-measured-since-when-the-quota-actually-ran-out-and-what-spent-it-ltrefresh-strip429-24-dec-2026) 1.4k
-- [security_spec.md](../security_spec.md) (2.5k): A Lego set document must have a userId that matches the authenticated user.
+- [security_spec.md](../security_spec.md) (2.6k): A Lego set document must have a userId that matches the authenticated user.
   - [Data Invariants](../security_spec.md#data-invariants) 570
   - [Local Store (desktop)](../security_spec.md#local-store-desktop) 370
   - [Google Drive Mailbox](../security_spec.md#google-drive-mailbox) 480
-  - [Website Session (without Firebase)](../security_spec.md#website-session-without-firebase) 630
+  - [Website Session (without Firebase)](../security_spec.md#website-session-without-firebase) 770
   - [The "Dirty Dozen" Payloads (Rejected Cases)](../security_spec.md#the-dirty-dozen-payloads-rejected-cases) 410
   - [Tests](../security_spec.md#tests) 30

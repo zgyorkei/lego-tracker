@@ -92,8 +92,7 @@ figcaption em{font-style:normal;color:var(--blue)}
 .figs{display:flex;flex-wrap:wrap;gap:28px;align-items:flex-start}
 .strip{border:3px solid #000;border-radius:10px;overflow:hidden;box-shadow:4px 4px 0 #000;background:#fff;margin-bottom:12px}
 .strip.ph{width:390px;max-width:100%}
-.strips{display:grid;grid-template-columns:390px minmax(0,1fr);gap:8px 28px;align-items:start}
-@media(max-width:900px){.strips{grid-template-columns:1fr}}
+.pairs{display:flex;flex-wrap:wrap;gap:0 28px;align-items:flex-start}
 .tag-b{display:inline-block;font-size:10px;font-weight:900;text-transform:uppercase;padding:1px 6px;border-radius:4px;background:#e5e7eb;margin-right:6px}
 .tag-a{background:var(--yellow)}
 
@@ -193,6 +192,7 @@ figcaption em{font-style:normal;color:var(--blue)}
 .phone .sc{padding:12px}
 .sc h3{margin:0 0 4px;font-size:15px;font-weight:900;text-transform:uppercase;display:flex;gap:8px;align-items:center}
 .sc h3 .i{color:var(--blue)}
+.sc h3 .btn .i{color:inherit}
 .sc>p,.sc .sub{font-size:12px;font-weight:700;color:#4b5563;margin:2px 0 10px;line-height:1.45}
 .sc .sub code,.sc p code,.lead code{background:#f3f4f6;border-radius:4px;padding:0 4px;font-size:11px}
 .cols2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:18px;align-items:start}
@@ -296,6 +296,17 @@ table.tb td b{font-weight:900}
 .donebar{position:sticky;bottom:-24px;margin:12px -14px -24px;padding:10px 14px 18px;background:#fff;border-top:2px solid #e5e7eb;display:flex;gap:8px}
 .donebar .btn{flex:1}
 .lead{font-size:12px;font-weight:700;color:#4b5563;margin:0 0 10px;line-height:1.45}
+.pg.wb{padding-bottom:110px}
+.g3{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr) minmax(0,.9fr);gap:16px;align-items:start}
+.g3 .sc,.cols2 .sc{margin-bottom:16px}
+.lrow .ck2{margin-left:8px;color:transparent}
+.lrow.on{background:#fff9c2}
+.lrow.on .ck2{color:var(--blue)}
+.lrow .v2{font-size:11.5px;font-weight:600;color:#6b7280;margin-left:auto}
+.lrow.dgr{color:var(--red)}
+.tbl{overflow:auto}
+table.tb .url{font-family:ui-monospace,Consolas,monospace;font-size:11px;max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mini{padding:4px 10px;font-size:11px;box-shadow:2px 2px 0 #000}
 .try{font-size:12px;font-weight:700;color:#6b7280;margin:8px 0 0}
 .try b{color:var(--blue)}
 
@@ -328,6 +339,7 @@ document.addEventListener('click', function (e) {
   var go = t.closest('[data-go]');
   if (go) {
     var f = go.closest('[data-fig]');
+    if (!f) return;
     f.querySelectorAll(':scope>.pane').forEach(function (p) { p.classList.toggle('on', p.dataset.pane === go.dataset.go); });
     f.querySelectorAll('.ov.open').forEach(function (o) { o.classList.remove('open'); });
     var on = f.querySelector(':scope>.pane.on .scroll'); if (on) on.scrollTop = 0;
@@ -336,14 +348,15 @@ document.addEventListener('click', function (e) {
   var jp = t.closest('[data-jump]');
   if (jp) {
     var fj = jp.closest('[data-fig]');
+    if (!fj) return;
     var sec = fj.querySelector('.pane.on [data-sec="' + jp.dataset.jump + '"]');
     if (sec) { var sc = sec.closest('.scroll'); sc.scrollTo({ top: sc.scrollTop + sec.getBoundingClientRect().top - sc.getBoundingClientRect().top - 70, behavior: 'smooth' }); }
     return;
   }
   var sh = t.closest('[data-show]');
-  if (sh) { var o = sh.closest('[data-fig]').querySelector('[data-ov="' + sh.dataset.show + '"]'); if (o) o.classList.add('open'); return; }
+  if (sh) { var fs = sh.closest('[data-fig]'); var o = fs && fs.querySelector('[data-ov="' + sh.dataset.show + '"]'); if (o) o.classList.add('open'); return; }
   var hd = t.closest('[data-hide]');
-  if (hd) { hd.closest('[data-fig]').querySelectorAll('[data-ov="' + hd.dataset.hide + '"]').forEach(function (o) { o.classList.remove('open'); }); return; }
+  if (hd && hd.closest('[data-fig]')) { hd.closest('[data-fig]').querySelectorAll('[data-ov="' + hd.dataset.hide + '"]').forEach(function (o) { o.classList.remove('open'); }); return; }
   var pk = t.closest('[data-pick] [data-v]');
   if (pk) {
     var g = pk.closest('[data-pick]');
