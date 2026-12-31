@@ -66,7 +66,8 @@ vi.mock('firebase/firestore', () => {
 });
 vi.mock('../lib/firebase', () => ({ getDb: () => ({}) }));
 
-const { delegateWhenOnline, watchDesktopSeen } = await import('./useDesktopWorker');
+const { delegateWhenOnline, reportWhenOnline, watchDesktopSeen } =
+  await import('./useDesktopWorker');
 
 const UID = 'user-1';
 
@@ -163,6 +164,21 @@ describe('the website reads the desktop heartbeat on demand, with no listener', 
     reader.stop();
   });
 
+  it('reports why a heartbeat read failed, and clears it after a good read (LT.PHONE.LOOKUP-FEEDBACK)', async () => {
+    fake.readFails = true;
+    const onProblem = vi.fn();
+    const reader = watchDesktopSeen(UID, vi.fn(), pageOf(true).page, onProblem);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(onProblem).toHaveBeenLastCalledWith('Missing or insufficient permissions');
+
+    fake.readFails = false;
+    fake.docs.set(STATUS, { lastSeenAt: '2026-12-22T10:00:00.000Z' });
+    await vi.advanceTimersByTimeAsync(30_000);
+    await reader.readNow();
+    expect(onProblem).toHaveBeenLastCalledWith(null);
+    reader.stop();
+  });
+
   it('keeps no desktop listener in the hook (the effect cannot run here, so the source is read)', () => {
     const source = readFileSync(new URL('./useDesktopWorker.ts', import.meta.url), 'utf8');
     expect(source).not.toMatch(/\.watchDesktop\(/);
@@ -206,5 +222,63 @@ describe('the hand-off reads the heartbeat first', () => {
         async () => 'failed'
       )
     ).resolves.toBe('failed');
+  });
+});
+
+// LT.PHONE.LOOKUP-FEEDBACK: the same check, with the reason kept.
+describe('the hand-off with the reason kept', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-22T10:00:00.000Z'));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('hands over to a PC seen lately and returns its report as it is', async () => {
+    const seen = '2026-12-22T09:59:00.000Z';
+    const hand = vi.fn(async () => ({ outcome: 'done', reason: 'done' }) as const);
+    await expect(reportWhenOnline(async () => seen, hand)).resolves.toEqual({
+      outcome: 'done',
+      reason: 'done',
+    });
+    expect(hand).toHaveBeenCalledWith(seen);
+  });
+
+  it('says no-pc with the heartbeat it read, and writes nothing', async () => {
+    const hand = vi.fn();
+    const old = '2026-12-22T09:50:00.000Z';
+    await expect(reportWhenOnline(async () => old, hand)).resolves.toEqual({
+      outcome: 'unavailable',
+      reason: 'no-pc',
+      lastSeenAt: old,
+    });
+    await expect(reportWhenOnline(async () => null, hand)).resolves.toEqual({
+      outcome: 'unavailable',
+      reason: 'no-pc',
+      lastSeenAt: null,
+    });
+    expect(hand).not.toHaveBeenCalled();
+  });
+
+  it('names the problem when the heartbeat could not be read, so "no PC" is not told as fact', async () => {
+    await expect(
+      reportWhenOnline(
+        async () => null,
+        vi.fn(),
+        () => 'permission-denied'
+      )
+    ).resolves.toEqual({
+      outcome: 'unavailable',
+      reason: 'no-pc',
+      lastSeenAt: null,
+      error: 'permission-denied',
+    });
+  });
+
+  it('gives the card the report, and Update All the outcome alone (the source is read)', () => {
+    const source = readFileSync(new URL('./useDesktopWorker.ts', import.meta.url), 'utf8');
+    expect(source).toMatch(/delegateReport,\r?\n\s*\};/);
+    expect(source).toMatch(/\(await delegateReport\(kind, setIds\)\)\.outcome/);
   });
 });

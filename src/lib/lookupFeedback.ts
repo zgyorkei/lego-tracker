@@ -57,7 +57,8 @@ function codeHint(code: string): string {
   if (code === 'permission-denied')
     return 'permission-denied: the rules in your Firebase project may be older than firestore.rules';
   if (code === 'unavailable') return 'unavailable: Firestore could not be reached';
-  if (code === 'resource-exhausted') return 'resource-exhausted: the free Firestore quota is used up';
+  if (code === 'resource-exhausted')
+    return 'resource-exhausted: the free Firestore quota is used up';
   return code;
 }
 
@@ -100,11 +101,7 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
  * What the PC says it did, for a request it finished (`done`): found, found nothing, or could not read. A service
  * that wrote no result (older) is taken at its word that it finished, without claiming it found anything.
  */
-export function pcResultNote(
-  kind: LookupKind,
-  report: RelayReport,
-  setNumber: string
-): LookupNote {
+export function pcResultNote(kind: LookupKind, report: RelayReport, setNumber: string): LookupNote {
   const r: RequestResult | undefined = report.result;
   if (!r)
     return {
@@ -120,6 +117,12 @@ export function pcResultNote(
       kind,
       tone: 'warn',
       text: `Your PC could not find ${setNumber} in your account (it may have been removed), so nothing was looked up.`,
+    };
+  if (r.found + r.nothing + r.failed === 0)
+    return {
+      kind,
+      tone: 'empty',
+      text: `Your PC finished, but read nothing for ${setNumber}: a purchased set is not priced, and a set removed during the run is skipped.`,
     };
   if (r.found > 0) {
     if (kind === 'details')
@@ -193,7 +196,13 @@ export function lookupNote(input: {
     : sentence;
   // The way the answer came decides the tone: a lookup that worked only by falling back is a warning, not a plain success.
   const tone: LookupTone =
-    route.outcome === 'failed' ? 'error' : route.outcome === 'nothing' ? 'empty' : relay ? 'warn' : 'ok';
+    route.outcome === 'failed'
+      ? 'error'
+      : route.outcome === 'nothing'
+        ? 'empty'
+        : relay
+          ? 'warn'
+          : 'ok';
   return { kind, tone, text };
 }
 
@@ -208,7 +217,10 @@ export interface DetailsAnswer {
 }
 
 /** The parts of a details answer that say something: a real name, a picture, a price, a theme. */
-export function detailsFoundParts(data: DetailsAnswer | null | undefined, setNumber: string): string[] {
+export function detailsFoundParts(
+  data: DetailsAnswer | null | undefined,
+  setNumber: string
+): string[] {
   if (!data) return [];
   const parts: string[] = [];
   if (data.name && !isPlaceholderName(data.name, setNumber)) parts.push('the name');

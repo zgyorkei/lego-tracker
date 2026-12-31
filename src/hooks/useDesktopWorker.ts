@@ -101,7 +101,12 @@ export async function reportWhenOnline(
   const seen = await readSeen();
   if (isDesktopOnline(seen)) return hand(seen);
   const why = problem();
-  return { outcome: 'unavailable', reason: 'no-pc', lastSeenAt: seen, ...(why ? { error: why } : {}) };
+  return {
+    outcome: 'unavailable',
+    reason: 'no-pc',
+    lastSeenAt: seen,
+    ...(why ? { error: why } : {}),
+  };
 }
 
 /**

@@ -12,10 +12,14 @@ import {
   canCancel,
   dailyRequestId,
   dailyRunAction,
+  delegateReported,
+  errorText,
   isDesktopOnline,
   newRequest,
   outcomeFor,
+  readRequestResult,
   refreshJobs,
+  reportOfOutcome,
   requestSetIds,
   scraperFailureOf,
   shouldClaim,
@@ -339,5 +343,196 @@ describe('refreshJobs: desktop-kit jobs on refreshRequests and desktopStatus', (
     await until(() => seen.length === 1);
     expect(seen).toEqual(['2026-10-26T12:00:00.000Z']);
     stop();
+  });
+});
+
+describe('delegateReported: the hand-off that says why it ended (LT.PHONE.LOOKUP-FEEDBACK)', () => {
+  const db = {} as Firestore;
+  const fresh = () => new Date().toISOString();
+
+  it('says no-pc, writing nothing, for a heartbeat that is missing or too old', async () => {
+    const f = fakeFirestore();
+    const old = new Date(Date.now() - ONLINE_WINDOW_MS - 1).toISOString();
+    expect(await delegateReported(f.api, db, 'uid', 'details', ['a'], old)).toEqual({
+      outcome: 'unavailable',
+      reason: 'no-pc',
+      lastSeenAt: old,
+    });
+    expect(await delegateReported(f.api, db, 'uid', 'details', ['a'], null)).toEqual({
+      outcome: 'unavailable',
+      reason: 'no-pc',
+      lastSeenAt: null,
+    });
+    expect(f.writes).toEqual([]);
+  });
+
+  it('says not-sent, with the Firestore code, when the request cannot be written', async () => {
+    const f = fakeFirestore();
+    const refused = {
+      ...f.api,
+      setDoc: async () => {
+        throw Object.assign(new Error('Missing or insufficient permissions.'), {
+          code: 'permission-denied',
+        });
+      },
+    } as unknown as JobsApi;
+    expect(await delegateReported(refused, db, 'uid', 'prices', ['a'], fresh())).toEqual({
+      outcome: 'unavailable',
+      reason: 'not-sent',
+      error: 'permission-denied',
+    });
+  });
+
+  it('says done with what the PC found, and removes the request', async () => {
+    const f = fakeFirestore();
+    const report = delegateReported(f.api, db, 'uid', 'prices', ['a'], fresh());
+    await until(() => f.writes.length === 1);
+    const { path } = f.writes[0];
+    f.update(path, { status: 'running', claimedAt: fresh() });
+    f.update(path, {
+      status: 'done',
+      finishedAt: fresh(),
+      result: { sets: 1, found: 1, nothing: 0, failed: 0, quotes: 3, sources: 5 },
+    });
+    expect(await report).toEqual({
+      outcome: 'done',
+      reason: 'done',
+      result: { sets: 1, found: 1, nothing: 0, failed: 0, quotes: 3, sources: 5 },
+    });
+    expect(f.writes.at(-1)).toEqual({ op: 'delete', path });
+  });
+
+  it('says done without a result when the service wrote none (an older one)', async () => {
+    const f = fakeFirestore();
+    const report = delegateReported(f.api, db, 'uid', 'details', ['a'], fresh());
+    await until(() => f.writes.length === 1);
+    f.update(f.writes[0].path, { status: 'done', finishedAt: fresh() });
+    expect(await report).toEqual({ outcome: 'done', reason: 'done' });
+  });
+
+  it("says failed with the service's own words", async () => {
+    const f = fakeFirestore();
+    const report = delegateReported(f.api, db, 'uid', 'details', ['a'], fresh());
+    await until(() => f.writes.length === 1);
+    f.update(f.writes[0].path, {
+      status: 'failed',
+      error: 'The desktop browser did not start',
+      finishedAt: fresh(),
+    });
+    expect(await report).toEqual({
+      outcome: 'failed',
+      reason: 'failed',
+      error: 'The desktop browser did not start',
+    });
+  });
+
+  it('says cancelled when the service ended the request without running it', async () => {
+    const f = fakeFirestore();
+    const report = delegateReported(f.api, db, 'uid', 'details', ['a'], fresh());
+    await until(() => f.writes.length === 1);
+    f.update(f.writes[0].path, { status: 'cancelled', finishedAt: fresh() });
+    const r = await report;
+    expect(r.reason).toBe('cancelled');
+    expect(r.outcome).toBe('unavailable');
+  });
+
+  it('says no-claim after 90 s with nobody claiming, and cancels the request first', async () => {
+    const f = fakeFirestore();
+    vi.useFakeTimers();
+    try {
+      let report: { reason: string; outcome: string } | undefined;
+      const pending = delegateReported(f.api, db, 'uid', 'details', ['a'], fresh()).then((r) => {
+        report = r;
+      });
+      await vi.advanceTimersByTimeAsync(CLAIM_TIMEOUT_MS - 1);
+      expect(report).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(1);
+      await pending;
+      expect(report).toEqual({ outcome: 'unavailable', reason: 'no-claim' });
+      expect(f.writes.some((w) => w.op === 'update' && w.data?.status === 'cancelled')).toBe(true);
+      expect(f.writes.at(-1)?.op).toBe('delete');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('says timeout when a PC claimed it and did not finish within the run wait', async () => {
+    const f = fakeFirestore();
+    vi.useFakeTimers();
+    try {
+      let report: { reason: string; outcome: string } | undefined;
+      const pending = delegateReported(f.api, db, 'uid', 'details', ['a'], fresh()).then((r) => {
+        report = r;
+      });
+      await vi.advanceTimersByTimeAsync(10);
+      f.update(f.writes[0].path, { status: 'running', claimedAt: fresh() });
+      // the claim wait no longer applies once it runs
+      await vi.advanceTimersByTimeAsync(CLAIM_TIMEOUT_MS + 1);
+      expect(report).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(RUN_TIMEOUT_MS);
+      await pending;
+      expect(report).toEqual({ outcome: 'failed', reason: 'timeout' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('says lost when the watch on the request breaks', async () => {
+    const f = fakeFirestore();
+    const broken = {
+      ...f.api,
+      onSnapshot: (_ref: unknown, _next: unknown, error: (e: unknown) => void) => {
+        queueMicrotask(() => error(Object.assign(new Error('x'), { code: 'permission-denied' })));
+        return () => {};
+      },
+    } as unknown as JobsApi;
+    expect(await delegateReported(broken, db, 'uid', 'details', ['a'], fresh())).toEqual({
+      outcome: 'unavailable',
+      reason: 'lost',
+      error: 'permission-denied',
+    });
+  });
+});
+
+describe('readRequestResult, reportOfOutcome and errorText', () => {
+  it('trusts a result only when every count is a whole number', () => {
+    expect(readRequestResult({ sets: 2, found: 1, nothing: 1, failed: 0 })).toEqual({
+      sets: 2,
+      found: 1,
+      nothing: 1,
+      failed: 0,
+    });
+    expect(readRequestResult({ sets: 2, found: 1, nothing: 1 })).toBeUndefined();
+    expect(readRequestResult({ sets: 2, found: 1.5, nothing: 0, failed: 0 })).toBeUndefined();
+    expect(readRequestResult({ sets: -1, found: 0, nothing: 0, failed: 0 })).toBeUndefined();
+    expect(readRequestResult('done')).toBeUndefined();
+    expect(readRequestResult(null)).toBeUndefined();
+  });
+
+  it('keeps the shop counts only as a pair', () => {
+    expect(readRequestResult({ sets: 1, found: 1, nothing: 0, failed: 0, quotes: 2 })).toEqual({
+      sets: 1,
+      found: 1,
+      nothing: 0,
+      failed: 0,
+    });
+    expect(
+      readRequestResult({ sets: 1, found: 1, nothing: 0, failed: 0, quotes: 2, sources: 4 })
+    ).toMatchObject({ quotes: 2, sources: 4 });
+  });
+
+  it('turns a bare outcome (the Drive mailbox) into a report', () => {
+    expect(reportOfOutcome('done')).toEqual({ outcome: 'done', reason: 'done' });
+    expect(reportOfOutcome('failed')).toEqual({ outcome: 'failed', reason: 'failed' });
+    expect(reportOfOutcome('unavailable')).toEqual({ outcome: 'unavailable', reason: 'unknown' });
+    const report = { outcome: 'unavailable' as const, reason: 'no-claim' as const };
+    expect(reportOfOutcome(report)).toBe(report);
+  });
+
+  it("names an error by its Firestore code, else the message's first line", () => {
+    expect(errorText({ code: 'firestore/permission-denied' })).toBe('permission-denied');
+    expect(errorText({ code: 'unavailable' })).toBe('unavailable');
+    expect(errorText(new Error('first\nsecond'))).toBe('first');
+    expect(errorText('plain')).toBe('plain');
   });
 });

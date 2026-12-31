@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { isSetUpdatableField } from '../lib/data/setFields';
 import { scraperUnavailable } from '../lib/scraperErrors';
 import { quotaDay } from '../src/lib/dailyRun';
-import { dailyRequestId, type RefreshRequest } from '../src/lib/desktopWorker';
+import { dailyRequestId, readRequestResult, type RefreshRequest } from '../src/lib/desktopWorker';
 import type { MarketPrices, PriceQuote, PriceSource } from '../src/types';
 import {
   ACCOUNT_CACHE_MS,
@@ -824,10 +824,91 @@ describe("the website's refresh requests in the local service", () => {
       status: 'done',
       claimedAt: NOW.toISOString(),
       finishedAt: NOW.toISOString(),
+      // what it found, for the page to say (LT.PHONE.LOOKUP-FEEDBACK): two sets, a price from one shop for each; the
+      // shops asked are the account's list as shown (the default shops join it), for each of the two sets
+      result: { sets: 2, found: 2, nothing: 0, failed: 0, quotes: 2, sources: expect.any(Number) },
     });
     expect(docs.get('sets/s0')!.data.marketPrices).toBeDefined();
     expect(docs.get('sets/s1')!.data.marketPrices).toBeUndefined();
     expect((await job.status()).lastRun).toMatchObject({ kind: 'request', machine: 'MINI-PC' });
+  });
+
+  describe("says what a request found in its 'result' (LT.PHONE.LOOKUP-FEEDBACK)", () => {
+    it('prices: a set whose shops have no price is "nothing", one with no answer is "failed"', async () => {
+      const { job, docs, prices } = setup({
+        [at]: request({ setIds: ['s0', 's1', 's2'] }),
+      });
+      prices.mockImplementation(async (setNumbers: string[]) =>
+        Object.fromEntries(
+          setNumbers
+            .filter((n) => n !== '42143')
+            .map((n) => [n, n === '71045' ? { exchangeRate: 400 } : quoteFor(n)])
+        )
+      );
+      await job.runRequest('r1');
+      // 10305 has a price, 71045 was read and no shop has it, 42143 got no answer at all
+      expect(docs.get(at)!.data.result).toEqual({
+        sets: 3,
+        found: 1,
+        nothing: 1,
+        failed: 1,
+        quotes: 1,
+        sources: expect.any(Number),
+      });
+      // the shops asked count for each set that was saved (two of the three), and are at least those with a price
+      const result = docs.get(at)!.data.result as { sources: number; quotes: number };
+      expect(result.sources % 2).toBe(0);
+      expect(result.sources).toBeGreaterThanOrEqual(result.quotes);
+    });
+
+    it('details: found, nothing (the pages name nothing) and failed (the read threw)', async () => {
+      const { job, docs } = setup(
+        { [at]: request({ kind: 'details', setIds: ['s0', 's1', 's2'] }) },
+        {
+          set: async (n: string) => {
+            if (n === '71045') return null;
+            if (n === '42143') throw new Error('Brickset answered 502');
+            return { name: `Set ${n}`, priceHuf: 1000, image: null };
+          },
+        }
+      );
+      await job.runRequest('r1');
+      expect(docs.get(at)!.data.status).toBe('done');
+      expect(docs.get(at)!.data.result).toEqual({ sets: 3, found: 1, nothing: 1, failed: 1 });
+    });
+
+    it('counts only the named sets that exist, and a set that is not there is in none of the counts', async () => {
+      const { job, docs } = setup({
+        [at]: request({ kind: 'details', setIds: ['s0', 'gone'] }),
+      });
+      await job.runRequest('r1');
+      expect(docs.get(at)!.data.result).toEqual({ sets: 1, found: 1, nothing: 0, failed: 0 });
+    });
+
+    it("writes no result for 'all' (two steps over different sets) or for a failed request", async () => {
+      const all = setup({ [at]: request({ kind: 'all' }) });
+      await all.job.runRequest('r1');
+      expect(all.docs.get(at)!.data.status).toBe('done');
+      expect(all.docs.get(at)!.data).not.toHaveProperty('result');
+
+      const failed = setup(
+        { [at]: request({ kind: 'details' }) },
+        {
+          set: async () => {
+            throw scraperUnavailable("The local service's browser did not start");
+          },
+        }
+      );
+      await expect(failed.job.runRequest('r1')).rejects.toThrow();
+      expect(failed.docs.get(at)!.data.status).toBe('failed');
+      expect(failed.docs.get(at)!.data).not.toHaveProperty('result');
+    });
+
+    it('keeps the result to whole counts, the shape the page reads back', async () => {
+      const { job, docs } = setup({ [at]: request() });
+      await job.runRequest('r1');
+      expect(readRequestResult(docs.get(at)!.data.result)).toEqual(docs.get(at)!.data.result);
+    });
   });
 
   it('reads details, minifigures and missing images for a details request, as the page does', async () => {

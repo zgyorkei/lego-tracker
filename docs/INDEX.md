@@ -7,11 +7,11 @@ with the orchestrator, `aao docs find <words>`, then `aao docs get <id>#<section
 
 ## Live documents
 
-- [CLAUDE.md](../CLAUDE.md) (22k): Guidance for agents working in this repo.
+- [CLAUDE.md](../CLAUDE.md) (24k): Guidance for agents working in this repo.
   - [Writing style](../CLAUDE.md#writing-style) 30
   - [Commands](../CLAUDE.md#commands) 210
   - [Architecture](../CLAUDE.md#architecture) 3.4k
-  - [Gotchas](../CLAUDE.md#gotchas) 18k
+  - [Gotchas](../CLAUDE.md#gotchas) 20k
   - [Conventions](../CLAUDE.md#conventions) 270
 - [README.md](../README.md) (4.6k): Introduction, features and the full setup guide:
   - [Features](../README.md#features) 1.4k

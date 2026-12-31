@@ -27,6 +27,7 @@ import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { newAutoId, isValidDocId } from '../lib/data/ids.js';
 import { isSetUpdatableField } from '../lib/data/setFields.js';
+import { isPriceQuote } from '../lib/priceQuote.js';
 import { shownPriceSources } from '../lib/priceSources.js';
 import { isScraperUnavailable } from '../lib/scraperErrors.js';
 import { mapWithConcurrency } from '../lib/server-api.js';
@@ -46,6 +47,7 @@ import {
   shouldClaim,
   type RefreshKind,
   type RefreshRequest,
+  type RequestResult,
 } from '../src/lib/desktopWorker';
 import { priceRefreshWrites, setsToPrice } from '../src/lib/priceRefresh';
 import { isFirestoreQuotaError, type QuotaMemory } from '../src/lib/quotaReset';
@@ -89,6 +91,20 @@ class StoppedError extends Error {
     super(STOPPED);
     this.name = 'StoppedError';
   }
+}
+
+/**
+ * What a run found, set by set (LT.PHONE.LOOKUP-FEEDBACK): `found` is a set the run wrote something for, `nothing` one
+ * it read properly and found nothing to save for, `failed` one it could not read. A request's `result` is this plus
+ * the number of the named sets that exist (`RequestResult`, src/lib/desktopWorker.ts).
+ */
+export interface RunTally {
+  found: number;
+  nothing: number;
+  failed: number;
+  /** Prices only: the shops with a price, added over the sets, and the shops asked for each. */
+  quotes?: number;
+  sources?: number;
 }
 
 /** daily: the 04:00 run. manual: "Refresh now". request: a refresh the website handed over. */
@@ -373,7 +389,12 @@ export function createRefreshJob(deps: RefreshDeps) {
    * an unchanged one gets its history row alone, which no rule or reader reaches
    * once the set is gone.
    */
-  const priceSets = async (sets: SetRow[], sources: PriceSource[], signal?: AbortSignal) => {
+  const priceSets = async (
+    sets: SetRow[],
+    sources: PriceSource[],
+    signal?: AbortSignal,
+    tally?: RunTally
+  ) => {
     const db = deps.store();
     const runNow = now();
     const today = runNow.toISOString().split('T')[0];
@@ -390,7 +411,11 @@ export function createRefreshJob(deps: RefreshDeps) {
       if (signal?.aborted) throw new StoppedError(priced);
       for (const set of chunk) {
         const marketPrices = prices[set.setNumber];
-        if (!marketPrices) continue;
+        if (!marketPrices) {
+          // No answer for the set at all: a read that failed (LT.PHONE.LOOKUP-FEEDBACK).
+          if (tally) tally.failed++;
+          continue;
+        }
         const { setUpdate, historyEntry } = priceRefreshWrites(
           set,
           marketPrices,
@@ -415,6 +440,15 @@ export function createRefreshJob(deps: RefreshDeps) {
           // Any set update carries the run's time (changed, or the stamp), so a set
           // lost to a deletion does not leave the run without it.
           if (setUpdate) stamped = true;
+          if (tally) {
+            // A shop that gave no price is absent from the answer (scrapeSourcesWithBrowser), so a set with
+            // no quote at all is "nothing": the shops were read and none has it.
+            const quotes = Object.values(marketPrices).filter((q) => isPriceQuote(q)).length;
+            if (quotes > 0) tally.found++;
+            else tally.nothing++;
+            tally.quotes = (tally.quotes ?? 0) + quotes;
+            tally.sources = (tally.sources ?? 0) + sources.length;
+          }
         }
       }
       if (running) running = { ...running, done: Math.min(i + CHUNK, sets.length) };
@@ -429,7 +463,11 @@ export function createRefreshJob(deps: RefreshDeps) {
    * count written. A browser that does not start stops it at once: every later
    * page would fail the same way.
    */
-  const detailSets = async (sets: SetRow[], signal?: AbortSignal): Promise<number> => {
+  const detailSets = async (
+    sets: SetRow[],
+    signal?: AbortSignal,
+    tally?: RunTally
+  ): Promise<number> => {
     const reader = deps.details;
     if (!reader) throw new Error('This service does not read set details');
     const db = deps.store();
@@ -461,12 +499,18 @@ export function createRefreshJob(deps: RefreshDeps) {
         deps.log.warn(
           `prices: the details of ${set.setNumber} could not be read (${firstLine(e)})`
         );
+        if (tally) tally.failed++;
         continue;
       }
-      if (!update) continue;
+      if (!update) {
+        // The pages were read and name nothing for the set (no answer, or one with no price at all).
+        if (tally) tally.nothing++;
+        continue;
+      }
       // false: the set was deleted while the run was on
       if (await db.commit([setWrite(set.id, update)])) {
         written++;
+        if (tally) tally.found++;
         if (update.name) set.name = update.name;
         if (update.productImage) set.productImage = update.productImage;
       }
@@ -587,11 +631,19 @@ export function createRefreshJob(deps: RefreshDeps) {
    * (the website's own word for "nobody ran it": it goes its own way, with no error to show, and
    * the day's request is taken again by the run after the stop, see claimDaily).
    */
-  const finishRequest = async (id: string, error?: string, stopped = false) => {
+  const finishRequest = async (
+    id: string,
+    error?: string,
+    stopped = false,
+    result?: RequestResult
+  ) => {
     const fields: Record<string, unknown> = {
       status: stopped ? 'cancelled' : error ? 'failed' : 'done',
       finishedAt: now().toISOString(),
       ...(error && !stopped ? { error: error.slice(0, 300) } : {}),
+      // What the run found, for the page to say (LT.PHONE.LOOKUP-FEEDBACK). Only the service writes it, on a
+      // request it is finishing; nothing updates a finished request, so the rules need no entry for it.
+      ...(result && !error && !stopped ? { result } : {}),
     };
     await deps.store().commit([
       {
@@ -698,13 +750,23 @@ export function createRefreshJob(deps: RefreshDeps) {
         }
         let written = 0;
         const counted = pricing ? priceable.length : sets.length;
-        if (what !== 'prices') written = await detailSets(sets, signal);
+        // What the run found, per set, for a website request's `result` (LT.PHONE.LOOKUP-FEEDBACK). A card's lookup
+        // is `details` or `prices`; an `all` run (Update All) is two steps over different sets, so it keeps none.
+        const tally: RunTally = { found: 0, nothing: 0, failed: 0 };
+        const tallied = requestId && what !== 'all' ? tally : undefined;
+        if (what !== 'prices') written = await detailSets(sets, signal, tallied);
         if (pricing) {
           // After the details of an 'all' request the count starts again for the sets priced.
           if (what === 'all') running = { kind: shown, done: 0, total: priceable.length };
-          written = await priceSets(priceable, account.sources, signal);
+          written = await priceSets(priceable, account.sources, signal, tallied);
         }
-        if (claimed) await finishRequest(claimed);
+        if (claimed)
+          await finishRequest(
+            claimed,
+            undefined,
+            false,
+            tallied ? { sets: sets.length, ...tally } : undefined
+          );
         const done: LastRun = {
           ...base(),
           ...(day ? { day } : {}),

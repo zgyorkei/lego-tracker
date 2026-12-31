@@ -130,14 +130,21 @@ const wholeCount = (v: unknown): v is number =>
 export function readRequestResult(raw: unknown): RequestResult | undefined {
   if (typeof raw !== 'object' || raw === null) return undefined;
   const r = raw as Record<string, unknown>;
-  if (!wholeCount(r.sets) || !wholeCount(r.found) || !wholeCount(r.nothing) || !wholeCount(r.failed))
+  if (
+    !wholeCount(r.sets) ||
+    !wholeCount(r.found) ||
+    !wholeCount(r.nothing) ||
+    !wholeCount(r.failed)
+  )
     return undefined;
   return {
     sets: r.sets,
     found: r.found,
     nothing: r.nothing,
     failed: r.failed,
-    ...(wholeCount(r.quotes) && wholeCount(r.sources) ? { quotes: r.quotes, sources: r.sources } : {}),
+    ...(wholeCount(r.quotes) && wholeCount(r.sources)
+      ? { quotes: r.quotes, sources: r.sources }
+      : {}),
   };
 }
 
@@ -276,6 +283,9 @@ export function delegateReported(
       const timers: { claim?: ReturnType<typeof setTimeout>; run?: ReturnType<typeof setTimeout> } =
         {};
       let unsubscribe = () => {};
+      // Set inside the cancel transaction: the cancel this page writes after the claim wait fires the listener
+      // below with `cancelled` before the transaction returns, and that is "nobody claimed it", not "the PC stopped".
+      let cancelledHere = false;
       const settle = (x: RelayReport) => {
         if (settled) return;
         settled = true;
@@ -299,7 +309,7 @@ export function delegateReported(
               reason: 'failed',
               ...(typeof job?.error === 'string' && job.error ? { error: job.error } : {}),
             });
-          if (outcome) return settle({ outcome, reason: 'cancelled' });
+          if (outcome) return settle({ outcome, reason: cancelledHere ? 'no-claim' : 'cancelled' });
           if (job?.status === 'running' && !timers.run) {
             clearTimeout(timers.claim);
             timers.run = setTimeout(
@@ -317,6 +327,7 @@ export function delegateReported(
             const snap = await tx.get(ref);
             if (!jobCanCancel(snap.data() as Pick<RefreshRequest, 'status'> | undefined))
               return false;
+            cancelledHere = true;
             tx.update(ref, { status: 'cancelled', finishedAt: now().toISOString() });
             return true;
           });

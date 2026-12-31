@@ -711,6 +711,49 @@ the sets. `server.ts` and `vercel.json` already send every path to `index.html`.
   rules. A fixed-id 04:00 request it claims (another PC's, or an old desktop
   app's) is recorded as the day's run. The heartbeat cannot say which one is online, so the
   website's hand-off messages say "on your PC".
+- **A card's lookup says how it ended** (LT.PHONE.LOOKUP-FEEDBACK; the user: "it might be
+  working after all, there is just no feedback if the lookup failed in general or if the
+  lookup didn't yield any results"). The relay itself was checked on the PC and is not broken in code
+  (the service ran with its account and no stale or unrun request; the probable cause of "not
+  relaying" was the tray's Exit stopping `lt-prices`, so no heartbeat was written and the phone fell
+  back silently). A card's details and prices lookups used to end with no word: anything but `done`
+  fell back to the website's route, a lookup that found nothing looked like one that worked, and a
+  failed one only set a flag. Now `SetCard` keeps one note per card (`lookupResult`, cleared when
+  the next lookup starts or on Dismiss, drawn under the header row by `LookupNoteView`,
+  `src/components/LookupNoteLine.tsx`, `data-lookup-note`, `data-tone` ok / empty / warn / error,
+  `role="alert"` only for an error) saying which of these happened: the PC did it and found data
+  (green), the PC did it and found nothing (grey), a PC was not used and why while the route that ran
+  instead found data (amber) or nothing (grey) or failed (red), or nothing could be done (red). **The
+  words and the sorting are one pure module, `src/lib/lookupFeedback.ts`** (`lookupNote`,
+  `whyNoPc`, `pcResultNote`, `detailsRoute`, `pricesRoute`, `failedRoute`; a 404 is "nothing", an
+  answer, not a failure; no dash in any text, a spec checks it). **The hand-off keeps its reason:**
+  desktop-kit's `delegate` answers only done / failed / unavailable, and "unavailable" is five things,
+  so the card's path is `delegateReported` (`src/lib/desktopWorker.ts`, the same protocol on the kit's
+  own helpers and this app's timing, returning a `RelayReport`: `no-pc`, `not-sent`, `no-claim`,
+  `cancelled`, `failed`, `timeout`, `lost`, `unknown`, with the service's error text and its
+  `result`). The cancel the page writes itself after the 90 s claim wait fires its own listener with
+  `cancelled`, so `cancelledHere` turns that into `no-claim`. `useDesktopWorker` returns
+  `delegateReport` beside `delegate` (the outcome alone, which Update All and `handleBatchRefresh`
+  keep); `App` hands the cards `cardRelay` (`delegateReport`, or the Drive backend's
+  `delegateRefresh`, a bare outcome that `reportOfOutcome` turns into a report with reason
+  `unknown`) as `cardDelegate`. **A heartbeat read that failed is said, not read as "no PC":**
+  `readDesktopSeen` still answers null, but `watchDesktopSeen`'s `onProblem` keeps the error code,
+  and `reportWhenOnline` puts it in the `no-pc` report, so a stale deployed `firestore.rules` (no
+  `desktopStatus` block: `permission-denied`) shows as "Could not check whether your PC is online
+  (permission-denied: the rules in your Firebase project may be older than firestore.rules)", and a
+  request refused the same way as "could not be sent". **What the PC found** is the finished request's
+  `result` (`RequestResult`: `sets`, `found`, `nothing`, `failed`, and for prices `quotes` and
+  `sources`), written by `service/refresh.ts` `finishRequest` beside `done` from a `RunTally` that
+  `detailSets` and `priceSets` fill per set (found: a write was committed; nothing: the pages named
+  nothing for the set, or no shop has a price; failed: the read threw or the batch gave no answer for
+  it), for a `details` or `prices` request only (`all` is two steps over different sets, a failed or
+  stopped request has none). **No rules change is needed:** the service account is not held to the
+  rules, nothing updates a finished request (the website deletes it), and an older service that
+  writes no result is taken at its word ("Your PC finished the lookup"); `readRequestResult` trusts
+  only whole counts. Editing `service/*.ts` restarts the lt-* services (do it between lookups).
+  Specs: `lookupFeedback.test.ts`, `LookupNoteLine.test.ts`, `desktopWorker.test.ts`
+  (`delegateReported`), `useDesktopWorker.test.ts`, `service/refresh.test.ts` (the result),
+  `lookupFeedbackWiring.test.ts` (reads `App.tsx`, `SetCard.tsx` and `service/refresh.ts`).
 - **A phone or a tablet never has the local service, so the page does not look for it or talk
   about it there** (LT.PHONE.SERVICE-LINE-HIDE; the user: "the local service is not running on this
   PC text should not be shown on the mobile"). One pure rule, `isPhoneDevice` (`src/lib/device.ts`,

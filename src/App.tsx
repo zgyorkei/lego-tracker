@@ -695,12 +695,22 @@ export default function App() {
 
   // The local service (lt-prices) as the website's scraper: `delegate` hands a
   // refresh to it, and it works through the request (service/worker.ts).
-  const { desktopOnline, checkDesktop, delegate } = useDesktopWorker(firebaseUser, isDemoMode);
+  const { desktopOnline, checkDesktop, delegate, delegateReport } = useDesktopWorker(
+    firebaseUser,
+    isDemoMode
+  );
   // Website through Drive: the refresh goes to the desktop as a refresh op instead.
   const desktopReachable = driveBackend ? isFresh(driveStatus) : desktopOnline;
   const delegateRefresh = useMemo(
     () => (driveBackend ? driveBackend.delegateRefresh : delegate),
     [driveBackend, delegate]
+  );
+  // A card's lookup (LT.PHONE.LOOKUP-FEEDBACK) hands off the same way but keeps why it ended as it did and what the
+  // PC found, to say it on the card; Update All keeps `delegateRefresh` (it only needs the outcome). The Drive
+  // mailbox answers an outcome alone.
+  const cardRelay = useMemo(
+    () => (driveBackend ? driveBackend.delegateRefresh : delegateReport),
+    [driveBackend, delegateReport]
   );
 
   /**
@@ -1146,7 +1156,7 @@ export default function App() {
 
   // LT.DEALS: a card in the Deals view, the sets list's card with the deal chip always shown. Every
   // prop is the same stable value the list passes, so the memoised cards hold.
-  const cardDelegate = !isDemoMode && !localReader ? delegateRefresh : undefined;
+  const cardDelegate = !isDemoMode && !localReader ? cardRelay : undefined;
   const renderDealSet = useCallback(
     (set: LegoSet) => (
       <SetCard
@@ -1648,7 +1658,7 @@ export default function App() {
                         // Website only: hand the card's refreshes to the desktop
                         // app when it runs, unless this PC's lookup service reads
                         // them here. Stable identity, so the memo holds.
-                        delegateRefresh={!isDemoMode && !localReader ? delegateRefresh : undefined}
+                        delegateRefresh={cardDelegate}
                         getPriceHistory={priceHistoryFor}
                         onAddPriceHistory={addPriceHistory}
                         priceSources={priceSources}

@@ -1024,7 +1024,10 @@ const SetCardComponent: React.FC<SetCardProps> = ({
                       </div>
                       {/* LT.PHONE.LOOKUP-FEEDBACK: how the last lookup ended, until dismissed or the next one. */}
                       {lookupResult && (
-                        <LookupNoteView note={lookupResult} onDismiss={() => setLookupResult(null)} />
+                        <LookupNoteView
+                          note={lookupResult}
+                          onDismiss={() => setLookupResult(null)}
+                        />
                       )}
                     </div>
 
