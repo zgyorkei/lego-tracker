@@ -33,12 +33,14 @@ describe('the account-wide percentage', () => {
     expect(hook).toContain('DEAL_THRESHOLD_UNSAVED_KEY');
   });
 
-  it('tells a refused save in the Deals view and, outside it, in the page toast', () => {
+  it('tells a refused save in the Deals view and Settings and, outside them, in the page toast', () => {
     expect(hook).toContain('setError(dealSaveError(err,');
     expect(view).toMatch(/\{thresholdError && \(\s*<p role="alert"/);
+    // Settings (LT.PHONE.SETTINGS.MAKE) edits the same value and shows the message itself.
     expect(app).toMatch(
-      /if \(dealThresholdError && !showDeals\) setActionError\(dealThresholdError\)/
+      /if \(dealThresholdError && !showDeals && !showSettings\) setActionError\(dealThresholdError\)/
     );
+    expect(app).toMatch(/dealThresholdError=\{dealThresholdError\}/);
   });
 });
 

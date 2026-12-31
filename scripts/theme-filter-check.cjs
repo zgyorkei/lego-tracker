@@ -93,10 +93,13 @@ const options = (page) =>
     await select.selectOption({ label: 'All themes' });
     await settle(page, 400);
     check(`${label}: no pageerror`, errors.length === 0, errors.join('; '));
-    const looks = await page.getByLabel('Looks').count();
-    check(`${label}: the look switcher is called Looks`, looks >= 1);
     check(`${label}: no horizontal scrolling`, await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1));
     await shot(page, `${label}-all`, { fullPage: false });
+    // the look switcher is called Looks and sits in Settings (LT.PHONE.SETTINGS.MAKE), not a round button
+    await page.getByRole('button', { name: 'Settings' }).first().click();
+    await settle(page, 400);
+    const looks = await page.getByRole('group', { name: 'Looks' }).count();
+    check(`${label}: the look switcher is called Looks, in Settings`, looks === 1);
     await context.close();
   }
 

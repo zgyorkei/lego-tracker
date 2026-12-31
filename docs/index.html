@@ -606,7 +606,7 @@
       <div class="text">
         <div><span class="badge ai">Gemini, once per shop</span><span class="badge desk">Desktop app</span></div>
         <ol class="prose" style="padding-left:20px">
-          <li>Add the shop in Price Sources with its search address, <code>{setNumber}</code> where the number goes, and press <strong>Teach</strong>.</li>
+          <li>Add the shop under <em>Settings</em> &rarr; <em>Price sources</em> with its search address, <code>{setNumber}</code> where the number goes, and press <strong>Teach</strong>.</li>
           <li>The app opens that search page for three of your planned sets in its browser and keeps a compact copy of each.</li>
           <li>Gemini writes reading instructions from them: which elements are the products, their titles and prices, and how numbers are written.</li>
           <li>The instructions are run on the same live pages; if they find nothing, Gemini gets one retry with what the test saw.</li>
@@ -663,7 +663,7 @@
 
   <section id="s-fallback" class="prose">
     <div class="section-head"><h2>When Firebase breaks</h2><p>With both Firebase and Google Drive set up for the website.</p></div>
-    <p>If Firestore fails (a database that is not found, outdated rules, a used-up quota), the website can show your desktop's copy instead. The header's <em>Data</em> choice is <em>Auto</em> on every device until you change it: in Auto the website switches by itself when it already has its Google Drive sign-in, and otherwise offers <em>Use my desktop's copy</em>, which signs in. It checks Firebase again every 5 minutes and offers <em>Switch back</em> once it answers. Choose <em>Firebase</em> or <em>Desktop copy</em> there to fix the choice for that device.</p>
+    <p>If Firestore fails (a database that is not found, outdated rules, a used-up quota), the website can show your desktop's copy instead. The <em>Data source</em> choice in <em>Settings</em> (the gear in the header) is <em>Auto</em> on every device until you change it: in Auto the website switches by itself when it already has its Google Drive sign-in, and otherwise offers <em>Use my desktop's copy</em>, which signs in. It checks Firebase again every 5 minutes and offers <em>Switch back</em> once it answers. Choose <em>Firebase</em> or <em>Desktop copy</em> there to fix the choice for that device.</p>
     <p>If the desktop app was switched to "On this PC only", the website says so: Firebase no longer receives the desktop's changes.</p>
   </section>
 
@@ -888,7 +888,7 @@ SESSION_SECRET=at-least-32-random-characters</code></pre>
       <tr><td>The Vercel build fails with "Nowhere to keep sets"</td><td>Neither the <code>VITE_FIREBASE_*</code> variables nor <code>VITE_GOOGLE_CLIENT_ID</code> (or <code>NEW_GOOGLE_CLIENT_CONFIG</code>) are set for that environment: add them under <em>Environment Variables</em> (step 6) and deploy again. The build stops rather than publish a site nobody can sign in to.</td></tr>
       <tr><td>Sign-ins expire after a week, on the website or the desktop</td><td>The OAuth consent screen is in "Testing": set it to "In production" (steps 3 and 8a).</td></tr>
       <tr><td>Gift-registry links from the desktop app point at the wrong site</td><td>Fix the website address in the tray menu's <em>Settings...</em> (step 8d).</td></tr>
-      <tr><td>A shop shows no price in the desktop app</td><td>It may not sell that set itself, or not be taught yet: open Price Sources and press <em>Teach</em>.</td></tr>
+      <tr><td>A shop shows no price in the desktop app</td><td>It may not sell that set itself, or not be taught yet: open <em>Settings</em> &rarr; <em>Price sources</em> and press <em>Teach</em>.</td></tr>
     </table></div>
   </section>
 </div>

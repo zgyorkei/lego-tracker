@@ -9,6 +9,8 @@ import { collectThemes } from '../lib/themes';
 const app = readFileSync(new URL('./App.tsx', import.meta.url), 'utf8');
 const card = readFileSync(new URL('./components/SetCard.tsx', import.meta.url), 'utf8');
 const css = readFileSync(new URL('./index.css', import.meta.url), 'utf8');
+// The Looks (the colour palette) live in the Settings view since LT.PHONE.SETTINGS.MAKE.
+const settings = readFileSync(new URL('./components/SettingsView.tsx', import.meta.url), 'utf8');
 const filterSelect = readFileSync(
   new URL('./components/ThemeFilterSelect.tsx', import.meta.url),
   'utf8'
@@ -41,7 +43,9 @@ describe('the theme filter in the toolbar', () => {
 
   it('is called Theme, never Line, and the look switcher is called Looks', () => {
     expect(app).not.toMatch(/Product line|>Line</);
-    expect(app).toContain('aria-label="Looks"');
+    expect(settings).toContain('aria-label="Looks"');
+    expect(settings).toContain('title="Looks"');
+    expect(app).not.toContain('aria-label="Looks"');
     expect(app).not.toContain('Change Theme');
     expect(app).not.toContain('Select Theme');
   });

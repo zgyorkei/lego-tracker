@@ -1,4 +1,4 @@
-import { LayoutGrid, ListTodo, PackageCheck, type LucideIcon } from 'lucide-react';
+import { BookOpen, LayoutGrid, ListTodo, PackageCheck, type LucideIcon } from 'lucide-react';
 import { STATUS_FILTERS, type StatusFilter } from '../lib/statusFilter';
 
 /**
@@ -9,6 +9,9 @@ import { STATUS_FILTERS, type StatusFilter } from '../lib/statusFilter';
  *   StatusFilterSwitch     the segmented control of the page toolbar. Hidden below 768 px.
  *   StatusFilterBottomBar  a bar fixed to the foot of the window, below 768 px only: an icon
  *                          over the word, three equal cells, the active one filled in its colour.
+ *
+ * LT.PHONE.SETTINGS.MAKE (the user's answer "bottom bar" to where Magazines goes on the phone): the bar can carry a
+ * fourth cell, Magazines, lit while the Magazines view shows. The header's Magazines button stays from 768 px up.
  *
  * 768 px is Tailwind's `md`, the same line SmakMal draws between its phone tab bar and its
  * desktop header. The desktop layout and the Chrome app in a PC-sized window never show the
@@ -60,18 +63,21 @@ export function StatusFilterSwitch({ filter, onChange }: Props) {
  * home bar does not sit on the labels. The bar is about 4.4 rem tall (more with an inset), so `App`
  * keeps the page and its floating buttons 5.5 rem plus the inset clear of the window's foot below
  * 768 px. Below the modals (z-50), above the page. `filter` null lights no cell: the Deals view
- * (LT.DEALS) keeps the bar, and a tap goes back to the sets on that filter.
+ * (LT.DEALS) keeps the bar, and a tap goes back to the sets on that filter; so do the Settings and Magazines views.
+ * The optional magazines prop adds the fourth cell (its own colour, lit while its view shows).
  */
 export function StatusFilterBottomBar({
   filter,
   onChange,
+  magazines,
 }: {
   filter: StatusFilter | null;
   onChange: (filter: StatusFilter) => void;
+  magazines?: { active: boolean; onPress: () => void };
 }) {
   return (
     <nav
-      aria-label="Filter sets by status"
+      aria-label={magazines ? 'Sets and magazines' : 'Filter sets by status'}
       data-status-filter="bar"
       className="md:hidden fixed inset-x-0 bottom-0 z-40 flex items-center gap-1 px-1.5 pt-1 pb-[max(0.875rem,env(safe-area-inset-bottom))] bg-white border-t-4 border-black shadow-[0_-4px_8px_rgba(0,0,0,0.12)]"
     >
@@ -92,6 +98,19 @@ export function StatusFilterBottomBar({
           </button>
         );
       })}
+      {magazines && (
+        <button
+          type="button"
+          data-tab=""
+          data-tab-magazines=""
+          onClick={magazines.onPress}
+          aria-pressed={magazines.active}
+          className={`flex flex-1 min-w-0 flex-col items-center justify-center gap-[3px] min-h-12 px-0 py-1 rounded-lg border-2 font-black uppercase whitespace-nowrap text-[10px] tracking-[0.01em] transition-colors ${magazines.active ? 'bg-lego-red text-white border-black' : 'border-transparent text-gray-600 active:bg-gray-100'}`}
+        >
+          <BookOpen className="shrink-0 size-5" aria-hidden="true" />
+          <span>Magazines</span>
+        </button>
+      )}
     </nav>
   );
 }

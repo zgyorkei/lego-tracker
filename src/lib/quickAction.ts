@@ -8,7 +8,8 @@
  *
  * and one more the tray menu of the local service opens (trayService.ts), as the desktop app's tray does:
  *
- *   /?open=storage                     open the storage dialog (Settings...)
+ *   /?open=settings                    open the Settings view (the tray's Settings...; `open=storage`, what an
+ *                                      older tray menu sends, opens it too)
  *
  * and the one a magazine notification opens (useMagazines, LT.MAGAZINES.MAKE):
  *
@@ -23,8 +24,8 @@ export interface QuickAction {
   add: boolean;
   filter: 'planned' | null;
   refreshPrices: boolean;
-  /** Open the storage dialog; needs nobody signed in. */
-  storage?: true;
+  /** Open the Settings view (LT.PHONE.SETTINGS.MAKE; it replaced the storage dialog); needs nobody signed in. */
+  settings?: true;
   /** Open the magazines view (a new-issue notification's click). */
   magazines?: true;
 }
@@ -36,7 +37,7 @@ export function readQuickAction(search: string): QuickAction | null {
     filter: q.get('filter') === 'planned' ? 'planned' : null,
     refreshPrices: q.get('refresh') === 'prices',
   };
-  if (q.get('open') === 'storage') action.storage = true;
+  if (q.get('open') === 'settings' || q.get('open') === 'storage') action.settings = true;
   if (q.get('open') === 'magazines') action.magazines = true;
   const isBuy = q.get('buy') === 'pick';
   if (
@@ -44,7 +45,7 @@ export function readQuickAction(search: string): QuickAction | null {
     !action.filter &&
     !action.refreshPrices &&
     !isBuy &&
-    !action.storage &&
+    !action.settings &&
     !action.magazines
   )
     return null;

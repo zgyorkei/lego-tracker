@@ -1,0 +1,372 @@
+[
+  {
+    "name": "PC: the page opens at /",
+    "ok": true,
+    "detail": "/"
+  },
+  {
+    "name": "PC: the Magazines button is in the header",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "PC: the status filter is the toolbar one, no bottom bar",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "pc: the header has no select, no Sources, no Sign out",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "pc: no round Looks button on the sets page",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "pc: the gear is in the header",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "pc: the gear opens Settings at /settings",
+    "ok": true,
+    "detail": "/settings"
+  },
+  {
+    "name": "pc: the gear is lit while Settings is open",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "pc: card settings-data",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "pc: card settings-currency",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "pc: card settings-deals",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "pc: card settings-looks",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "pc: card settings-sources",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "pc: card settings-account",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "pc: storage facts are under Data source",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "pc: price source cards are on the page",
+    "ok": true,
+    "detail": "7"
+  },
+  {
+    "name": "pc: no sideways scroll in Settings",
+    "ok": true,
+    "detail": "0"
+  },
+  {
+    "name": "pc: Back returns to the sets",
+    "ok": true,
+    "detail": "/"
+  },
+  {
+    "name": "pc: Forward returns to Settings",
+    "ok": true,
+    "detail": "/settings"
+  },
+  {
+    "name": "pc: the display currency changes",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "pc: the display currency is kept on the device",
+    "ok": true,
+    "detail": "EUR"
+  },
+  {
+    "name": "pc: the Looks are in Settings",
+    "ok": true,
+    "detail": "9"
+  },
+  {
+    "name": "pc: a Look changes the colours",
+    "ok": true,
+    "detail": "null -> batman"
+  },
+  {
+    "name": "pc: the stepper raises the percentage",
+    "ok": true,
+    "detail": "20 -> 21"
+  },
+  {
+    "name": "pc: Exit Demo is in the Account card",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "PC: two columns, the sources card to the right of the others",
+    "ok": true,
+    "detail": "currency x 96 w 447, sources x 559"
+  },
+  {
+    "name": "PC: the sources card starts at the top, beside Data source",
+    "ok": true,
+    "detail": "304 vs 304"
+  },
+  {
+    "name": "PC: a direct load of /settings opens Settings",
+    "ok": true,
+    "detail": "/settings"
+  },
+  {
+    "name": "PC: a direct load of /deals opens the Deals view",
+    "ok": true,
+    "detail": "/deals"
+  },
+  {
+    "name": "PC: a direct load of /magazines opens Magazines",
+    "ok": true,
+    "detail": "/magazines"
+  },
+  {
+    "name": "PC: the gear opens Settings from Magazines",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "PC: the Sets button in Settings goes back to the sets",
+    "ok": true,
+    "detail": "/"
+  },
+  {
+    "name": "PC: the tray quick action /?open=settings opens Settings",
+    "ok": true,
+    "detail": "http://localhost:3151/settings"
+  },
+  {
+    "name": "PC: Exit Demo leaves Demo Mode",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "PC: no page errors",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "phone: the bottom bar has four cells",
+    "ok": true,
+    "detail": "4"
+  },
+  {
+    "name": "phone: Magazines is a cell of the bottom bar",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "phone: the header has no Magazines button",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "phone: no sideways scroll on the sets",
+    "ok": true,
+    "detail": "0"
+  },
+  {
+    "name": "phone: the header has no select, no Sources, no Sign out",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "phone: no round Looks button on the sets page",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "phone: the gear is in the header",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "phone: the gear opens Settings at /settings",
+    "ok": true,
+    "detail": "/settings"
+  },
+  {
+    "name": "phone: the gear is lit while Settings is open",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "phone: card settings-data",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "phone: card settings-currency",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "phone: card settings-deals",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "phone: card settings-looks",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "phone: card settings-sources",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "phone: card settings-account",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "phone: storage facts are under Data source",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "phone: price source cards are on the page",
+    "ok": true,
+    "detail": "7"
+  },
+  {
+    "name": "phone: no sideways scroll in Settings",
+    "ok": true,
+    "detail": "0"
+  },
+  {
+    "name": "phone: Back returns to the sets",
+    "ok": true,
+    "detail": "/"
+  },
+  {
+    "name": "phone: Forward returns to Settings",
+    "ok": true,
+    "detail": "/settings"
+  },
+  {
+    "name": "phone: the display currency changes",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "phone: the display currency is kept on the device",
+    "ok": true,
+    "detail": "EUR"
+  },
+  {
+    "name": "phone: the Looks are in Settings",
+    "ok": true,
+    "detail": "9"
+  },
+  {
+    "name": "phone: a Look changes the colours",
+    "ok": true,
+    "detail": "null -> batman"
+  },
+  {
+    "name": "phone: the stepper raises the percentage",
+    "ok": true,
+    "detail": "20 -> 21"
+  },
+  {
+    "name": "phone: Exit Demo is in the Account card",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "phone: a direct load of /settings opens Settings",
+    "ok": true,
+    "detail": "/settings"
+  },
+  {
+    "name": "phone: the bottom bar shows in Settings",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "phone: one column, the cards in the order of the page",
+    "ok": true,
+    "detail": "y: 360, 562, 1246, 3385"
+  },
+  {
+    "name": "phone: the cards fit the width",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "phone: the Magazines cell opens /magazines",
+    "ok": true,
+    "detail": "/magazines"
+  },
+  {
+    "name": "phone: the Magazines cell is lit there",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "phone: no status cell is lit in Magazines",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "phone: no sideways scroll in Magazines",
+    "ok": true,
+    "detail": "0"
+  },
+  {
+    "name": "phone: a status cell goes back to the sets at /",
+    "ok": true,
+    "detail": "/"
+  },
+  {
+    "name": "phone: a direct load of /deals opens the Deals view",
+    "ok": true,
+    "detail": "/deals"
+  },
+  {
+    "name": "phone: no sideways scroll in Deals",
+    "ok": true,
+    "detail": "0"
+  },
+  {
+    "name": "phone: no page errors",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "nothing but Demo Mode's known requests left the dev server",
+    "ok": true,
+    "detail": ""
+  }
+]

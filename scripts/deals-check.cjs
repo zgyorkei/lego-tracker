@@ -108,7 +108,7 @@ const noScroll = (page) => page.evaluate(() => document.documentElement.scrollWi
     await settle(page, 400);
 
     if (label === 'phone') {
-      const bar = page.getByRole('navigation', { name: 'Filter sets by status' });
+      const bar = page.getByRole('navigation', { name: 'Sets and magazines' });
       check('phone: the bottom bar stays in the Deals view', await bar.isVisible());
       const lit = await bar.locator('button[aria-pressed="true"]').count();
       check('phone: no cell is lit in the Deals view', lit === 0, `${lit} lit`);

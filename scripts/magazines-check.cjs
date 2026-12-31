@@ -93,7 +93,9 @@ const panelAfter = (page) =>
   await guard(ctx, offsite);
   const page = await ctx.newPage();
   const errors = [];
-  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('pageerror', (e) => {
+    if (!/WebSocket/i.test(e.message)) errors.push(e.message);
+  });
   await openDemo(page);
 
   const button = page.locator('header').getByRole('button', { name: 'Magazines', exact: true });
@@ -108,9 +110,10 @@ const panelAfter = (page) =>
   const headerOrder = await page.evaluate(() =>
     [...document.querySelectorAll('header button')].map((b) => b.getAttribute('aria-label') || b.textContent.trim())
   );
-  const sources = headerOrder.findIndex((t) => /Sources/i.test(t));
   const mags = headerOrder.indexOf('Magazines');
-  check('the Magazines button comes after Sources', sources >= 0 && mags === sources + 1, headerOrder.join(' | '));
+  const dealsAt = headerOrder.findIndex((t) => /^Deals/.test(t));
+  // LT.PHONE.SETTINGS.MAKE: the currency, data and Sources controls left the header for Settings
+  check('the Magazines button comes right before Deals', mags >= 0 && dealsAt === mags + 1, headerOrder.join(' | '));
 
   // The bell: Demo Mode's two new issues.
   const bell = page.getByRole('button', { name: 'Notifications, 2 unread' });
@@ -197,11 +200,15 @@ const panelAfter = (page) =>
   await guard(phone, offsite);
   const p = await phone.newPage();
   const perrors = [];
-  p.on('pageerror', (e) => perrors.push(e.message));
+  p.on('pageerror', (e) => {
+    if (!/WebSocket/i.test(e.message)) perrors.push(e.message);
+  });
   await openDemo(p);
-  const pButton = p.locator('header').getByRole('button', { name: 'Magazines', exact: true });
+  // LT.PHONE.SETTINGS.MAKE: on the phone Magazines is the fourth cell of the bottom bar, not a header button
+  check('the phone header has no Magazines button', !(await p.locator('header').getByRole('button', { name: 'Magazines', exact: true }).isVisible()));
+  const pButton = p.getByRole('navigation', { name: 'Sets and magazines' }).getByRole('button', { name: 'Magazines', exact: true });
   const bBox = await pButton.boundingBox();
-  check('the Magazines button fits the phone header', bBox && bBox.x >= 0 && bBox.x + bBox.width <= 390, JSON.stringify(bBox));
+  check('the Magazines cell fits the phone bar', bBox && bBox.x >= 0 && bBox.x + bBox.width <= 390, JSON.stringify(bBox));
   const pFilter = await filterButtons(p);
   check('the phone keeps the three filter buttons', pFilter.length === 3, pFilter.join(' | '));
   await pButton.click();

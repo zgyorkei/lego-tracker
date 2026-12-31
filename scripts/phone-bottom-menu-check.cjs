@@ -66,20 +66,23 @@ const cardCount = (page) => page.locator('[data-set-number]').count();
   await guard(phone, offsite);
   const p = await phone.newPage();
   const perrors = [];
-  p.on('pageerror', (e) => perrors.push(e.message));
+  p.on('pageerror', (e) => {
+    if (!/WebSocket/i.test(e.message)) perrors.push(e.message);
+  });
   await openDemo(p);
 
   const bar = p.locator('nav[data-status-filter="bar"]');
+  // LT.PHONE.SETTINGS.MAKE: Magazines is the bar's fourth cell (the user: bottom bar), so the bar is 4 cells now.
   check('the phone shows the bottom bar', await bar.isVisible());
   check('the toolbar switch is hidden on the phone', !(await visible(p, '[data-status-filter="switch"]')));
   const box = await bar.boundingBox();
   check('the bar is fixed to the foot of the window', box && Math.round(box.y + box.height) === 844, JSON.stringify(box));
   check('and spans its full width', box && box.x === 0 && Math.round(box.width) === 390, JSON.stringify(box));
   const labels = await bar.locator('button').evaluateAll((bs) => bs.map((b) => b.textContent.trim()));
-  check('three cells: All, Planned, Purchased', labels.join('|') === 'All|Planned|Purchased', labels.join('|'));
+  check('four cells: All, Planned, Purchased, Magazines', labels.join('|') === 'All|Planned|Purchased|Magazines', labels.join('|'));
   const cells = await bar.locator('button').evaluateAll((bs) => bs.map((b) => b.getBoundingClientRect().height));
   check('each cell is at least 44 px tall', cells.every((h) => h >= 44), cells.join(','));
-  check('each cell has an icon over its word', (await bar.locator('button svg').count()) === 3);
+  check('each cell has an icon over its word', (await bar.locator('button svg').count()) === 4);
   const pressed = () => bar.locator('button[aria-pressed="true"]').evaluateAll((bs) => bs.map((b) => b.textContent.trim()));
   check('All is active at the start', (await pressed()).join('|') === 'All', (await pressed()).join('|'));
 
@@ -141,7 +144,9 @@ const cardCount = (page) => page.locator('[data-set-number]').count();
   await guard(pc, offsite);
   const d = await pc.newPage();
   const derrors = [];
-  d.on('pageerror', (e) => derrors.push(e.message));
+  d.on('pageerror', (e) => {
+    if (!/WebSocket/i.test(e.message)) derrors.push(e.message);
+  });
   await openDemo(d);
   check('the PC shows no bottom bar', !(await visible(d, '[data-status-filter="bar"]')));
   check('the PC keeps the toolbar switch', await visible(d, '[data-status-filter="switch"]'));

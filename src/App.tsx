@@ -11,8 +11,7 @@ import {
   X,
   Eye,
   AlertTriangle,
-  LogOut as LogOutIcon,
-  Palette,
+  Settings as SettingsIcon,
   Gift,
   Webhook,
   BookOpen,
@@ -20,7 +19,8 @@ import {
 } from 'lucide-react';
 import { useSets } from './hooks/useSets';
 import { useSession } from './hooks/useSession';
-import { WebStorageDialog } from './components/WebStorageDialog';
+import { SettingsView } from './components/SettingsView';
+import { LOOKS } from './lib/looks';
 import { ServiceRefreshPanel } from './components/ServiceRefreshPanel';
 import { LiveBuildMarker } from './components/BuildMarker';
 import { usePlannedList } from './hooks/usePlannedList';
@@ -30,6 +30,7 @@ import { useTrayService } from './hooks/useTrayService';
 import { useAppBadge } from './hooks/useAppBadge';
 import { usePriceDrops } from './hooks/usePriceDrops';
 import { useOnline } from './hooks/useOnline';
+import { useViewRoute } from './hooks/useViewRoute';
 import {
   RetiringBell,
   RetiringToast,
@@ -90,8 +91,6 @@ import { SetSearch } from './components/SetSearch';
 import { useSearchRegistries } from './hooks/useSearchRegistries';
 import { GiftRegistryDialog } from './components/GiftRegistryDialog';
 import { PlannedListDialog } from './components/PlannedListDialog';
-import { TeachSourcePanel } from './components/TeachSourcePanel';
-import { SourceIdInput } from './components/SourceIdInput';
 import { detailsRefreshWrites, wantsMinifigures } from './lib/detailsRefresh';
 import { batchRefreshPlan, priceRefreshWrites, setsToPrice } from './lib/priceRefresh';
 import type { PageRun, StripPageRefresh } from './lib/localService';
@@ -108,22 +107,10 @@ import {
 import { wantsTheme } from './lib/theme';
 import { useDesktopWorker } from './hooks/useDesktopWorker';
 import { useRefreshService } from './hooks/useRefreshService';
-import { useLocalBrowser, useServiceGemini } from './hooks/useLocalBrowser';
-import { withUrlTemplate } from './lib/priceSources';
+import { useLocalBrowser } from './hooks/useLocalBrowser';
 import { Modal } from './components/Modal';
 import { PriorityPicker } from './components/PriorityPicker';
-import {
-  Priority,
-  DEFAULT_PRICE_SOURCES,
-  PERMANENT_SOURCE_IDS,
-  builtInLookupOf,
-  isDesktopOnlySource,
-  LegoSet,
-  PriceHistory,
-  SUPPORTED_CURRENCIES,
-  isSupportedCurrency,
-  isPriceQuote,
-} from './types';
+import { Priority, LegoSet, PriceHistory, isPriceQuote } from './types';
 import { DEMO_SETS, demoPriceHistory } from './demoData';
 import { readStoredString, readStoredJson, writeStored } from './lib/storage';
 import { usePriceSources } from './hooks/usePriceSources';
@@ -219,18 +206,6 @@ const getMockSets = (): LegoSet[] => {
 
   return selected;
 };
-
-const AVAILABLE_THEMES = [
-  { id: 'classic', name: 'Classic Space' },
-  { id: 'batman', name: 'Batman' },
-  { id: 'star-wars', name: 'Star Wars' },
-  { id: 'ninjago', name: 'Ninjago' },
-  { id: 'hidden-side', name: 'Hidden Side' },
-  { id: 'bionicle', name: 'Bionicle' },
-  { id: 'technic', name: 'Technic' },
-  { id: 'friends', name: 'Friends' },
-  { id: 'castle', name: 'Castle/City' },
-];
 
 /** What a batch refresh covers: the sets in view (Update All), or the sets named, and with or without their details. */
 interface BatchRefreshOptions {
@@ -385,13 +360,20 @@ export default function App() {
   // button, the bell or the open=magazines quick action; it shows in place of the sets, filter and stats.
   // LT.DEALS (the user's pick A): the Deals view is another view of its own, from the header's red
   // Deals button or a deal in the bell; the phone's bottom bar stays and a tap goes back to the sets.
-  const [view, setView] = useState<'sets' | 'magazines' | 'deals'>('sets');
+  // LT.PHONE.SETTINGS.MAKE (the user's pick A): Settings is a third view of the same kind, opened from the
+  // header's gear or the tray's Settings...; it holds the data source, the display currency, the deal percentage,
+  // the price sources and the account, which used to sit in the header and in two dialogs.
+  // Each view has an address (/magazines, /deals, /settings; src/lib/viewRoute.ts), so Back returns to the sets.
+  const [view, setView] = useViewRoute();
   const showMagazines = view === 'magazines';
   const showDeals = view === 'deals';
-  const openMagazines = useCallback(() => setView('magazines'), []);
-  const closeMagazines = useCallback(() => setView('sets'), []);
-  const openDeals = useCallback(() => setView('deals'), []);
-  const closeDeals = useCallback(() => setView('sets'), []);
+  const showSettings = view === 'settings';
+  const openMagazines = useCallback(() => setView('magazines'), [setView]);
+  const closeMagazines = useCallback(() => setView('sets'), [setView]);
+  const openDeals = useCallback(() => setView('deals'), [setView]);
+  const closeDeals = useCallback(() => setView('sets'), [setView]);
+  const openSettings = useCallback(() => setView('settings'), [setView]);
+  const closeSettings = useCallback(() => setView('sets'), [setView]);
   const [sortBy, setSortBy] = useState<string>('date-desc');
   // LT.THEME-FILTER: the LEGO theme (Star Wars, Ideas, ...) the list is narrowed to. This is the
   // sets' own field, not the app's look switcher (the "Looks" button). It combines with the
@@ -409,12 +391,9 @@ export default function App() {
   const [batchProgress, setBatchProgress] = useState<{ current: number; total: number } | null>(
     null
   );
-  const [showPriceSourcesSetting, setShowPriceSourcesSetting] = useState(false);
   const [currentTheme, setCurrentTheme] = useState(() =>
     readStoredString('brickTrackerTheme', 'classic')
   );
-  // The look switcher (the palette button, "Looks"): colours of the page, not a LEGO theme.
-  const [showThemeSelector, setShowThemeSelector] = useState(false);
   const [showGiftRegistry, setShowGiftRegistry] = useState(false);
   const [showRegistriesNeedFirebase, setShowRegistriesNeedFirebase] = useState(false);
   const [showPlannedList, setShowPlannedList] = useState(false);
@@ -545,8 +524,6 @@ export default function App() {
     );
     return [...new Set(ordered)].slice(0, 3);
   }, [sets]);
-  // Teaching through the local service needs its GEMINI_API_KEY; asked when the dialog opens.
-  const serviceGemini = useServiceGemini(showPriceSourcesSetting && localReader === 'service');
 
   // Lives here rather than in its dialog so the published list keeps syncing
   // whenever the app is open, not only while the dialog is showing. Held back
@@ -590,10 +567,10 @@ export default function App() {
     setThreshold: setDealThreshold,
     error: dealThresholdError,
   } = useDealThreshold(backend, isDemoMode, uid);
-  // A save the account refused after the Deals view was left (it shows the message itself).
+  // A save the account refused after the Deals view or Settings was left (both show the message themselves).
   useEffect(() => {
-    if (dealThresholdError && !showDeals) setActionError(dealThresholdError);
-  }, [dealThresholdError, showDeals]);
+    if (dealThresholdError && !showDeals && !showSettings) setActionError(dealThresholdError);
+  }, [dealThresholdError, showDeals, showSettings]);
   const dealWatch = useDealWatch(
     activeSets,
     priceSources,
@@ -640,11 +617,14 @@ export default function App() {
           },
     [isDemoMode, dealWatch.inbox, dealWatch.readAll, dealWatch.readOne, openDeals]
   );
-  // The phone's bottom bar in the Deals view lights no cell; a tap goes back to the sets on it.
-  const chooseStatusFilter = useCallback((next: StatusFilter) => {
-    setFilter(next);
-    setView('sets');
-  }, []);
+  // The phone's bottom bar in the Deals, Settings and Magazines views lights no status cell; a tap goes back to the sets on it.
+  const chooseStatusFilter = useCallback(
+    (next: StatusFilter) => {
+      setFilter(next);
+      setView('sets');
+    },
+    [setView]
+  );
 
   // The header set search (docs/proposals/lt-set-search, choice A). It searches
   // `activeSets` as loaded, so a keystroke costs no server call. Registries are
@@ -666,12 +646,15 @@ export default function App() {
     const timer = setTimeout(() => setSearchFocus(null), 5000);
     return () => clearTimeout(timer);
   }, [searchFocus]);
-  const focusSearchedSet = useCallback((set: LegoSet, figureId?: string) => {
-    // The card must be on screen: back to the sets, on its tab unless "All" shows it.
-    setView('sets');
-    setFilter((f) => (f === 'all' || f === set.status ? f : set.status));
-    setSearchFocus({ setId: set.id, nonce: Date.now(), figureId });
-  }, []);
+  const focusSearchedSet = useCallback(
+    (set: LegoSet, figureId?: string) => {
+      // The card must be on screen: back to the sets, on its tab unless "All" shows it.
+      setView('sets');
+      setFilter((f) => (f === 'all' || f === set.status ? f : set.status));
+      setSearchFocus({ setId: set.id, nonce: Date.now(), figureId });
+    },
+    [setView]
+  );
   const openSearchedSet = useCallback((set: LegoSet) => focusSearchedSet(set), [focusSearchedSet]);
   const openSearchedChecklist = useCallback(
     (set: LegoSet, figureId: string) => focusSearchedSet(set, figureId),
@@ -1010,7 +993,6 @@ export default function App() {
     }
   }
   const quickRefresh = useRef(false);
-  const [showStorage, setShowStorage] = useState(false);
   // One window: an action chosen while the app is open (pwa-kit/launch, or the tray menu) waits here like the
   // first one, and runs once signed in. The tick makes the effects below look again when it arrives.
   const [quickTick, setQuickTick] = useState(0);
@@ -1024,9 +1006,11 @@ export default function App() {
   );
   useEffect(() => {
     const action = quickAction.current;
-    if (action?.storage) {
+    // The tray's Settings... (LT.PHONE.SETTINGS.MAKE): the Settings view shows at once, signed in or not, and stays
+    // after a sign-in (the sign-in screen is not the view).
+    if (action?.settings) {
       quickAction.current = null;
-      setShowStorage(true);
+      setView('settings');
       return;
     }
     // A magazine notification's click: the view shows at once (it needs no sets), and stays after a sign-in.
@@ -1045,7 +1029,7 @@ export default function App() {
       setIsAdding(true);
     }
     quickRefresh.current = action.refreshPrices;
-  }, [uid, loading, quickTick]);
+  }, [uid, loading, quickTick, setView]);
   useEffect(() => {
     if (!quickRefresh.current || filter !== 'planned' || loading) return;
     quickRefresh.current = false;
@@ -1346,62 +1330,12 @@ export default function App() {
           <div
             className={`flex min-w-0 items-center gap-1.5 sm:gap-4 ${searchCompact ? 'max-lg:hidden' : ''}`}
           >
-            <div className="flex flex-none items-center gap-2">
-              <label htmlFor="display-currency" className="sr-only">
-                Display currency
-              </label>
-              <select
-                id="display-currency"
-                value={displayCurrency}
-                onChange={(e) => {
-                  setDisplayCurrency(e.target.value);
-                  writeStored('legoDisplayCurrency', e.target.value);
-                }}
-                className="px-2 py-1.5 bg-gray-100 border-2 border-black rounded font-black text-[10px] uppercase cursor-pointer outline-none hover:bg-gray-200 transition-colors"
-              >
-                {SUPPORTED_CURRENCIES.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
-            </div>
-            {canChoose && !isDemoMode && (
-              <div className="flex min-w-0 items-center gap-2">
-                <label htmlFor="data-source" className="sr-only">
-                  Where your sets come from on this device
-                </label>
-                <select
-                  id="data-source"
-                  value={preference}
-                  title="Where your sets come from on this device"
-                  onChange={(e) => {
-                    const next = e.target.value as SourcePreference;
-                    setPreference(next);
-                    writeSourcePreference(next);
-                  }}
-                  className="min-w-0 max-w-full truncate px-2 py-1.5 bg-gray-100 border-2 border-black rounded font-black text-[10px] uppercase cursor-pointer outline-none hover:bg-gray-200 transition-colors"
-                >
-                  <option value="auto">Data: Auto</option>
-                  <option value="firebase">Data: Firebase</option>
-                  <option value="desktop">Data: Desktop copy</option>
-                </select>
-              </div>
-            )}
-            <button
-              onClick={() => setShowPriceSourcesSetting(true)}
-              aria-label="Price sources"
-              title="Price sources"
-              className="flex-none px-3 py-1.5 bg-black text-white rounded font-black text-[10px] uppercase flex items-center gap-2 hover:bg-gray-800 transition-colors"
-            >
-              <ShoppingBag size={14} /> <span className="hidden sm:inline">Sources</span>
-            </button>
             <button
               onClick={showMagazines ? closeMagazines : openMagazines}
               aria-label="Magazines"
               aria-pressed={showMagazines}
               title="LEGO magazines"
-              className={`flex-none px-3 py-1.5 text-white rounded font-black text-[10px] uppercase flex items-center gap-2 transition-colors ${showMagazines ? 'bg-lego-red hover:bg-red-700' : 'bg-black hover:bg-gray-800'}`}
+              className={`flex-none max-md:hidden px-3 py-1.5 text-white rounded font-black text-[10px] uppercase flex items-center gap-2 transition-colors ${showMagazines ? 'bg-lego-red hover:bg-red-700' : 'bg-black hover:bg-gray-800'}`}
             >
               <BookOpen size={14} /> <span className="hidden sm:inline">Magazines</span>
             </button>
@@ -1427,30 +1361,17 @@ export default function App() {
                 deals={dealBell}
               />
             )}
-            {isDemoMode ? (
-              <button
-                onClick={() => setIsDemoMode(false)}
-                aria-label="Exit Demo"
-                title="Exit Demo"
-                className="flex-none p-2 hover:bg-black/5 rounded-full transition-colors flex items-center gap-2 font-black text-xs uppercase"
-              >
-                <span className="hidden sm:inline text-red-600">Exit Demo</span>
-                <LogOutIcon size={20} className="text-red-600" />
-              </button>
-            ) : (
-              <button
-                onClick={() => void handleSignOut()}
-                aria-label="Sign out"
-                title="Sign out"
-                className="flex-none p-2 hover:bg-black/5 rounded-full transition-colors flex items-center gap-2 font-black text-xs uppercase"
-              >
-                {/* A very long first name is cut (with ...) rather than pushing the controls. */}
-                <span className="hidden sm:block max-w-[6rem] lg:max-w-[9rem] truncate">
-                  {user?.displayName?.split(' ')[0]}
-                </span>
-                <LogOutIcon size={20} className="flex-none" />
-              </button>
-            )}
+            {/* LT.PHONE.SETTINGS.MAKE (the user's pick A): the gear opens the Settings view, where the display
+                currency, the data source, the price sources, the deal percentage, the Looks and Sign out live now. */}
+            <button
+              onClick={showSettings ? closeSettings : openSettings}
+              aria-label="Settings"
+              aria-pressed={showSettings}
+              title="Settings"
+              className={`flex-none px-3 py-1.5 text-white rounded font-black text-[10px] uppercase flex items-center gap-2 transition-colors ${showSettings ? 'bg-lego-red hover:bg-red-700' : 'bg-black hover:bg-gray-800'}`}
+            >
+              <SettingsIcon size={14} /> <span className="hidden sm:inline">Settings</span>
+            </button>
           </div>
         </div>
       </header>
@@ -1462,11 +1383,9 @@ export default function App() {
         />
       )}
 
-      {/* Below 768 px the bottom filter bar covers the foot of the window (the Magazines view has
-          no filter, so no bar): the last card stays clear of it. */}
-      <main
-        className={`max-w-6xl mx-auto p-4 sm:p-6 lg:p-8 ${showMagazines ? '' : 'max-md:pb-[calc(6rem+env(safe-area-inset-bottom))]'}`}
-      >
+      {/* Below 768 px the bottom bar (the status filter and Magazines) covers the foot of the window in every
+          view: the last card stays clear of it. */}
+      <main className="max-w-6xl mx-auto p-4 sm:p-6 lg:p-8 max-md:pb-[calc(6rem+env(safe-area-inset-bottom))]">
         {isDemoMode && (
           <div
             role="status"
@@ -1491,6 +1410,43 @@ export default function App() {
             displayCurrency={displayCurrency}
             exchangeRates={exchangeRates}
             onBack={closeMagazines}
+          />
+        ) : showSettings ? (
+          <SettingsView
+            onBack={closeSettings}
+            isDemoMode={isDemoMode}
+            signedIn={Boolean(user)}
+            source={source}
+            projectId={source === 'firestore' ? (firebaseConfig?.projectId ?? null) : null}
+            problem={firestoreHealth ? stepsFor(firestoreHealth.kind).title : null}
+            switched={choice.switched}
+            online={online}
+            sets={sets}
+            canChoose={canChoose}
+            preference={preference}
+            onPreference={(next) => {
+              setPreference(next);
+              writeSourcePreference(next);
+            }}
+            displayCurrency={displayCurrency}
+            onDisplayCurrency={(currency) => {
+              setDisplayCurrency(currency);
+              writeStored('legoDisplayCurrency', currency);
+            }}
+            dealThreshold={dealThreshold}
+            onDealThreshold={setDealThreshold}
+            dealThresholdError={dealThresholdError}
+            looks={LOOKS}
+            look={currentTheme}
+            onLook={setCurrentTheme}
+            priceSources={priceSources}
+            savePriceSources={savePriceSources}
+            priceSourcesError={priceSourcesError}
+            localReader={localReader}
+            teachSamples={teachSamples}
+            displayName={user?.displayName ?? null}
+            onSignOut={() => void handleSignOut()}
+            onExitDemo={() => setIsDemoMode(false)}
           />
         ) : showDeals && dealViewLists && dealThemeOptions ? (
           <DealsView
@@ -1782,12 +1738,14 @@ export default function App() {
 
       {/* The All / Planned / Purchased filter as a bar fixed to the foot of the window, on a phone
           only (below 768 px, like SmakMal's tab bar); the Magazines view has no filter. */}
-      {!showMagazines && (
-        <StatusFilterBottomBar
-          filter={showDeals ? null : filter}
-          onChange={showDeals ? chooseStatusFilter : setFilter}
-        />
-      )}
+      <StatusFilterBottomBar
+        filter={view === 'sets' ? filter : null}
+        onChange={view === 'sets' ? setFilter : chooseStatusFilter}
+        magazines={{
+          active: showMagazines,
+          onPress: showMagazines ? closeMagazines : openMagazines,
+        }}
+      />
 
       <button
         onClick={() => {
@@ -1800,291 +1758,6 @@ export default function App() {
       >
         <Plus size={24} />
       </button>
-
-      {showStorage && (
-        <WebStorageDialog
-          onClose={() => setShowStorage(false)}
-          signedIn={Boolean(user)}
-          source={source}
-          projectId={source === 'firestore' ? (firebaseConfig?.projectId ?? null) : null}
-          problem={firestoreHealth ? stepsFor(firestoreHealth.kind).title : null}
-          switched={choice.switched}
-          online={online}
-          sets={sets}
-          canChoose={canChoose && !isDemoMode}
-          preference={preference}
-          onPreference={(next) => {
-            setPreference(next);
-            writeSourcePreference(next);
-          }}
-        />
-      )}
-
-      <AnimatePresence>
-        {showPriceSourcesSetting && (
-          <Modal onClose={() => setShowPriceSourcesSetting(false)} label="Price sources">
-            <motion.div
-              initial={{ scale: 0.9, opacity: 0, y: 20 }}
-              animate={{ scale: 1, opacity: 1, y: 0 }}
-              exit={{ scale: 0.9, opacity: 0, y: 20 }}
-              className="bg-white w-full max-w-lg border-4 border-black p-6 rounded-2xl relative z-10 shadow-2xl flex flex-col max-h-[90vh]"
-            >
-              <h2 className="text-2xl font-black uppercase mb-2 flex items-center gap-2">
-                <ShoppingBag className="text-lego-blue" />
-                Price Sources
-              </h2>
-              <p className="text-sm font-bold text-gray-600 mb-6">
-                Configure websites to search for market prices. Use <code>{'{setNumber}'}</code> in
-                the URL template where the Lego set number should go.{' '}
-                {localReader === 'service'
-                  ? 'The local service on this PC reads these pages with its own browser. Teach a new shop once, and it is remembered on every device.'
-                  : 'Gemini will scrape these URLs.'}
-              </p>
-              {priceSourcesError && (
-                <div
-                  role="alert"
-                  className="mb-4 bg-red-50 border-2 border-red-200 text-red-600 font-bold text-sm rounded-lg px-4 py-3"
-                >
-                  {priceSourcesError}
-                </div>
-              )}
-
-              <div className="overflow-y-auto space-y-4 mb-4 pr-2">
-                {priceSources.map((source, index) => {
-                  const isPermanent = PERMANENT_SOURCE_IDS.includes(source.id);
-                  // kocka.hu and the like are read by the server's own lookups:
-                  // their fields are fixed and they are not taught, but they can
-                  // be removed.
-                  const isBuiltInLookup = builtInLookupOf(source) !== null;
-                  const lockEdit = isDemoMode || isPermanent || isBuiltInLookup;
-                  return (
-                    // Keyed by id, not index: deleting a source mid-list used to
-                    // re-key the survivors, so React reused the wrong DOM nodes
-                    // and input state jumped to the neighbouring row.
-                    <div
-                      key={source.id}
-                      className="bg-gray-50 border-2 border-black p-4 rounded-lg relative group"
-                    >
-                      {isPermanent && (
-                        <span className="absolute top-2 right-2 text-[9px] font-black uppercase tracking-wider text-gray-400 pointer-events-none">
-                          Permanent
-                        </span>
-                      )}
-                      {!isDemoMode && !isPermanent && (
-                        <button
-                          onClick={() => {
-                            const newSources = [...priceSources];
-                            newSources.splice(index, 1);
-                            savePriceSources(newSources);
-                          }}
-                          aria-label={`Remove ${source.name || 'this source'}`}
-                          title={`Remove ${source.name || 'this source'}`}
-                          className="absolute top-2 right-2 text-gray-400 hover:text-red-500 opacity-0 group-hover:opacity-100 transition-opacity"
-                        >
-                          <X size={16} />
-                        </button>
-                      )}
-                      <div className="grid grid-cols-2 gap-2 mb-2">
-                        <div>
-                          <label
-                            htmlFor={`src-${source.id}-id`}
-                            className="block text-[10px] font-black uppercase text-gray-500 mb-1"
-                          >
-                            ID (Short name)
-                          </label>
-                          <SourceIdInput
-                            inputId={`src-${source.id}-id`}
-                            id={source.id}
-                            disabled={lockEdit}
-                            taken={priceSources.filter((_, i) => i !== index).map((s) => s.id)}
-                            onCommit={(value) =>
-                              savePriceSources(
-                                priceSources.map((s, i) => (i === index ? { ...s, id: value } : s))
-                              )
-                            }
-                          />
-                        </div>
-                        <div>
-                          <label
-                            htmlFor={`src-${source.id}-name`}
-                            className="block text-[10px] font-black uppercase text-gray-500 mb-1"
-                          >
-                            Display Name
-                          </label>
-                          <input
-                            id={`src-${source.id}-name`}
-                            type="text"
-                            disabled={lockEdit}
-                            value={source.name}
-                            onChange={(e) => {
-                              const value = e.target.value;
-                              savePriceSources(
-                                priceSources.map((s, i) =>
-                                  i === index ? { ...s, name: value } : s
-                                )
-                              );
-                            }}
-                            className="w-full bg-white border border-black p-2 rounded text-sm font-bold disabled:bg-gray-100 disabled:text-gray-500"
-                          />
-                        </div>
-                      </div>
-                      <div className="mb-2">
-                        <label
-                          htmlFor={`src-${source.id}-url`}
-                          className="block text-[10px] font-black uppercase text-gray-500 mb-1"
-                        >
-                          URL Template
-                        </label>
-                        <input
-                          id={`src-${source.id}-url`}
-                          type="text"
-                          disabled={lockEdit}
-                          value={source.urlTemplate}
-                          onChange={(e) => {
-                            const urlTemplate = e.target.value;
-                            savePriceSources(
-                              priceSources.map((s, i) =>
-                                i === index ? withUrlTemplate(s, urlTemplate) : s
-                              )
-                            );
-                          }}
-                          className="w-full bg-white border border-black p-2 rounded text-sm font-mono disabled:bg-gray-100 disabled:text-gray-500"
-                        />
-                      </div>
-                      <div className="grid grid-cols-2 gap-2">
-                        <div>
-                          <label
-                            htmlFor={`src-${source.id}-currency`}
-                            className="block text-[10px] font-black uppercase text-gray-500 mb-1"
-                          >
-                            Currency
-                          </label>
-                          <select
-                            id={`src-${source.id}-currency`}
-                            value={source.currency}
-                            disabled={lockEdit}
-                            onChange={(e) => {
-                              if (!isSupportedCurrency(e.target.value)) return;
-                              const currency = e.target.value;
-                              // Replace the entry rather than mutating it: the
-                              // array spread is shallow, so assigning through
-                              // it edited the object still held in state.
-                              savePriceSources(
-                                priceSources.map((s, i) => (i === index ? { ...s, currency } : s))
-                              );
-                            }}
-                            className="w-full bg-white border border-black p-2 rounded text-sm font-bold disabled:bg-gray-100 disabled:text-gray-500"
-                          >
-                            {SUPPORTED_CURRENCIES.map((c) => (
-                              <option key={c} value={c}>
-                                {c}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                        <div>
-                          <label
-                            htmlFor={`src-${source.id}-color`}
-                            className="block text-[10px] font-black uppercase text-gray-500 mb-1"
-                          >
-                            Chart Color
-                          </label>
-                          <div className="flex gap-2">
-                            <input
-                              id={`src-${source.id}-color`}
-                              type="color"
-                              disabled={isDemoMode || isPermanent}
-                              value={source.color}
-                              onChange={(e) => {
-                                const color = e.target.value;
-                                savePriceSources(
-                                  priceSources.map((s, i) => (i === index ? { ...s, color } : s))
-                                );
-                              }}
-                              className="h-9 w-12 cursor-pointer border border-black rounded disabled:opacity-50"
-                            />
-                            <input
-                              type="text"
-                              value={source.color}
-                              readOnly
-                              className="w-full bg-gray-100 border border-black p-2 rounded text-sm font-mono text-gray-500"
-                            />
-                          </div>
-                        </div>
-                      </div>
-                      {isBuiltInLookup && !isPermanent && (
-                        <p className="mt-2 text-[10px] font-bold text-gray-500">
-                          Built-in lookup: prices come from the shop&apos;s own search, so this
-                          source needs no teaching.
-                          {isDesktopOnlySource(source) &&
-                            ` Only a local browser can read this shop (the local service behind the Chrome app, or the desktop app); the website shows the price it last found${builtInLookupOf(source) === 'tesco' ? ', with any Clubcard price beside the regular one' : ''}.`}
-                        </p>
-                      )}
-                      {localReader && !isPermanent && !isBuiltInLookup && (
-                        <TeachSourcePanel
-                          source={source}
-                          sampleSetNumbers={teachSamples}
-                          geminiMissing={localReader === 'service' && serviceGemini === false}
-                          onSave={(recipe) =>
-                            savePriceSources(
-                              priceSources.map((s) =>
-                                s.id === source.id ? { ...s, scraper: recipe } : s
-                              )
-                            )
-                          }
-                        />
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* 15 matches MAX_SOURCES on the server and the userSettings rule. */}
-              {!isDemoMode && priceSources.length < 15 && (
-                <button
-                  onClick={() => {
-                    const newId = `source-${Date.now()}`;
-                    const randomColor =
-                      '#' +
-                      Math.floor(Math.random() * 16777215)
-                        .toString(16)
-                        .padStart(6, '0');
-                    savePriceSources([
-                      ...priceSources,
-                      {
-                        id: newId,
-                        name: 'New Source',
-                        urlTemplate: 'https://example.com/search?q={setNumber}',
-                        currency: 'EUR',
-                        color: randomColor,
-                      },
-                    ]);
-                  }}
-                  className="w-full py-3 mb-4 font-black uppercase text-sm border-2 border-dashed border-gray-400 text-gray-500 rounded-lg hover:bg-gray-50 hover:text-gray-900 transition-colors flex items-center justify-center gap-2"
-                >
-                  <Plus size={16} /> Add Price Source
-                </button>
-              )}
-
-              <div className="mt-auto pt-2 grid grid-cols-2 gap-3 border-t-2 border-gray-100">
-                <button
-                  onClick={() => !isDemoMode && savePriceSources(DEFAULT_PRICE_SOURCES)}
-                  disabled={isDemoMode}
-                  className="py-3 font-black uppercase text-[10px] text-gray-500 hover:text-gray-900 transition-colors underline text-left disabled:opacity-50 disabled:no-underline"
-                >
-                  Reset Defaults
-                </button>
-                <button
-                  onClick={() => setShowPriceSourcesSetting(false)}
-                  className="py-3 font-black uppercase text-sm bg-lego-blue text-white border-2 border-black rounded-lg shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] active:shadow-none active:translate-x-[2px] active:translate-y-[2px] transition-all"
-                >
-                  Done
-                </button>
-              </div>
-            </motion.div>
-          </Modal>
-        )}
-      </AnimatePresence>
 
       <AnimatePresence>
         {showRegistriesNeedFirebase && (
@@ -2220,49 +1893,6 @@ export default function App() {
           </Modal>
         )}
       </AnimatePresence>
-      <AnimatePresence>
-        {showThemeSelector && (
-          <motion.div
-            initial={{ opacity: 0, scale: 0.9, y: 20 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.9, y: 20 }}
-            className="fixed bottom-40 max-md:bottom-[calc(12.5rem+env(safe-area-inset-bottom))] right-6 bg-white p-4 rounded-xl shadow-2xl border-4 border-black z-50 flex flex-col gap-2 min-w-[200px]"
-          >
-            <div className="flex justify-between items-center mb-2 border-b-2 border-gray-100 pb-2">
-              <span className="font-black uppercase text-sm">Looks</span>
-              <button
-                title="Close looks"
-                onClick={() => setShowThemeSelector(false)}
-                aria-label="Close looks"
-                className="text-gray-400 hover:text-gray-900"
-              >
-                <X size={16} />
-              </button>
-            </div>
-            {AVAILABLE_THEMES.map((theme) => (
-              <button
-                key={theme.id}
-                onClick={() => {
-                  setCurrentTheme(theme.id);
-                  setShowThemeSelector(false);
-                }}
-                className={`text-left px-3 py-2 rounded-lg font-bold text-sm uppercase tracking-wider transition-colors ${currentTheme === theme.id ? 'bg-lego-yellow text-black' : 'hover:bg-gray-100 text-gray-600'}`}
-              >
-                {theme.name}
-              </button>
-            ))}
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      <button
-        onClick={() => setShowThemeSelector(!showThemeSelector)}
-        className="fixed bottom-24 max-md:bottom-[calc(9rem+env(safe-area-inset-bottom))] right-6 bg-white text-lego-blue w-12 h-12 flex items-center justify-center shadow-[4px_4px_0px_0px_rgba(0,0,0,1)] border-2 border-black transition-transform hover:scale-110 hover:-rotate-12 z-40 rounded-full"
-        title="Looks"
-        aria-label="Looks"
-      >
-        <Palette size={24} className="animate-pulse" />
-      </button>
     </div>
   );
 }

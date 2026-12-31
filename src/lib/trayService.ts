@@ -4,7 +4,7 @@
  * run (a phone, another machine, the service stopped) nothing happens and nothing is shown or thrown.
  *
  * The icon's menu is the desktop app's tray (desktop/src/main.ts): Open Brick Tracker, Refresh prices now, Settings...,
- * Start with Windows (the service's own start at sign-in) and Quit, and its tooltip the page's line about its data
+ * Start with Windows (the service's own start at sign-in) and Quit (Settings... opens the Settings view, LT.PHONE.SETTINGS.MAKE), and its tooltip the page's line about its data
  * (storageSummary.ts). pwa-kit 0.6.0 sends only the count and the actions, so the page posts the menu and the line to
  * the same route itself (desktop-kit's "An app's own menu and tooltip").
  *
@@ -24,7 +24,7 @@ export const TRAY_APP_NAME = 'lego-tracker';
 /** The menu's quick actions: pages of this app, read by readQuickAction (quickAction.ts). */
 export const TRAY_ACTIONS: ServiceAction[] = [
   { id: 'refresh-prices', title: 'Refresh prices now', url: '/?filter=planned&refresh=prices' },
-  { id: 'settings', title: 'Settings...', url: '/?open=storage' },
+  { id: 'settings', title: 'Settings...', url: '/?open=settings' },
 ];
 
 /** The menu in the desktop app's order. */

@@ -210,7 +210,13 @@ Without it the Teach panel shows a note, never a key field.
 
 **Routing is hand-rolled** in `src/main.tsx` by matching `window.location.pathname`.
 There is no router library. `App` and `RegistryView` are lazy-loaded and mutually
-exclusive.
+exclusive. **Inside `App` every view has an address too** (LT.PHONE.SETTINGS.MAKE):
+`/` (the sets), `/magazines`, `/deals` and `/settings`, kept by `useViewRoute`
+(`src/hooks/useViewRoute.ts`, the pure rules in `src/lib/viewRoute.ts`) over the
+History API: `pushState` on a change, a `popstate` listener, so the browser's and the
+phone's Back return to the sets; the query and hash stay (a quick action's
+`?open=...` is read once and the view it names takes over), and any other path is
+the sets. `server.ts` and `vercel.json` already send every path to `index.html`.
 
 ## Gotchas
 
@@ -365,7 +371,7 @@ exclusive.
 - **A set's LEGO theme is one field, filled by the details lookup and the user's
   own choice wins** (LT.THEME-FILTER; the user's pick A from
   `docs/proposals/themes-deals/`, with "Theme" as the word, never "Line"). The app's
-  colour switcher is **Looks** (the palette button), not "Themes": keep the two
+  colour switcher is **Looks** (a card in Settings), not "Themes": keep the two
   words apart. `LegoSet.theme` (a string, `''` or absent when none) is in
   `SET_UPDATABLE_FIELDS`, the sets update rule's `hasOnly` list and `isValidSet`
   (`theme is string, size <= 60`); **the rules must be synced to the Firebase store
@@ -536,7 +542,9 @@ exclusive.
   list), via `usePriceSources`. localStorage `legoPriceSources` is only a
   first-render cache and the one-time migration source. Rules validate the list
   as a container, so adding a source never needs a rules change; keep the
-  15-entry cap in step with `MAX_SOURCES`.
+  15-entry cap in step with `MAX_SOURCES` (`MAX_PRICE_SOURCES` in
+  `PriceSourcesEditor.tsx`, the editor on the Settings page, which was the Price Sources
+  modal: its cards, Teach and Reset Defaults are unchanged).
 - **A default added later reaches existing lists once.** `ADDED_DEFAULT_IDS`
   in `lib/priceSources.ts` (kocka.hu, kockaaruhaz.hu and Tesco so far) are appended by
   `ensureBrickLinkSources`, which records them in `offeredDefaults` on the
@@ -721,7 +729,8 @@ exclusive.
   (`src/lib/trayService.ts`, `useTrayService`; off in Demo
   Mode). Its menu is the retired desktop tray's: Open, Refresh prices now and
   Settings... (quick actions: `/?filter=planned&refresh=prices` and
-  `/?open=storage`, which opens `WebStorageDialog`), Start with Windows (the
+  `/?open=settings`, which opens the Settings view; `open=storage`, the retired
+  storage dialog's, is kept as an alias for a menu an older page posted), Start with Windows (the
   service's own start at sign-in, not the app's) and Quit (`window.close()`).
   The tooltip is `storageLine` (`src/lib/storageSummary.ts`). pwa-kit 0.6.0's
   `connectService` drops fields it does not know, so the page posts `status`
@@ -769,8 +778,8 @@ exclusive.
   counted without more code.
 - **A deployed copy says which commit it is** (LT.REFRESH-STRIP.429): the page
   shows `Build <short hash>, <time>` at the foot of the main view
-  (`BuildMarker`, `LiveBuildMarker`) and as the Version row in
-  `WebStorageDialog`, from `__BUILD_COMMIT__` / `__BUILD_TIME__` that
+  (`BuildMarker`, `LiveBuildMarker`) and as the Version row of Settings' Data source
+  card (the retired `WebStorageDialog`'s), from `__BUILD_COMMIT__` / `__BUILD_TIME__` that
   `vite.config.ts` defines at build time (`commitFromEnv` in `lib/buildInfo.ts`:
   Vercel's `VERCEL_GIT_COMMIT_SHA`, else `GITHUB_SHA`, else the checkout's
   `git rev-parse HEAD`; a dev server says `dev`). `GET /api/version` (no-store,
@@ -938,9 +947,56 @@ exclusive.
   `StatusFilterSwitch`, so the desktop layout and the Chrome app in a PC-sized
   window are unchanged. `App` reserves 5.5 rem plus the inset at the foot of
   the page and lifts every bottom-fixed button and toast (`max-md:bottom-[calc(...)]`)
-  above the bar; the Magazines view has no filter and no bar. A new bottom-fixed
-  element needs the same lift. `scripts/phone-bottom-menu-check.cjs` checks both
-  widths in Edge (Demo Mode, not in CI).
+  above the bar. **The bar has a fourth cell, Magazines** (LT.PHONE.SETTINGS.MAKE, the
+  user: "bottom bar"): `StatusFilterBottomBar`'s optional `magazines` prop adds it
+  (`data-tab-magazines`, lit red in the Magazines view; the nav's label is then "Sets
+  and magazines"), and the header's Magazines button is `max-md:hidden`. It is a
+  cell, not a filter segment: the filter state has three values and the toolbar's PC
+  switch keeps three buttons. **The bar now shows in every view** (`main` is padded
+  for it always); outside the sets list no status cell is lit (`filter={null}`) and a
+  press of one goes back to the sets with that filter (`chooseStatusFilter`). A new
+  bottom-fixed element needs the same lift. `scripts/phone-bottom-menu-check.cjs`
+  checks both widths in Edge (Demo Mode, not in CI).
+- **Settings is a view of its own** (LT.PHONE.SETTINGS.MAKE, the user's pick A from
+  `docs/proposals/lt-settings/`: "a gear opens one scrolling Settings page", a view like
+  Magazines and Deals, `view === 'settings'`, address `/settings`). It took over what
+  crowded the header: the display-currency select, the data-source select, the Sources
+  button, Sign out / Exit Demo, the Price Sources modal, the storage dialog
+  (`WebStorageDialog`, gone) and the round Looks button with its popover. **The header
+  has no select or Sources button on any size now** (the user: the selects and Sources
+  leave the bar on the PC too; Sign out lives only inside Settings); its right side is
+  Magazines (not below 768 px), Deals, the bell and the gear (`aria-label="Settings"`,
+  `aria-pressed`, red while Settings is open, a second press goes back to the sets).
+  `SettingsView` (`src/components/SettingsView.tsx`; the cards are hook-free and tested by
+  calling them, `SettingsView.test.ts`) lists its cards in this order, which is also the
+  phone's one column (`SETTINGS_SECTIONS`, with a row of jump chips): **Data source**
+  (the `data-source` select, shown when `canChoose` and not in Demo Mode, with its
+  `preference` kept by `writeSourcePreference` as before, plus the storage facts under it:
+  `data-storage-facts`, the old dialog's rows: sets, prices refreshed, connection, Firebase
+  project, version), **Display currency** (`display-currency`, still `legoDisplayCurrency`),
+  **Deal percentage**, **Looks** (`LOOKS` in `src/lib/looks.ts`, a `role="group"
+  aria-label="Looks"` of `data-look` buttons; the choice is still per device,
+  `brickTrackerTheme`; the user: "Move it into Settings and drop the round button"),
+  **Price sources** (`PriceSourcesEditor`, `src/components/PriceSourcesEditor.tsx`: the
+  modal's body moved as it was, all the cards on the page, the user's Q9; it calls
+  `useServiceGemini` itself) and **Account**. From 768 px the grid has two columns, the
+  small cards left and the long price sources right (explicit rows, so the left cards keep
+  their own height); a phone has one column. **Nothing moved in storage and no rules
+  changed:** price sources are still `userSettings/{uid}` through `usePriceSources`, the
+  source preference is still per device, and no new field exists. **The deal percentage
+  is edited in two places on one value** (the user's Q5): `App` calls `useDealThreshold`
+  once and hands the same `dealThreshold` / `setDealThreshold` / error to the Deals view's
+  stepper and Settings' (both labelled "global deal percentage"); never a second hook
+  instance, or two savers race. A refused save shows in the view that is open and, outside
+  both, in `App`'s toast (`!showDeals && !showSettings`). **The tray's Settings... item and
+  the quick action `/?open=settings` open this page** (`readQuickAction`'s `settings`; the
+  old `open=storage` is an alias) and work signed out like Magazines. `scripts/settings-check.cjs`
+  (Demo Mode, Edge started by Playwright over its pipe, phone and PC widths, against `PORT=3151
+  VITE_GOOGLE_CLIENT_ID=<dummy> npx tsx server.ts`; not in CI) checks the gear, the addresses
+  with Back and Forward and direct loads, the cards, the two columns, the bottom bar's fourth
+  cell, no sideways scroll and the Exit Demo, and writes `docs/screens/LT.PHONE.SETTINGS.MAKE/`.
+  Specs: `SettingsView.test.ts`, `settingsWiring.test.ts` (reads `App.tsx` and `main.tsx`),
+  `viewRoute.test.ts`, `quickAction.test.ts`, `StatusFilterBar.test.ts`.
 - **Retiring sets come from LEGO.com's last-chance page.** `GET /api/last-chance`
   (`lib/server-api.ts`, logic in `lib/lastChance.ts`) reads robots.txt, then
   every page of `/hu-hu/categories/last-chance-to-buy` one at a time (1.5 s
@@ -966,7 +1022,8 @@ exclusive.
   never asks for the permission).
 - **The LEGO magazines are BrickBudget's, shown read-only** (LT.MAGAZINES.MAKE,
   design D, the user's pick from 17 Dec): a view of its own (`MagazinesView`,
-  `view` state in `App.tsx`) from the header's Magazines button, a shelf per
+  `view` state in `App.tsx`, address `/magazines`) from the header's Magazines button
+  (the phone's bottom bar has it as a cell instead), a shelf per
   series, a spine per issue, the issue panel under its shelf. Never add a fourth
   segment to the All / Planned / Purchased filter. LEGO Tracker never reads the
   magazine shop: on a PC the list comes from BrickBudget's `bt-magazines`

@@ -125,7 +125,7 @@ describe('trayService', () => {
       refreshPrices: true,
     });
     expect(readQuickAction(new URL(TRAY_ACTIONS[1].url, 'https://x.test').search)).toMatchObject({
-      storage: true,
+      settings: true,
     });
   });
 
@@ -223,7 +223,7 @@ describe('trayService', () => {
       `event: action\ndata: ${JSON.stringify({ id: 'settings', url: TRAY_ACTIONS[1].url })}\n\n`
     );
     await until(() => actions.length === 1);
-    expect(actions).toEqual(['/?open=storage']);
+    expect(actions).toEqual(['/?open=settings']);
     svc.emit('event: action\ndata: {"id":"quit"}\n\n');
     await until(() => quits === 1);
     expect(actions).toHaveLength(1);

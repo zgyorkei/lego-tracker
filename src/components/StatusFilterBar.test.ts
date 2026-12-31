@@ -89,6 +89,60 @@ describe('the phone bottom bar', () => {
     expect(colour('planned')).toContain('bg-lego-yellow text-black border-black');
     expect(colour('ordered')).toContain('bg-green-500 text-white border-black');
   });
+
+  // LT.PHONE.SETTINGS.MAKE: Magazines leaves the phone's top bar for a fourth cell here ("bottom bar").
+  it('has no Magazines cell unless asked, and keeps its name', () => {
+    const html = renderToStaticMarkup(
+      createElement(StatusFilterBottomBar, { filter: 'all', onChange: () => {} })
+    );
+    expect(html).not.toContain('Magazines');
+    expect(html).toContain('aria-label="Filter sets by status"');
+  });
+
+  it('adds Magazines as a fourth cell, lit only while its view shows', () => {
+    const bar = (active: boolean, filter: StatusFilter | null) =>
+      renderToStaticMarkup(
+        createElement(StatusFilterBottomBar, {
+          filter,
+          onChange: () => {},
+          magazines: { active, onPress: () => {} },
+        })
+      );
+    const on = bar(true, null);
+    expect(on).toContain('aria-label="Sets and magazines"');
+    expect(pressedOf(on).map((b) => b.text)).toEqual(['All', 'Planned', 'Purchased', 'Magazines']);
+    expect(
+      pressedOf(on)
+        .filter((b) => b.pressed)
+        .map((b) => b.text)
+    ).toEqual(['Magazines']);
+    expect(on).toContain('bg-lego-red text-white border-black');
+    expect(on.match(/<svg /g)).toHaveLength(4);
+    expect(on.match(/\bflex-1\b/g)).toHaveLength(4);
+    // in the sets list the filter is lit and Magazines is not
+    const off = bar(false, 'planned');
+    expect(
+      pressedOf(off)
+        .filter((b) => b.pressed)
+        .map((b) => b.text)
+    ).toEqual(['Planned']);
+  });
+
+  it('presses Magazines through its own callback, not the filter', () => {
+    const calls: string[] = [];
+    const tree = StatusFilterBottomBar({
+      filter: null,
+      onChange: (f) => calls.push(`filter:${f}`),
+      magazines: { active: false, onPress: () => calls.push('magazines') },
+    });
+    const press = (word: string) =>
+      buttonsOf(tree)
+        .find((b) => textOf(b.props.children) === word)
+        ?.props.onClick();
+    press('Magazines');
+    press('Planned');
+    expect(calls).toEqual(['magazines', 'filter:planned']);
+  });
 });
 
 describe('the toolbar switch (desktop layout and PC-sized Chrome app)', () => {
@@ -143,7 +197,13 @@ describe('switching the filter', () => {
       },
       shown: () => filterSetsByStatus(sets, filter).map((s) => s.id),
       active: (control: typeof StatusFilterBottomBar | typeof StatusFilterSwitch) =>
-        pressedOf(renderToStaticMarkup(createElement(control, { filter, onChange })))
+        pressedOf(
+          renderToStaticMarkup(
+            control === StatusFilterBottomBar
+              ? createElement(StatusFilterBottomBar, { filter, onChange })
+              : createElement(StatusFilterSwitch, { filter, onChange })
+          )
+        )
           .filter((b) => b.pressed)
           .map((b) => b.text),
     };

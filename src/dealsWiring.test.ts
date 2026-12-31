@@ -14,7 +14,7 @@ const bell = readFileSync(new URL('./components/RetiringNotices.tsx', import.met
 
 describe('the Deals view in App', () => {
   it('is a view of its own from a Deals button beside Magazines', () => {
-    expect(app).toMatch(/useState<'sets' \| 'magazines' \| 'deals'>/);
+    expect(app).toMatch(/const \[view, setView\] = useViewRoute\(\)/);
     expect(app).toMatch(
       /aria-label="Magazines"[\s\S]*?<\/button>[\s\S]*?onClick=\{showDeals \? closeDeals : openDeals\}/
     );
@@ -27,13 +27,14 @@ describe('the Deals view in App', () => {
   });
 
   it('gives every card the global percentage, and the Deals cards the chip', () => {
-    expect(app.match(/dealThreshold=\{dealThreshold\}/g)?.length).toBe(2);
+    // the list's cards, the Deals view's cards and the Settings view's stepper (LT.PHONE.SETTINGS.MAKE)
+    expect(app.match(/dealThreshold=\{dealThreshold\}/g)?.length).toBe(3);
     expect(app).toMatch(/dealThreshold=\{dealThreshold\}\s*showDealChip/);
   });
 
   it('keeps the phone bar, lighting no cell, and a tap goes back to the sets', () => {
-    expect(app).toMatch(/filter=\{showDeals \? null : filter\}/);
-    expect(app).toMatch(/onChange=\{showDeals \? chooseStatusFilter : setFilter\}/);
+    expect(app).toMatch(/filter=\{view === 'sets' \? filter : null\}/);
+    expect(app).toMatch(/onChange=\{view === 'sets' \? setFilter : chooseStatusFilter\}/);
   });
 
   it('watches deals only for a signed-in account with its sets loaded', () => {

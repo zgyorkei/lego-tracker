@@ -24,15 +24,13 @@ describe('quick actions', () => {
     });
   });
 
-  it("reads the tray's Settings... as the storage dialog, and takes it out of the address", () => {
-    expect(readQuickAction('?open=storage')).toEqual({
-      add: false,
-      filter: null,
-      refreshPrices: false,
-      storage: true,
-    });
-    expect(readQuickAction('?filter=planned&refresh=prices')?.storage).toBeUndefined();
-    expect(withoutQuickAction('https://x.test/?open=storage&utm=1')).toBe('/?utm=1');
+  it("reads the tray's Settings... as the Settings view, and takes it out of the address", () => {
+    const settings = { add: false, filter: null, refreshPrices: false, settings: true };
+    expect(readQuickAction('?open=settings')).toEqual(settings);
+    // an older tray menu still sends open=storage
+    expect(readQuickAction('?open=storage')).toEqual(settings);
+    expect(readQuickAction('?filter=planned&refresh=prices')?.settings).toBeUndefined();
+    expect(withoutQuickAction('https://x.test/?open=settings&utm=1')).toBe('/?utm=1');
   });
 
   it("reads a magazine notification's tap as the magazines view", () => {
@@ -42,7 +40,7 @@ describe('quick actions', () => {
       refreshPrices: false,
       magazines: true,
     });
-    expect(readQuickAction('?open=storage')?.magazines).toBeUndefined();
+    expect(readQuickAction('?open=settings')?.magazines).toBeUndefined();
     expect(withoutQuickAction('https://x.test/?open=magazines')).toBe('/');
   });
 
