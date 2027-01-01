@@ -15,6 +15,8 @@ import { builtInLookupOf, type BuiltInLookup } from './priceSources.js';
 import { SET_NUMBER_RE } from './setNumber.js';
 import { canonicalTheme } from './themes.js';
 import { commitFromEnv } from './buildInfo.js';
+import { combineSources } from './minifigCodes.js';
+import { readMinifigSources, type TextGetter } from './minifigSources.js';
 import {
   LAST_CHANCE_TTL_MS,
   LAST_CHANCE_USER_AGENT,
@@ -1495,7 +1497,30 @@ export interface ApiOptions {
   geminiKeyHint?: string;
   /** Where the alza.hu reader keeps the product page it found per set (the service's own file). */
   alzaMemory?: AlzaMemory;
+  /** Tests: how GET /api/minifig-codes/sources reaches GitHub (stored copies, never the live sources). */
+  minifigSourcesGetter?: TextGetter;
 }
+
+/** GET /api/minifig-codes/sources: one read of the sources an hour per instance, a failed one kept 10 minutes. */
+const MINIFIG_SOURCES_TTL_MS = 60 * 60_000;
+const MINIFIG_SOURCES_FAIL_MS = 10 * 60_000;
+
+/** GitHub's raw files and its API, read with plain HTTP: fixed hosts, no redirect followed, small bodies only. */
+const axiosTextGetter: TextGetter = async (url) => {
+  const res = await axios.get<string>(url, {
+    responseType: 'text',
+    transformResponse: (data) => data,
+    timeout: 10_000,
+    maxRedirects: 0,
+    maxContentLength: 2_000_000,
+    validateStatus: () => true,
+    headers: {
+      'User-Agent': 'lego-tracker (github.com/zgyorkei/lego-tracker)',
+      Accept: url.startsWith('https://api.github.com/') ? 'application/vnd.github+json' : 'text/plain, */*',
+    },
+  });
+  return { status: res.status, text: typeof res.data === 'string' ? res.data : '' };
+};
 
 const DESKTOP_GEMINI_KEY_HINT =
   'Check that GEMINI_API_KEY is set to a working Gemini key in the server environment.';
@@ -2463,6 +2488,37 @@ Return ONLY a JSON object mapping each set number to its image URL. Example form
     res.setHeader('Cache-Control', 'no-store');
     res.json({ commit: commitFromEnv(process.env) });
   });
+  // LT.SCANNER.MAKE: the Scanner's automatic update. A box code the page's table lacks makes it ask here (at most once
+  // an hour per device, see src/lib/scannerTable.ts); this reads le0pard/lego-scanner and littleGex/minifig-scanner on
+  // GitHub and answers only the codes both list for the same figure (the report's rule: two sources agree). The page
+  // adds the new ones to the account's table in Firestore. Fixed addresses, no key, no caller-supplied URL.
+  const minifigGet = options.minifigSourcesGetter ?? axiosTextGetter;
+  let minifigCache: { at: number; ok: boolean; body: unknown } | null = null;
+  app.get('/api/minifig-codes/sources', expensiveLimit, async (_req, res) => {
+    const now = Date.now();
+    const ttl = minifigCache?.ok ? MINIFIG_SOURCES_TTL_MS : MINIFIG_SOURCES_FAIL_MS;
+    if (!minifigCache || now - minifigCache.at >= ttl) {
+      try {
+        const checkedAt = new Date(now).toISOString();
+        const read = await readMinifigSources(minifigGet, checkedAt);
+        const series = combineSources(read.le0pard, read.littleGex, 'agreed');
+        if (read.problems.length > 0) console.warn('Minifig code sources not fully read:', read.problems.join('; '));
+        const ok = read.le0pard.length > 0 && read.littleGex.length > 0;
+        minifigCache = { at: now, ok, body: { checkedAt, series, problems: read.problems } };
+      } catch (error) {
+        console.error('Error reading the minifig code sources:', error);
+        minifigCache = { at: now, ok: false, body: { error: 'Could not read the code sources' } };
+      }
+    }
+    const body = minifigCache.body as { error?: string; series?: unknown[] };
+    if (body.error || !minifigCache.ok) {
+      res.setHeader('Cache-Control', 'no-store');
+      return res.status(502).json(body.error ? body : { ...body, error: 'The code sources could not both be read' });
+    }
+    res.setHeader('Cache-Control', 'private, max-age=600');
+    res.json(body);
+  });
+
   app.get('/api/last-chance', async (_req, res) => {
     try {
       const { setNumbers, readAt } = await lastChance.get();

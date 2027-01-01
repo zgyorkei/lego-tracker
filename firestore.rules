@@ -82,6 +82,26 @@ service cloud.firestore {
     // Desktop app heartbeat. The desktop app writes lastSeenAt every few
     // minutes while it runs; the website reads it to decide whether to hand a
     // refresh to the desktop (local browser, no AI) or use Gemini. Owner-only.
+    // LT.SCANNER.MAKE: the Scanner's table of collectible minifigure box codes, one document per series, kept
+    // per account so no other account can change what a scan shows. Written by the page only: seeded from
+    // the snapshot in lib/minifig-codes-seed.json, then added to when a scanned code is missing and both open
+    // sources agree on it (src/lib/scannerTable.ts). Caps match lib/minifigCodes.ts (40 figures a series).
+    match /minifigCodes/{userId}/series/{seriesId} {
+      function isValidSeries(data) {
+        return data.keys().hasOnly(['name', 'set', 'year', 'figures', 'updatedAt']) &&
+               data.keys().hasAll(['name', 'figures', 'updatedAt']) &&
+               data.name is string && data.name.size() > 0 && data.name.size() <= 80 &&
+               (!('set' in data) || data.set == null || (data.set is string && data.set.size() <= 10)) &&
+               (!('year' in data) || data.year == null || data.year is int) &&
+               data.figures is list && data.figures.size() <= 40 &&
+               data.updatedAt is string && data.updatedAt.size() <= 40;
+      }
+
+      allow read: if isOwner(userId);
+      allow create, update: if isOwner(userId) && isValidId(seriesId) && isValidSeries(incoming());
+      allow delete: if isOwner(userId);
+    }
+
     match /desktopStatus/{userId} {
       function isValidStatus(data) {
         return data.keys().hasOnly(['lastSeenAt', 'appVersion']) &&
