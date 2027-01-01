@@ -131,7 +131,10 @@ export function checkGate(
 const readSeries = (raw: unknown): TableSeries[] =>
   Array.isArray(raw)
     ? raw
-        .map((s) => toTableSeries(typeof s?.id === 'string' ? s.id : '', s))
+        .map((s: unknown) => {
+          const id = s !== null && typeof s === 'object' ? (s as { id?: unknown }).id : undefined;
+          return toTableSeries(typeof id === 'string' ? id : '', s);
+        })
         .filter((s): s is TableSeries => s != null && /^[a-z0-9][a-z0-9-]*$/.test(s.id))
     : [];
 
