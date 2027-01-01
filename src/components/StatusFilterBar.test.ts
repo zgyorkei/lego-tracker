@@ -143,6 +143,69 @@ describe('the phone bottom bar', () => {
     press('Planned');
     expect(calls).toEqual(['magazines', 'filter:planned']);
   });
+
+  // LT.SCANNER.MAKE (the user: "it should only be available in the pwa of lego tracker, as a new menu in the bottom
+  // bar called Scanner"): App hands the scanner prop only on a phone or a tablet (src/scannerWiring.test.ts).
+  it('has no Scanner cell unless asked', () => {
+    const html = renderToStaticMarkup(
+      createElement(StatusFilterBottomBar, {
+        filter: 'all',
+        onChange: () => {},
+        magazines: { active: false, onPress: () => {} },
+      })
+    );
+    expect(html).not.toContain('Scanner');
+    expect(html).not.toContain('data-tab-scanner');
+  });
+
+  it('adds Scanner as the fifth cell, after Magazines, lit only while its view shows', () => {
+    const bar = (active: boolean, filter: StatusFilter | null) =>
+      renderToStaticMarkup(
+        createElement(StatusFilterBottomBar, {
+          filter,
+          onChange: () => {},
+          magazines: { active: false, onPress: () => {} },
+          scanner: { active, onPress: () => {} },
+        })
+      );
+    const on = bar(true, null);
+    expect(on).toContain('aria-label="Sets, magazines and scanner"');
+    expect(pressedOf(on).map((b) => b.text)).toEqual([
+      'All',
+      'Planned',
+      'Purchased',
+      'Magazines',
+      'Scanner',
+    ]);
+    expect(
+      pressedOf(on)
+        .filter((b) => b.pressed)
+        .map((b) => b.text)
+    ).toEqual(['Scanner']);
+    expect(on).toContain('data-tab-scanner=""');
+    expect(on.match(/<svg /g)).toHaveLength(5);
+    expect(on.match(/\bflex-1\b/g)).toHaveLength(5);
+    const off = bar(false, 'all');
+    expect(
+      pressedOf(off)
+        .filter((b) => b.pressed)
+        .map((b) => b.text)
+    ).toEqual(['All']);
+  });
+
+  it('presses Scanner through its own callback', () => {
+    const calls: string[] = [];
+    const tree = StatusFilterBottomBar({
+      filter: 'all',
+      onChange: (f) => calls.push(`filter:${f}`),
+      magazines: { active: false, onPress: () => calls.push('magazines') },
+      scanner: { active: false, onPress: () => calls.push('scanner') },
+    });
+    buttonsOf(tree)
+      .find((b) => textOf(b.props.children) === 'Scanner')
+      ?.props.onClick();
+    expect(calls).toEqual(['scanner']);
+  });
 });
 
 describe('the toolbar switch (desktop layout and PC-sized Chrome app)', () => {
@@ -154,6 +217,8 @@ describe('the toolbar switch (desktop layout and PC-sized Chrome app)', () => {
     // the segmented control as it was: the same three words, in the same order
     expect(pressedOf(html).map((b) => b.text)).toEqual(['All', 'Planned', 'Purchased']);
     expect(html).not.toMatch(/\bfixed\b/);
+    // the PC layout never has the Scanner (LT.SCANNER.MAKE: PWA-only by the user's choice)
+    expect(html).not.toContain('Scanner');
   });
 
   it('keeps the segmented control colours of the active choice', () => {

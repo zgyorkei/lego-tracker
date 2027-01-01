@@ -1143,6 +1143,44 @@ the sets. `server.ts` and `vercel.json` already send every path to `index.html`.
   Firestore raises exactly that empty cache answer when the device is offline); the
   server's answer, empty or not, replaces it. Specs: `magazineSource.test.ts`,
   `brickBudgetCloud.test.ts`, `MagazinesView.test.ts`, `magazinesPhoneWiring.test.ts`.
+- **The Scanner names the collectible minifigure in a box, on a phone only** (LT.SCANNER.MAKE; the user: "a scanner
+  that checks the codes on the boxes and shows which minifig is in the box / it should only be available in the pwa of
+  lego tracker, as a new menu in the bottom bar called Scanner"; the research is `docs/reports/minifig-scanner-research.md`).
+  **PWA-only by the user's choice** (`docs/parity/LT.SCANNER-parity.md`: no parity item): the bottom bar's fifth cell
+  (`scanner` prop of `StatusFilterBottomBar`, `data-tab-scanner`) and the view `/scanner` exist only when `onPhone`
+  (`isPhoneDevice`, by the device, never the width); `shownView` (`src/lib/viewRoute.ts`) gives a PC the sets for
+  `/scanner`, and the header and the toolbar switch never have it. `ScannerScreen` is lazy-loaded. **What a code
+  says** (pure, `lib/minifigCodes.ts`, shared by the server, the seed script and the page): only the large Data Matrix
+  on a cardboard box (Series 25 later runs onward) names the figure, as its first seven-digit field, with the factory as
+  the 4th character of the five-character field (S = Czech Republic, UK and EU boxes; R = Mexico, US and Canada);
+  `readScan` also takes a typed `6652344`, `6652344S` or `6652344 S`, and 8, 12 or 13 digits alone are the product
+  barcode, which names the series only (`SERIES_BARCODES`, the verified pairs only) and lists its figures, never one.
+  `lookupScan`: one figure (with `factoryMismatch` when the box's letter differs from the table's), **candidates when
+  two figures hold the number (never one guess)**, not in the table, series, unknown barcode, unrecognised (foil bags
+  and the small Data Matrix carry no figure code). The words are `src/lib/scannerResult.ts` (no dash, a spec checks it)
+  and always show the table's source and date. **The table** (the user: "storing the data in firebase is probably
+  better then the json solution"): `minifigCodes/{uid}/series/{seriesId}` in Firestore, one document per series, owner
+  only (`firestore.rules`, **synced to the Firebase store by hand**; until then the page says the account refused and
+  uses the device copy), read through `src/data/minifigCodesStore.ts`; seeded from `lib/minifig-codes-seed.json`
+  (le0pard/lego-scanner, MIT, its notice in `lib/minifig-codes-NOTICE.md`, rebuilt with `npx tsx
+  scripts/make-minifig-seed.ts`), which is loaded lazily and whose newer codes are added on a read; a device copy
+  (`bt.scanner.codes.v1.<uid>`, 12 h) saves the read; Demo Mode and Drive have the seed and the device copy only.
+  **The automatic update** (the user: "if a scan failes it should check the trusted sources and update the codes"): a
+  figure code the table lacks asks `GET /api/minifig-codes/sources` (`lib/server-api.ts`, fixed GitHub addresses,
+  `maxRedirects: 0`, no key, one read an hour per instance, a failure kept 10 minutes, 502 unless both sources were
+  read), which answers only the codes **both** le0pard/lego-scanner and littleGex/minifig-scanner list for the same
+  figure (`combineSources(..., 'agreed')`); `addNewCodes` adds and never removes or renames, the account is read again
+  before the write, and the code is looked up again. At most one check an hour per device and a code still missing
+  waits 24 h (`bt.scanner.check.v1`, `src/lib/scannerTable.ts`). littleGex's `series.js` is JavaScript: it is turned
+  into JSON by a small tokenizer (`littleGexToJson`) and never evaluated. **The camera** (`src/lib/barcodeReader.ts`):
+  the browser's BarcodeDetector only when it lists `data_matrix` (Android Chrome), else barcode-detector's ponyfill over
+  zxing-wasm (iPhone Safari), both pinned exactly, the .wasm bundled through Vite's `?url` (never a CDN); a photo and
+  the typed code are the fallbacks, and every camera state has its words (`CAMERA_PROBLEM_TEXT`). Specs:
+  `lib/minifigCodes.test.ts`, `lib/minifigSources.test.ts`, `src/lib/scannerTable.test.ts`,
+  `src/lib/scannerResult.test.ts`, `src/lib/barcodeReader.test.ts`, `src/scannerWiring.test.ts`,
+  `StatusFilterBar.test.ts`, `viewRoute.test.ts`; `PORT=3152 VITE_GOOGLE_CLIENT_ID=<dummy> npx tsx server.ts` plus
+  `node scripts/scanner-check.cjs` checks the phone and the PC layouts in Edge (Demo Mode, a fake camera, the typed
+  code; not in CI) and writes `docs/screens/LT.SCANNER.MAKE/`.
 - **The Electron desktop app is retired** (CHROME.RETIRE): `desktop/`, its
   installer, updater, packaging and desktop-only sign-in are gone, and so is
   `--mode desktop`. The local service (`service/`, on desktop-kit's host) is

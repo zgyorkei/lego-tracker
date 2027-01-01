@@ -128,7 +128,8 @@ export type ScanRead =
 /**
  * What a scanned payload or a typed code is. The large Data Matrix reads like `6472867 245S3 13916839 000341`: the
  * first field of exactly seven digits is the figure number, a five-character field with a letter 4th gives the factory.
- * A typed seven-digit number is a figure code with no factory; 8, 12 or 13 digits alone are a product barcode.
+ * A typed seven-digit number is a figure code with no factory, with the factory when a lone S or R follows it
+ * ("6652344S" or "6652344 S"); 8, 12 or 13 digits alone are a product barcode.
  */
 export function readScan(input: string): ScanRead {
   // eslint-disable-next-line no-control-regex
@@ -138,7 +139,9 @@ export function readScan(input: string): ScanRead {
   if (fields.length === 1 && /^(\d{8}|\d{12}|\d{13})$/.test(fields[0])) {
     return { kind: 'product-barcode', barcode: fields[0], raw };
   }
-  const typed = fields.length === 1 ? /^(\d{7})([SR])$/i.exec(fields[0]) : null;
+  const short =
+    fields.length === 1 ? fields[0] : fields.length === 2 && /^[SR]$/i.test(fields[1]) ? fields.join('') : null;
+  const typed = short ? /^(\d{7})([SR])$/i.exec(short) : null;
   if (typed) {
     const factory = typed[2].toUpperCase() as Factory;
     return { kind: 'figure-code', code: typed[1], factory, production: null, raw };

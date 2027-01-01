@@ -105,7 +105,8 @@ export function tableProblem(err: unknown, writing: boolean): string {
   if (codeOf(err) === 'permission-denied') {
     return `Firebase refused to ${act}. The Firestore rules in your Firebase project are probably older than this app: sync firestore.rules (it must allow minifigCodes), then try again. The codes on this device are used meanwhile.`;
   }
-  const detail = err instanceof Error && err.message ? ` ${err.message}` : '';
+  const message = err instanceof Error ? err.message.trim() : '';
+  const detail = message ? ` ${/[.!?]$/.test(message) ? message : `${message}.`}` : '';
   return `Could not ${act}.${detail} The codes on this device are used meanwhile.`;
 }
 

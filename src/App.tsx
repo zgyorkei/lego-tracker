@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useMemo, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   Plus,
@@ -31,6 +31,7 @@ import { useAppBadge } from './hooks/useAppBadge';
 import { usePriceDrops } from './hooks/usePriceDrops';
 import { useOnline } from './hooks/useOnline';
 import { useViewRoute } from './hooks/useViewRoute';
+import { shownView } from './lib/viewRoute';
 import {
   RetiringBell,
   RetiringToast,
@@ -120,6 +121,9 @@ import { scraperFailureOf } from './lib/desktopWorker';
 import { firebaseAvailable } from './lib/firebase';
 import { firebaseConfig } from './lib/firebaseConfig';
 import { storageLine } from './lib/storageSummary';
+
+// LT.SCANNER.MAKE: the Scanner, a phone's view only, in a chunk of its own (the code reader and the table's rules).
+const ScannerScreen = lazy(() => import('./components/ScannerScreen'));
 
 // The website signs in to Firebase and reads and writes Firestore directly,
 // or, with a Google client id, reads the desktop's copy through the account's
@@ -369,10 +373,17 @@ export default function App() {
   // header's gear or the tray's Settings...; it holds the data source, the display currency, the deal percentage,
   // the price sources and the account, which used to sit in the header and in two dialogs.
   // Each view has an address (/magazines, /deals, /settings; src/lib/viewRoute.ts), so Back returns to the sets.
-  const [view, setView] = useViewRoute();
+  // LT.SCANNER.MAKE (the user: "it should only be available in the pwa of lego tracker, as a new menu in the bottom
+  // bar called Scanner"): /scanner shows the Scanner on a phone or a tablet only (onPhone, by the device); a PC shows
+  // the sets for it, and its bottom bar has no Scanner cell. PWA-only by choice: docs/parity/LT.SCANNER-parity.md.
+  const [routeView, setView] = useViewRoute();
+  const view = shownView(routeView, onPhone);
   const showMagazines = view === 'magazines';
   const showDeals = view === 'deals';
   const showSettings = view === 'settings';
+  const showScanner = view === 'scanner';
+  const openScanner = useCallback(() => setView('scanner'), [setView]);
+  const closeScanner = useCallback(() => setView('sets'), [setView]);
   const openMagazines = useCallback(() => setView('magazines'), [setView]);
   const closeMagazines = useCallback(() => setView('sets'), [setView]);
   const openDeals = useCallback(() => setView('deals'), [setView]);
@@ -1414,7 +1425,21 @@ export default function App() {
             </button>
           </div>
         )}
-        {showMagazines ? (
+        {showScanner ? (
+          <Suspense
+            fallback={
+              <p className="flex items-center gap-2 text-xs font-bold text-gray-700">
+                <Loader2 size={14} className="animate-spin" /> Opening the Scanner...
+              </p>
+            }
+          >
+            <ScannerScreen
+              remoteUid={isDemoMode ? null : (firebaseUser?.uid ?? null)}
+              deviceKey={isDemoMode ? 'demo' : (uid ?? 'signed-out')}
+              onBack={closeScanner}
+            />
+          </Suspense>
+        ) : showMagazines ? (
           <MagazinesView
             magazines={magazines}
             displayCurrency={displayCurrency}
@@ -1755,6 +1780,9 @@ export default function App() {
           active: showMagazines,
           onPress: showMagazines ? closeMagazines : openMagazines,
         }}
+        scanner={
+          onPhone ? { active: showScanner, onPress: showScanner ? closeScanner : openScanner } : undefined
+        }
       />
 
       <button

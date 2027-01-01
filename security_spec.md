@@ -16,6 +16,8 @@
 
 10. When `access/allowlist` exists, only signed-in accounts with a verified email in its `emails` list (lower case) pass `isSignedIn()`, and so every owner-only rule; any other Google account can still authenticate but reads and writes nothing. Without the doc, any account may use the app for its own data. No client can read or write `access/*` (default deny); it is edited in the Firebase console only. The public reads (registries, reservations, planned lists) do not depend on it.
 
+11. `minifigCodes/{uid}/series/{seriesId}` (the Scanner's table of collectible minifigure box codes, LT.SCANNER.MAKE) is readable and writable only by that user, one document per series with a valid id, only `name`, `set`, `year`, `figures` (a list of at most 40) and `updatedAt`. It is kept per account, not shared, so no other account can change what a scan shows. Its contents are community data (le0pard/lego-scanner and littleGex/minifig-scanner, public GitHub files read by the server with fixed addresses, no key); the page adds a code only when both sources list it for the same figure and never removes one. No personal data is in it. The rules must be synced to the Firebase store by hand; until they are, the page says the account refused and uses the copy on the device.
+
 ## Local Store (desktop)
 
 11. (Retired with the Electron app, CHROME.RETIRE: it kept each Google account's data in its own folder under `%APPDATA%\Brick Tracker\data\<google sub>\`, read and written only by its main process over origin-checked IPC. Nothing in the repository does that now.)
