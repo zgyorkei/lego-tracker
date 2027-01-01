@@ -66,20 +66,26 @@ async function makeReader(): Promise<BarcodeReader> {
   ]);
   await prepareZXingModule({
     overrides: {
-      locateFile: (path: string, prefix: string) => (path.endsWith('.wasm') ? wasmUrl : prefix + path),
+      locateFile: (path: string, prefix: string) =>
+        path.endsWith('.wasm') ? wasmUrl : prefix + path,
     },
     fireImmediately: true,
   });
   const detector = new BarcodeDetector({ formats: [...WANTED_FORMATS] });
   return {
     kind: 'zxing',
-    detect: async (source) => (await detector.detect(source)).map((c) => ({ format: c.format, rawValue: c.rawValue })),
+    detect: async (source) =>
+      (await detector.detect(source)).map((c) => ({ format: c.format, rawValue: c.rawValue })),
   };
 }
 
 /** The best of several codes read at once: a Data Matrix names the figure, a product barcode only the series. */
 export function bestCode(codes: readonly DetectedCode[]): DetectedCode | null {
-  return codes.find((c) => c.format === 'data_matrix' && c.rawValue.trim() !== '') ?? codes.find((c) => c.rawValue.trim() !== '') ?? null;
+  return (
+    codes.find((c) => c.format === 'data_matrix' && c.rawValue.trim() !== '') ??
+    codes.find((c) => c.rawValue.trim() !== '') ??
+    null
+  );
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -111,10 +117,13 @@ export function cameraProblem(err: unknown): CameraProblem {
 export const CAMERA_PROBLEM_TEXT: Record<CameraProblem, string> = {
   denied:
     'The camera is blocked for this app. Allow the camera in the browser or the phone settings for this site, then press Start camera again. You can also take a photo or type the code.',
-  'no-camera': 'No camera was found on this device. Take a photo with another app and pick it, or type the code.',
+  'no-camera':
+    'No camera was found on this device. Take a photo with another app and pick it, or type the code.',
   busy: 'The camera is in use by another app, or it could not start. Close the other app and try again.',
-  insecure: 'The camera works only over a secure connection (https). Open the app from its https address.',
-  unsupported: 'This browser cannot open the camera from a page. Take a photo and pick it, or type the code.',
+  insecure:
+    'The camera works only over a secure connection (https). Open the app from its https address.',
+  unsupported:
+    'This browser cannot open the camera from a page. Take a photo and pick it, or type the code.',
   failed: 'The camera could not be opened. Try again, take a photo, or type the code.',
 };
 
@@ -122,7 +131,8 @@ export const CAMERA_PROBLEM_TEXT: Record<CameraProblem, string> = {
 export function cameraSupport(): CameraProblem | null {
   if (typeof window === 'undefined') return 'unsupported';
   if (window.isSecureContext === false) return 'insecure';
-  if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') return 'unsupported';
+  if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function')
+    return 'unsupported';
   return null;
 }
 

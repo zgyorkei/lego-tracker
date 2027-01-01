@@ -22,14 +22,36 @@ import {
 
 const NOW = '2027-01-01T10:00:00.000Z';
 
-function series(id: string, figures: TableSeries['figures'], extra: Partial<TableSeries> = {}): TableSeries {
-  return { id, name: id, set: null, year: null, figures, updatedAt: '2026-12-01T00:00:00.000Z', ...extra };
+function series(
+  id: string,
+  figures: TableSeries['figures'],
+  extra: Partial<TableSeries> = {}
+): TableSeries {
+  return {
+    id,
+    name: id,
+    set: null,
+    year: null,
+    figures,
+    updatedAt: '2026-12-01T00:00:00.000Z',
+    ...extra,
+  };
 }
-const fig = (slug: string, name: string, codes: [string, 'S' | 'R' | null][], image: string | null = null) => ({
+const fig = (
+  slug: string,
+  name: string,
+  codes: [string, 'S' | 'R' | null][],
+  image: string | null = null
+) => ({
   slug,
   name,
   image,
-  codes: codes.map(([code, factory]) => ({ code, factory, year: null, sources: ['le0pard' as const] })),
+  codes: codes.map(([code, factory]) => ({
+    code,
+    factory,
+    year: null,
+    sources: ['le0pard' as const],
+  })),
 });
 
 const TABLE: TableSeries[] = [
@@ -40,7 +62,10 @@ const TABLE: TableSeries[] = [
     ]),
     fig('s25_goatherd', 'Goatherd', [['6472860', 'S']]),
   ]),
-  series('series-29', [fig('s29_a', 'Figure A', [['6512001', 'S']]), fig('s29_b', 'Figure B', [['6512001', 'S']])]),
+  series('series-29', [
+    fig('s29_a', 'Figure A', [['6512001', 'S']]),
+    fig('s29_b', 'Figure B', [['6512001', 'S']]),
+  ]),
 ];
 
 describe('reading what the camera or the user gave', () => {
@@ -62,19 +87,42 @@ describe('reading what the camera or the user gave', () => {
   });
 
   it('reads a typed code with or without the factory letter', () => {
-    expect(readScan('6652344')).toMatchObject({ kind: 'figure-code', code: '6652344', factory: null });
-    expect(readScan('6652344S')).toMatchObject({ kind: 'figure-code', code: '6652344', factory: 'S' });
-    expect(readScan(' 6652344 r ')).toMatchObject({ kind: 'figure-code', code: '6652344', factory: 'R' });
+    expect(readScan('6652344')).toMatchObject({
+      kind: 'figure-code',
+      code: '6652344',
+      factory: null,
+    });
+    expect(readScan('6652344S')).toMatchObject({
+      kind: 'figure-code',
+      code: '6652344',
+      factory: 'S',
+    });
+    expect(readScan(' 6652344 r ')).toMatchObject({
+      kind: 'figure-code',
+      code: '6652344',
+      factory: 'R',
+    });
   });
 
   it('reads 8, 12 or 13 digits alone as a product barcode, never a figure', () => {
-    expect(readScan('5702017595573')).toEqual({ kind: 'product-barcode', barcode: '5702017595573', raw: '5702017595573' });
+    expect(readScan('5702017595573')).toEqual({
+      kind: 'product-barcode',
+      barcode: '5702017595573',
+      raw: '5702017595573',
+    });
     expect(readScan('673419391900').kind).toBe('product-barcode');
     expect(readScan('12345678').kind).toBe('product-barcode');
   });
 
   it('calls anything else unknown', () => {
-    for (const input of ['', '   ', 'hello', '123456', '12345678901', 'https://lego.com/6652344x']) {
+    for (const input of [
+      '',
+      '   ',
+      'hello',
+      '123456',
+      '12345678901',
+      'https://lego.com/6652344x',
+    ]) {
       expect(readScan(input).kind).toBe('unknown');
     }
   });
@@ -162,7 +210,10 @@ describe('the seed (lib/minifig-codes-seed.json)', () => {
   it('keeps pictures on the source repository only, over https', () => {
     for (const s of table) {
       for (const f of s.figures) {
-        if (f.image) expect(f.image.startsWith('https://raw.githubusercontent.com/le0pard/lego-scanner/')).toBe(true);
+        if (f.image)
+          expect(
+            f.image.startsWith('https://raw.githubusercontent.com/le0pard/lego-scanner/')
+          ).toBe(true);
       }
     }
   });
@@ -185,7 +236,12 @@ describe("le0pard's series files", () => {
           { code: '123', factory: 'S' },
         ],
       },
-      { slug: 's30_bad_image', name: 'Spring Elf', imagePath: 'https://evil.example/x.jpg', identifiers: [] },
+      {
+        slug: 's30_bad_image',
+        name: 'Spring Elf',
+        imagePath: 'https://evil.example/x.jpg',
+        identifiers: [],
+      },
       { name: '' },
     ],
   };
@@ -262,9 +318,15 @@ console.log("ignored");`;
   });
 
   it('refuses a file with code in the data, rather than guess', () => {
-    expect(() => littleGexToJson('window.SERIES = [ { key: makeKey() } ];')).toThrow(/where data was expected/);
-    expect(() => littleGexToJson('window.SERIES = [ { key: "a" + "b" } ];')).toThrow(/where data was expected/);
-    expect(() => littleGexToJson('window.SERIES = [ { key: `s30` } ];')).toThrow(/where data was expected/);
+    expect(() => littleGexToJson('window.SERIES = [ { key: makeKey() } ];')).toThrow(
+      /where data was expected/
+    );
+    expect(() => littleGexToJson('window.SERIES = [ { key: "a" + "b" } ];')).toThrow(
+      /where data was expected/
+    );
+    expect(() => littleGexToJson('window.SERIES = [ { key: `s30` } ];')).toThrow(
+      /where data was expected/
+    );
     expect(() => littleGexToJson('const x = 1;')).toThrow(/no SERIES list/);
     expect(() => littleGexToJson('window.SERIES = [ { key: "s30" ')).toThrow(/ends inside/);
     expect(() => littleGexToJson('window.SERIES = [ "open ]')).toThrow(/unclosed string/);
@@ -375,7 +437,11 @@ describe('adding new codes to a table', () => {
   });
 
   it('never removes or renames what the table holds, and writes nothing when nothing is new', () => {
-    const out = addNewCodes(held, [series('series-25', [fig('s25_sprinter', 'Sprinter (renamed)', [])])], NOW);
+    const out = addNewCodes(
+      held,
+      [series('series-25', [fig('s25_sprinter', 'Sprinter (renamed)', [])])],
+      NOW
+    );
     expect(out.changed).toEqual([]);
     expect(out.added).toBe(0);
     expect(out.table[0].figures.map((f) => f.name)).toEqual(['Sprinter', 'Goatherd']);
@@ -386,7 +452,10 @@ describe('adding new codes to a table', () => {
   });
 
   it('adds no code to a figure that holds as many as the rules allow', () => {
-    const full = Array.from({ length: MAX_CODES_PER_FIGURE }, (_, i) => [String(6400000 + i), 'S'] as [string, 'S']);
+    const full = Array.from(
+      { length: MAX_CODES_PER_FIGURE },
+      (_, i) => [String(6400000 + i), 'S'] as [string, 'S']
+    );
     const out = addNewCodes(
       [series('series-x', [fig('a', 'A', full)])],
       [series('series-x', [fig('a', 'A', [['6499999', 'S']])])],

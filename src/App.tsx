@@ -1781,7 +1781,9 @@ export default function App() {
           onPress: showMagazines ? closeMagazines : openMagazines,
         }}
         scanner={
-          onPhone ? { active: showScanner, onPress: showScanner ? closeScanner : openScanner } : undefined
+          onPhone
+            ? { active: showScanner, onPress: showScanner ? closeScanner : openScanner }
+            : undefined
         }
       />
 

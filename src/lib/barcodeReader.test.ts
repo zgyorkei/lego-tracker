@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { bestCode, CAMERA_CONSTRAINTS, cameraProblem, pickReaderKind, WANTED_FORMATS } from './barcodeReader';
+import {
+  bestCode,
+  CAMERA_CONSTRAINTS,
+  cameraProblem,
+  pickReaderKind,
+  WANTED_FORMATS,
+} from './barcodeReader';
 
 // LT.SCANNER.MAKE (report section 8.4): the browser's own reader only when it reads Data Matrix, else zxing-wasm.
 

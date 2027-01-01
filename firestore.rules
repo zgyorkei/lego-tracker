@@ -79,9 +79,6 @@ service cloud.firestore {
       allow delete: if isOwner(userId);
     }
 
-    // Desktop app heartbeat. The desktop app writes lastSeenAt every few
-    // minutes while it runs; the website reads it to decide whether to hand a
-    // refresh to the desktop (local browser, no AI) or use Gemini. Owner-only.
     // LT.SCANNER.MAKE: the Scanner's table of collectible minifigure box codes, one document per series, kept
     // per account so no other account can change what a scan shows. Written by the page only: seeded from
     // the snapshot in lib/minifig-codes-seed.json, then added to when a scanned code is missing and both open
@@ -102,6 +99,9 @@ service cloud.firestore {
       allow delete: if isOwner(userId);
     }
 
+    // Desktop app heartbeat. The desktop app writes lastSeenAt every few
+    // minutes while it runs; the website reads it to decide whether to hand a
+    // refresh to the desktop (local browser, no AI) or use Gemini. Owner-only.
     match /desktopStatus/{userId} {
       function isValidStatus(data) {
         return data.keys().hasOnly(['lastSeenAt', 'appVersion']) &&

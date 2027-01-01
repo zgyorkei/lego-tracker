@@ -7,11 +7,11 @@ with the orchestrator, `aao docs find <words>`, then `aao docs get <id>#<section
 
 ## Live documents
 
-- [CLAUDE.md](../CLAUDE.md) (24k): Guidance for agents working in this repo.
+- [CLAUDE.md](../CLAUDE.md) (25k): Guidance for agents working in this repo.
   - [Writing style](../CLAUDE.md#writing-style) 30
   - [Commands](../CLAUDE.md#commands) 210
   - [Architecture](../CLAUDE.md#architecture) 3.4k
-  - [Gotchas](../CLAUDE.md#gotchas) 20k
+  - [Gotchas](../CLAUDE.md#gotchas) 21k
   - [Conventions](../CLAUDE.md#conventions) 270
 - [README.md](../README.md) (4.6k): Introduction, features and the full setup guide:
   - [Features](../README.md#features) 1.4k
@@ -26,6 +26,8 @@ with the orchestrator, `aao docs find <words>`, then `aao docs get <id>#<section
   - [Making the icons again](design/logo-minifigs/README.md#making-the-icons-again) 210
   - [What is where](design/logo-minifigs/README.md#what-is-where) 120
   - [The darker shade](design/logo-minifigs/README.md#the-darker-shade) 120
+- [docs/parity/LT.SCANNER-parity.md](parity/LT.SCANNER-parity.md) (430): Decision (1 Jan 2027).
+  - [Where it shows and where it does not](parity/LT.SCANNER-parity.md#where-it-shows-and-where-it-does-not) 240
 - [docs/reports/firestore-quota.md](reports/firestore-quota.md) (12k): Work item LT.FIRESTORE-QUOTA.CHECK, 22 Dec 2026.
   - [1. The short answer](reports/firestore-quota.md#1-the-short-answer) 900
   - [2. What I did, and what I did not](reports/firestore-quota.md#2-what-i-did-and-what-i-did-not) 850
@@ -38,8 +40,22 @@ with the orchestrator, `aao docs find <words>`, then `aao docs get <id>#<section
   - [9. What I need from you](reports/firestore-quota.md#9-what-i-need-from-you) 270
   - [10. Not worth a fix, and what is left](reports/firestore-quota.md#10-not-worth-a-fix-and-what-is-left) 130
   - [11. Measured since: when the quota actually ran out, and what spent it (LT.REFRESH-STRIP.429, 24 Dec 2026)](reports/firestore-quota.md#11-measured-since-when-the-quota-actually-ran-out-and-what-spent-it-ltrefresh-strip429-24-dec-2026) 1.4k
-- [security_spec.md](../security_spec.md) (2.6k): A Lego set document must have a userId that matches the authenticated user.
-  - [Data Invariants](../security_spec.md#data-invariants) 570
+- [docs/reports/minifig-scanner-research.md](reports/minifig-scanner-research.md) (16k): Work item LT.SCANNER.RESEARCH, 1 Jan 2027.
+  - [1. The short answer {#answer}](reports/minifig-scanner-research.md#1-the-short-answer-answer) 1k
+  - [2. What I did, and what I did not {#scope}](reports/minifig-scanner-research.md#2-what-i-did-and-what-i-did-not-scope) 350
+  - [3. What is printed on the packaging, era by era {#codes}](reports/minifig-scanner-research.md#3-what-is-printed-on-the-packaging-era-by-era-codes) 1.4k
+  - [4. What LEGO itself says {#lego}](reports/minifig-scanner-research.md#4-what-lego-itself-says-lego) 640
+  - [5. Who holds the code-to-figure mapping {#sources}](reports/minifig-scanner-research.md#5-who-holds-the-code-to-figure-mapping-sources) 2k
+  - [6. Licences, terms, APIs, keys and limits {#licences}](reports/minifig-scanner-research.md#6-licences-terms-apis-keys-and-limits-licences) 1.8k
+  - [7. How reliable is the mapping {#reliability}](reports/minifig-scanner-research.md#7-how-reliable-is-the-mapping-reliability) 990
+  - [8. Can a phone browser read these codes? {#phone}](reports/minifig-scanner-research.md#8-can-a-phone-browser-read-these-codes-phone) 3k
+  - [9. Recommendation: partial go {#recommendation}](reports/minifig-scanner-research.md#9-recommendation-partial-go-recommendation) 1.6k
+  - [10. Open risks {#risks}](reports/minifig-scanner-research.md#10-open-risks-risks) 900
+  - [11. Sources {#sources-list}](reports/minifig-scanner-research.md#11-sources-sources-list) 2.5k
+- [lib/minifig-codes-NOTICE.md](../lib/minifig-codes-NOTICE.md) (590): lib/minifig-codes-seed.json is a snapshot (made by scripts/make-minifig-seed.ts) of community data, not LEGO's:
+  - [le0pard/lego-scanner licence](../lib/minifig-codes-NOTICE.md#le0pardlego-scanner-licence) 280
+- [security_spec.md](../security_spec.md) (2.8k): A Lego set document must have a userId that matches the authenticated user.
+  - [Data Invariants](../security_spec.md#data-invariants) 760
   - [Local Store (desktop)](../security_spec.md#local-store-desktop) 370
   - [Google Drive Mailbox](../security_spec.md#google-drive-mailbox) 480
   - [Website Session (without Firebase)](../security_spec.md#website-session-without-firebase) 770

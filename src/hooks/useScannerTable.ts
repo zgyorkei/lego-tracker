@@ -16,8 +16,12 @@ async function loadSeed() {
 }
 
 async function fetchSources() {
-  const res = await fetch('/api/minifig-codes/sources', { headers: { Accept: 'application/json' } });
-  const body: unknown = await res.json().catch(() => ({ error: `The server answered ${res.status}` }));
+  const res = await fetch('/api/minifig-codes/sources', {
+    headers: { Accept: 'application/json' },
+  });
+  const body: unknown = await res
+    .json()
+    .catch(() => ({ error: `The server answered ${res.status}` }));
   if (!res.ok) {
     const error = (body as { error?: unknown }).error;
     throw new Error(typeof error === 'string' ? error : `The server answered ${res.status}`);
@@ -63,7 +67,8 @@ export function useScannerTable(remoteUid: string | null, deviceKey: string) {
       .load()
       .then((s) => live && setState(s))
       .catch((err: unknown) => {
-        if (live) setLoadError(err instanceof Error ? err.message : 'The box codes could not be loaded');
+        if (live)
+          setLoadError(err instanceof Error ? err.message : 'The box codes could not be loaded');
       });
     return () => {
       live = false;

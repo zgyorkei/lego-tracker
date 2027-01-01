@@ -5,7 +5,10 @@ import { describe, expect, it } from 'vitest';
 // called Scanner"). App cannot be mounted here, so the source is read (as phoneServiceWiring.test.ts does).
 const app = readFileSync(new URL('./App.tsx', import.meta.url), 'utf8');
 const screen = readFileSync(new URL('./components/ScannerScreen.tsx', import.meta.url), 'utf8');
-const parity = readFileSync(new URL('../docs/parity/LT.SCANNER-parity.md', import.meta.url), 'utf8');
+const parity = readFileSync(
+  new URL('../docs/parity/LT.SCANNER-parity.md', import.meta.url),
+  'utf8'
+);
 
 describe('the Scanner is a phone view only (LT.SCANNER.MAKE)', () => {
   it('shows /scanner only on a phone or a tablet, by the device', () => {
@@ -17,7 +20,7 @@ describe('the Scanner is a phone view only (LT.SCANNER.MAKE)', () => {
 
   it('gives the bottom bar its Scanner cell only on a phone, and the PC toolbar none', () => {
     expect(app).toMatch(
-      /scanner=\{\s*onPhone \? \{ active: showScanner, onPress: showScanner \? closeScanner : openScanner \} : undefined\s*\}/
+      /scanner=\{\s*onPhone\s+\?\s*\{ active: showScanner, onPress: showScanner \? closeScanner : openScanner \}\s*:\s*undefined\s*\}/
     );
     // the toolbar switch (the PC layout) is never given a scanner
     expect(app).toMatch(/<StatusFilterSwitch filter=\{filter\} onChange=\{setFilter\} \/>/);
@@ -26,7 +29,9 @@ describe('the Scanner is a phone view only (LT.SCANNER.MAKE)', () => {
   });
 
   it('loads the Scanner lazily and reads the account table only for a signed-in Firestore account', () => {
-    expect(app).toMatch(/const ScannerScreen = lazy\(\(\) => import\('\.\/components\/ScannerScreen'\)\);/);
+    expect(app).toMatch(
+      /const ScannerScreen = lazy\(\(\) => import\('\.\/components\/ScannerScreen'\)\);/
+    );
     expect(app).toMatch(/remoteUid=\{isDemoMode \? null : \(firebaseUser\?\.uid \?\? null\)\}/);
     expect(app).toMatch(/deviceKey=\{isDemoMode \? 'demo' : \(uid \?\? 'signed-out'\)\}/);
     expect(screen).toMatch(/useScannerTable\(remoteUid, deviceKey\)/);

@@ -1516,7 +1516,9 @@ const axiosTextGetter: TextGetter = async (url) => {
     validateStatus: () => true,
     headers: {
       'User-Agent': 'lego-tracker (github.com/zgyorkei/lego-tracker)',
-      Accept: url.startsWith('https://api.github.com/') ? 'application/vnd.github+json' : 'text/plain, */*',
+      Accept: url.startsWith('https://api.github.com/')
+        ? 'application/vnd.github+json'
+        : 'text/plain, */*',
     },
   });
   return { status: res.status, text: typeof res.data === 'string' ? res.data : '' };
@@ -2502,7 +2504,8 @@ Return ONLY a JSON object mapping each set number to its image URL. Example form
         const checkedAt = new Date(now).toISOString();
         const read = await readMinifigSources(minifigGet, checkedAt);
         const series = combineSources(read.le0pard, read.littleGex, 'agreed');
-        if (read.problems.length > 0) console.warn('Minifig code sources not fully read:', read.problems.join('; '));
+        if (read.problems.length > 0)
+          console.warn('Minifig code sources not fully read:', read.problems.join('; '));
         const ok = read.le0pard.length > 0 && read.littleGex.length > 0;
         minifigCache = { at: now, ok, body: { checkedAt, series, problems: read.problems } };
       } catch (error) {
@@ -2513,7 +2516,9 @@ Return ONLY a JSON object mapping each set number to its image URL. Example form
     const body = minifigCache.body as { error?: string; series?: unknown[] };
     if (body.error || !minifigCache.ok) {
       res.setHeader('Cache-Control', 'no-store');
-      return res.status(502).json(body.error ? body : { ...body, error: 'The code sources could not both be read' });
+      return res
+        .status(502)
+        .json(body.error ? body : { ...body, error: 'The code sources could not both be read' });
     }
     res.setHeader('Cache-Control', 'private, max-age=600');
     res.json(body);

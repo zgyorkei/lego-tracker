@@ -97,11 +97,15 @@ interface CheckRecord {
 }
 
 const codeOf = (err: unknown): string | undefined =>
-  typeof (err as { code?: unknown } | null)?.code === 'string' ? (err as { code: string }).code : undefined;
+  typeof (err as { code?: unknown } | null)?.code === 'string'
+    ? (err as { code: string }).code
+    : undefined;
 
 /** Why the account's table could not be read or written, in the words dealSaveError uses for a refusal. */
 export function tableProblem(err: unknown, writing: boolean): string {
-  const act = writing ? 'save the box codes to your account' : 'read the box codes from your account';
+  const act = writing
+    ? 'save the box codes to your account'
+    : 'read the box codes from your account';
   if (codeOf(err) === 'permission-denied') {
     return `Firebase refused to ${act}. The Firestore rules in your Firebase project are probably older than this app: sync firestore.rules (it must allow minifigCodes), then try again. The codes on this device are used meanwhile.`;
   }
@@ -111,10 +115,16 @@ export function tableProblem(err: unknown, writing: boolean): string {
 }
 
 /** Whether the automatic update may run now for `code`, and if not, until when and why. */
-export function checkGate(record: CheckRecord, code: string, now: number): { until: number; reason: 'hourly' | 'code' } | null {
+export function checkGate(
+  record: CheckRecord,
+  code: string,
+  now: number
+): { until: number; reason: 'hourly' | 'code' } | null {
   const missed = record.misses[code];
-  if (missed != null && now - missed < MISS_WAIT_MS) return { until: missed + MISS_WAIT_MS, reason: 'code' };
-  if (now - record.lastCheck < CHECK_EVERY_MS) return { until: record.lastCheck + CHECK_EVERY_MS, reason: 'hourly' };
+  if (missed != null && now - missed < MISS_WAIT_MS)
+    return { until: missed + MISS_WAIT_MS, reason: 'code' };
+  if (now - record.lastCheck < CHECK_EVERY_MS)
+    return { until: record.lastCheck + CHECK_EVERY_MS, reason: 'hourly' };
   return null;
 }
 
@@ -152,7 +162,11 @@ export function createScannerTable(deps: ScannerDeps) {
     return series.length > 0 ? { savedAt: copy.savedAt, origin: copy.origin, series } : null;
   };
   const saveCopy = (series: TableSeries[], origin: TableOrigin) =>
-    writeJson(copyKey(deps.deviceKey), { savedAt: deps.now(), origin, series } satisfies DeviceCopy);
+    writeJson(copyKey(deps.deviceKey), {
+      savedAt: deps.now(),
+      origin,
+      series,
+    } satisfies DeviceCopy);
 
   const readRecord = (): CheckRecord => {
     const r = readJson<CheckRecord>(CHECK_KEY);
@@ -163,11 +177,17 @@ export function createScannerTable(deps: ScannerDeps) {
   };
   const saveRecord = (record: CheckRecord) => {
     const now = deps.now();
-    const misses = Object.fromEntries(Object.entries(record.misses).filter(([, at]) => now - at < MISS_WAIT_MS));
+    const misses = Object.fromEntries(
+      Object.entries(record.misses).filter(([, at]) => now - at < MISS_WAIT_MS)
+    );
     writeJson(CHECK_KEY, { lastCheck: record.lastCheck, misses });
   };
 
-  const settle = (series: TableSeries[], origin: TableOrigin, problem: string | null): TableState => {
+  const settle = (
+    series: TableSeries[],
+    origin: TableOrigin,
+    problem: string | null
+  ): TableState => {
     state = { series, origin, date: tableDate(series), problem };
     return state;
   };
@@ -222,7 +242,8 @@ export function createScannerTable(deps: ScannerDeps) {
     const read = typeof input === 'string' ? readScan(input) : input;
     const table = await load();
     const lookup = lookupScan(table.series, read);
-    if (lookup.kind !== 'not-in-table' || read.kind !== 'figure-code') return { lookup, check: null };
+    if (lookup.kind !== 'not-in-table' || read.kind !== 'figure-code')
+      return { lookup, check: null };
 
     const record = readRecord();
     const now = deps.now();
@@ -236,7 +257,13 @@ export function createScannerTable(deps: ScannerDeps) {
     try {
       answer = await deps.fetchSources();
     } catch (err) {
-      return { lookup, check: { kind: 'failed', message: err instanceof Error ? err.message : 'The sources could not be read' } };
+      return {
+        lookup,
+        check: {
+          kind: 'failed',
+          message: err instanceof Error ? err.message : 'The sources could not be read',
+        },
+      };
     }
     // Read the account again first, so codes another device added meanwhile are kept.
     let current = table.series;

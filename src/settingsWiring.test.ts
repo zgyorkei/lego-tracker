@@ -74,7 +74,9 @@ describe('the Settings view in App', () => {
 
 describe('the addresses', () => {
   it('keeps the view in App as state read from the address and written to it', () => {
-    expect(app).toContain('const [view, setView] = useViewRoute();');
+    // LT.SCANNER.MAKE: the address's view goes through shownView, which shows the sets for /scanner off a phone.
+    expect(app).toContain('const [routeView, setView] = useViewRoute();');
+    expect(app).toContain('const view = shownView(routeView, onPhone);');
     expect(hook).toContain("window.addEventListener('popstate'");
     expect(hook).toContain('window.history.pushState(');
     expect(hook).not.toMatch(/setInterval|setTimeout/);

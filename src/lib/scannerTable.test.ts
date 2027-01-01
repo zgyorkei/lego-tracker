@@ -20,13 +20,21 @@ import {
 
 const T0 = Date.parse('2027-01-01T10:00:00.000Z');
 
-const code = (c: string, factory: 'S' | 'R' = 'S', sources: ('le0pard' | 'littleGex')[] = ['le0pard']) => ({
+const code = (
+  c: string,
+  factory: 'S' | 'R' = 'S',
+  sources: ('le0pard' | 'littleGex')[] = ['le0pard']
+) => ({
   code: c,
   factory,
   year: null,
   sources,
 });
-const series = (id: string, figures: TableSeries['figures'], updatedAt = '2026-12-01T00:00:00.000Z'): TableSeries => ({
+const series = (
+  id: string,
+  figures: TableSeries['figures'],
+  updatedAt = '2026-12-01T00:00:00.000Z'
+): TableSeries => ({
   id,
   name: id,
   set: null,
@@ -36,15 +44,26 @@ const series = (id: string, figures: TableSeries['figures'], updatedAt = '2026-1
 });
 
 const SEED: TableSeries[] = [
-  series('series-25', [{ slug: 'sprinter', name: 'Sprinter', image: null, codes: [code('6472867')] }]),
+  series('series-25', [
+    { slug: 'sprinter', name: 'Sprinter', image: null, codes: [code('6472867')] },
+  ]),
 ];
 const NEW_SERIES: TableSeries = series('series-31', [
-  { slug: 'first', name: 'First', image: null, codes: [code('6700001', 'S', ['le0pard', 'littleGex'])] },
+  {
+    slug: 'first',
+    name: 'First',
+    image: null,
+    codes: [code('6700001', 'S', ['le0pard', 'littleGex'])],
+  },
 ]);
 
 function memoryStore(initial: Record<string, string> = {}) {
   const data = new Map(Object.entries(initial));
-  return { data, get: (k: string) => data.get(k) ?? null, set: (k: string, v: string) => void data.set(k, v) };
+  return {
+    data,
+    get: (k: string) => data.get(k) ?? null,
+    set: (k: string, v: string) => void data.set(k, v),
+  };
 }
 
 function fakeRemote(initial: TableSeries[] = []) {
@@ -74,8 +93,13 @@ function fakeRemote(initial: TableSeries[] = []) {
 function setup(over: Partial<ScannerDeps> & { answer?: SourcesAnswer } = {}) {
   let clock = T0;
   const store = over.store ?? memoryStore();
-  const fetchSources = vi.fn(async () => over.answer ?? { checkedAt: new Date(clock).toISOString(), series: [] });
-  const loadSeed = vi.fn(async () => ({ fetchedAt: '2027-01-01T09:00:00.000Z', series: structuredClone(SEED) }));
+  const fetchSources = vi.fn(
+    async () => over.answer ?? { checkedAt: new Date(clock).toISOString(), series: [] }
+  );
+  const loadSeed = vi.fn(async () => ({
+    fetchedAt: '2027-01-01T09:00:00.000Z',
+    series: structuredClone(SEED),
+  }));
   const deps: ScannerDeps = {
     remote: over.remote ?? null,
     deviceKey: over.deviceKey ?? 'uid-1',
@@ -112,7 +136,10 @@ describe('where the table comes from', () => {
     expect(remote.writes).toHaveLength(1);
     expect(remote.held().map((x) => x.id)).toEqual(['series-25']);
     expect(remote.held()[0].updatedAt).toBe('2027-01-01T09:00:00.000Z');
-    const copy = JSON.parse(s.store.get(copyKey('uid-1'))!) as { origin: string; series: unknown[] };
+    const copy = JSON.parse(s.store.get(copyKey('uid-1'))!) as {
+      origin: string;
+      series: unknown[];
+    };
     expect(copy.origin).toBe('account');
     expect(copy.series).toHaveLength(1);
   });
@@ -149,7 +176,9 @@ describe('where the table comes from', () => {
 
   it('says a refused read and falls back to the device copy, else the seed', async () => {
     const remote = fakeRemote();
-    remote.readError = Object.assign(new Error('Missing or insufficient permissions.'), { code: 'permission-denied' });
+    remote.readError = Object.assign(new Error('Missing or insufficient permissions.'), {
+      code: 'permission-denied',
+    });
     const s = setup({ remote });
     const state = await s.table.load();
     expect(state.origin).toBe('seed');
@@ -186,7 +215,10 @@ describe('the automatic update on a missing code', () => {
 
   it('checks the sources, adds the codes both agree on to the account, and looks the code up again', async () => {
     const remote = fakeRemote(SEED);
-    const s = setup({ remote, answer: { checkedAt: '2027-01-01T10:00:00.000Z', series: [NEW_SERIES] } });
+    const s = setup({
+      remote,
+      answer: { checkedAt: '2027-01-01T10:00:00.000Z', series: [NEW_SERIES] },
+    });
     const out = await s.table.resolve('6700001');
     expect(s.fetchSources).toHaveBeenCalledTimes(1);
     expect(out.lookup.kind).toBe('figure');
@@ -202,9 +234,16 @@ describe('the automatic update on a missing code', () => {
     const s = setup({ remote, answer: { checkedAt: 'x', series: [NEW_SERIES] } });
     await s.table.load();
     // another device adds a series meanwhile
-    await remote.write([series('series-26', [{ slug: 'a', name: 'A', image: null, codes: [code('6500001')] }])]);
+    await remote.write([
+      series('series-26', [{ slug: 'a', name: 'A', image: null, codes: [code('6500001')] }]),
+    ]);
     await s.table.resolve('6700001');
-    expect(s.table.current()?.series.map((x) => x.id).sort()).toEqual(['series-25', 'series-26', 'series-31']);
+    expect(
+      s.table
+        .current()
+        ?.series.map((x) => x.id)
+        .sort()
+    ).toEqual(['series-25', 'series-26', 'series-31']);
   });
 
   it('checks at most once an hour on a device', async () => {
@@ -226,7 +265,11 @@ describe('the automatic update on a missing code', () => {
     expect(first.check?.kind).toBe('nothing-new');
     s.advance(CHECK_EVERY_MS + 1);
     const again = await s.table.resolve('6999991');
-    expect(again.check).toMatchObject({ kind: 'waiting', reason: 'code', until: T0 + MISS_WAIT_MS });
+    expect(again.check).toMatchObject({
+      kind: 'waiting',
+      reason: 'code',
+      until: T0 + MISS_WAIT_MS,
+    });
     expect(s.fetchSources).toHaveBeenCalledTimes(1);
     s.advance(MISS_WAIT_MS);
     await s.table.resolve('6999991');
@@ -239,7 +282,10 @@ describe('the automatic update on a missing code', () => {
     });
     const s = setup({ fetchSources });
     const out = await s.table.resolve('6999991');
-    expect(out.check).toEqual({ kind: 'failed', message: 'The code sources could not both be read' });
+    expect(out.check).toEqual({
+      kind: 'failed',
+      message: 'The code sources could not both be read',
+    });
     expect((await s.table.resolve('6999992')).check?.kind).toBe('waiting');
     expect(fetchSources).toHaveBeenCalledTimes(1);
     const record = JSON.parse(s.store.get(CHECK_KEY)!) as { lastCheck: number; misses: object };
@@ -289,7 +335,12 @@ describe('the gate, the words and the answer', () => {
     );
     const answer = readSourcesAnswer({
       checkedAt: '2027-01-01T10:00:00.000Z',
-      series: [NEW_SERIES, { id: '../bad', name: 'x', figures: [] }, { id: 'no-name', figures: [] }, 7],
+      series: [
+        NEW_SERIES,
+        { id: '../bad', name: 'x', figures: [] },
+        { id: 'no-name', figures: [] },
+        7,
+      ],
     });
     expect(answer.checkedAt).toBe('2027-01-01T10:00:00.000Z');
     expect(answer.series.map((x) => x.id)).toEqual(['series-31']);

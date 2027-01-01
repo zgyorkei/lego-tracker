@@ -1,4 +1,10 @@
-import { SOURCE_NAMES, type Factory, type FigureCode, type TableFigure, type TableSeries } from '../../lib/minifigCodes';
+import {
+  SOURCE_NAMES,
+  type Factory,
+  type FigureCode,
+  type TableFigure,
+  type TableSeries,
+} from '../../lib/minifigCodes';
 import type { CheckOutcome, Resolved, TableState } from './scannerTable';
 
 /**
@@ -43,9 +49,14 @@ const sourceLine = (code: FigureCode): string =>
     ? `Listed by both sources (${code.sources.map((s) => SOURCE_NAMES[s]).join(' and ')})`
     : `Listed by ${SOURCE_NAMES[code.sources[0] ?? 'le0pard']} only`;
 
-const seriesLabel = (series: TableSeries): string => (series.set ? `${series.name} (${series.set})` : series.name);
+const seriesLabel = (series: TableSeries): string =>
+  series.set ? `${series.name} (${series.set})` : series.name;
 
-const figureOf = (series: TableSeries, figure: TableFigure, code: FigureCode | null): ResultFigure => ({
+const figureOf = (
+  series: TableSeries,
+  figure: TableFigure,
+  code: FigureCode | null
+): ResultFigure => ({
   key: `${series.id}/${figure.slug}`,
   name: figure.name,
   series: seriesLabel(series),
@@ -58,7 +69,11 @@ const defaultWhen = (ms: number): string =>
   new Date(ms).toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' });
 
 /** What the automatic update did, in a sentence; null when it did not run or wait. */
-export function checkText(check: CheckOutcome | null, found: boolean, when = defaultWhen): string | null {
+export function checkText(
+  check: CheckOutcome | null,
+  found: boolean,
+  when = defaultWhen
+): string | null {
   if (!check) return null;
   switch (check.kind) {
     case 'added':
@@ -78,7 +93,11 @@ export function checkText(check: CheckOutcome | null, found: boolean, when = def
 
 export function resultView(resolved: Resolved, when = defaultWhen): ResultView {
   const { lookup, check } = resolved;
-  const base = { figures: [] as ResultFigure[], warning: null as string | null, checkLine: null as string | null };
+  const base = {
+    figures: [] as ResultFigure[],
+    warning: null as string | null,
+    checkLine: null as string | null,
+  };
   switch (lookup.kind) {
     case 'figure': {
       const { match } = lookup;
@@ -101,7 +120,10 @@ export function resultView(resolved: Resolved, when = defaultWhen): ResultView {
     }
     case 'candidates': {
       const names = lookup.matches.map((m) => m.figure.name);
-      const title = names.length === 2 ? `Could be ${names[0]} or ${names[1]}` : `Could be one of ${names.length} figures`;
+      const title =
+        names.length === 2
+          ? `Could be ${names[0]} or ${names[1]}`
+          : `Could be one of ${names.length} figures`;
       return {
         ...base,
         tone: 'narrowed',
@@ -165,14 +187,23 @@ export function resultView(resolved: Resolved, when = defaultWhen): ResultView {
 const dayText = (iso: string | null): string => {
   if (!iso) return 'date not known';
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? 'date not known' : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+  return Number.isNaN(d.getTime())
+    ? 'date not known'
+    : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 };
 
 /** The table's source and date, always shown under the scanner. */
 export function tableLine(state: TableState | null): string {
   if (!state) return 'Loading the box codes...';
   const where =
-    state.origin === 'account' ? 'kept in your account' : state.origin === 'device' ? 'kept on this device' : 'the copy built into the app';
-  const codes = state.series.reduce((n, s) => n + s.figures.reduce((m, f) => m + f.codes.length, 0), 0);
+    state.origin === 'account'
+      ? 'kept in your account'
+      : state.origin === 'device'
+        ? 'kept on this device'
+        : 'the copy built into the app';
+  const codes = state.series.reduce(
+    (n, s) => n + s.figures.reduce((m, f) => m + f.codes.length, 0),
+    0
+  );
   return `${codes} box codes in ${state.series.length} series: community data from ${SOURCE_NAMES.le0pard} (MIT) and ${SOURCE_NAMES.littleGex}, not LEGO's, ${where}, updated ${dayText(state.date)}.`;
 }

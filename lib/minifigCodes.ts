@@ -60,8 +60,10 @@ export const LE0PARD_DATA_URL =
   'https://raw.githubusercontent.com/le0pard/lego-scanner/main/src/lib/data/';
 export const LE0PARD_LIST_URL =
   'https://api.github.com/repos/le0pard/lego-scanner/contents/src/lib/data';
-export const LE0PARD_IMAGE_BASE = 'https://raw.githubusercontent.com/le0pard/lego-scanner/main/src/lib';
-export const LITTLEGEX_URL = 'https://raw.githubusercontent.com/littleGex/minifig-scanner/main/series.js';
+export const LE0PARD_IMAGE_BASE =
+  'https://raw.githubusercontent.com/le0pard/lego-scanner/main/src/lib';
+export const LITTLEGEX_URL =
+  'https://raw.githubusercontent.com/littleGex/minifig-scanner/main/series.js';
 
 /** le0pard's files on 1 Jan 2027, used when GitHub's listing cannot be read (60 calls an hour without a key). */
 export const LE0PARD_KNOWN_FILES = [
@@ -79,7 +81,8 @@ export const LE0PARD_KNOWN_FILES = [
 ];
 
 /** A file name from the listing that may be fetched: a plain slug and .json, so no path can be built from it. */
-export const isSeriesFileName = (name: string): boolean => /^[a-z0-9][a-z0-9-]{0,60}\.json$/.test(name);
+export const isSeriesFileName = (name: string): boolean =>
+  /^[a-z0-9][a-z0-9-]{0,60}\.json$/.test(name);
 
 /** littleGex's keys for the series le0pard also has (its own keys are short: "s30", "dnd"). */
 const LITTLEGEX_SERIES: Record<string, string> = {
@@ -132,15 +135,22 @@ export type ScanRead =
  * ("6652344S" or "6652344 S"); 8, 12 or 13 digits alone are a product barcode.
  */
 export function readScan(input: string): ScanRead {
-  // eslint-disable-next-line no-control-regex
-  const raw = input.replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, 200);
+  const raw = input
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\u0000-\u001f\u007f]+/g, ' ')
+    .trim()
+    .slice(0, 200);
   const fields = raw.split(/[\s,;]+/).filter(Boolean);
   if (fields.length === 0) return { kind: 'unknown', raw };
   if (fields.length === 1 && /^(\d{8}|\d{12}|\d{13})$/.test(fields[0])) {
     return { kind: 'product-barcode', barcode: fields[0], raw };
   }
   const short =
-    fields.length === 1 ? fields[0] : fields.length === 2 && /^[SR]$/i.test(fields[1]) ? fields.join('') : null;
+    fields.length === 1
+      ? fields[0]
+      : fields.length === 2 && /^[SR]$/i.test(fields[1])
+        ? fields.join('')
+        : null;
   const typed = short ? /^(\d{7})([SR])$/i.exec(short) : null;
   if (typed) {
     const factory = typed[2].toUpperCase() as Factory;
@@ -148,7 +158,8 @@ export function readScan(input: string): ScanRead {
   }
   const code = fields.find((f) => /^\d{7}$/.test(f));
   if (!code) return { kind: 'unknown', raw };
-  const production = fields.find((f) => /^[0-9A-Z]{3}[A-Z][0-9A-Z]$/i.test(f))?.toUpperCase() ?? null;
+  const production =
+    fields.find((f) => /^[0-9A-Z]{3}[A-Z][0-9A-Z]$/i.test(f))?.toUpperCase() ?? null;
   const letter = production?.[3];
   const factory: Factory | null = letter === 'S' || letter === 'R' ? letter : null;
   return { kind: 'figure-code', code, factory, production, raw };
@@ -201,7 +212,8 @@ export function lookupScan(table: readonly TableSeries[], read: ScanRead): Looku
   const figures = new Set(matches.map((m) => `${m.series.id}/${m.figure.slug}`));
   if (figures.size > 1) return { kind: 'candidates', read, matches };
   const match = matches[0];
-  const factoryMismatch = read.factory != null && match.code.factory != null && read.factory !== match.code.factory;
+  const factoryMismatch =
+    read.factory != null && match.code.factory != null && read.factory !== match.code.factory;
   return { kind: 'figure', read, match, factoryMismatch };
 }
 
@@ -228,7 +240,8 @@ export function parseLe0pardFile(json: unknown, now: string): TableSeries | null
     const codes: FigureCode[] = [];
     for (const idEntry of Array.isArray(f.identifiers) ? f.identifiers : []) {
       const i = (idEntry ?? {}) as Record<string, unknown>;
-      const code = typeof i.code === 'string' || typeof i.code === 'number' ? String(i.code).trim() : '';
+      const code =
+        typeof i.code === 'string' || typeof i.code === 'number' ? String(i.code).trim() : '';
       if (!/^\d{7}$/.test(code) || codes.some((c) => c.code === code)) continue;
       const factory = i.factory === 'S' || i.factory === 'R' ? i.factory : null;
       codes.push({ code, factory, year: str(i.year, 4), sources: ['le0pard'] });
@@ -236,12 +249,18 @@ export function parseLe0pardFile(json: unknown, now: string): TableSeries | null
     figures.push({
       slug,
       name,
-      image: image && /^\/assets\/[a-z0-9/_.-]+\.(jpg|jpeg|png|webp)$/i.test(image) ? LE0PARD_IMAGE_BASE + image : null,
+      image:
+        image && /^\/assets\/[a-z0-9/_.-]+\.(jpg|jpeg|png|webp)$/i.test(image)
+          ? LE0PARD_IMAGE_BASE + image
+          : null,
       codes: codes.slice(0, MAX_CODES_PER_FIGURE),
     });
   }
   if (figures.length === 0) return null;
-  const year = typeof data.releaseYear === 'number' && Number.isInteger(data.releaseYear) ? data.releaseYear : null;
+  const year =
+    typeof data.releaseYear === 'number' && Number.isInteger(data.releaseYear)
+      ? data.releaseYear
+      : null;
   return {
     id,
     name: str(data.displayName, 80) ?? id,
@@ -292,8 +311,16 @@ export function littleGexToJson(source: string): string {
       while (j < n && source[j] !== ch) {
         if (source[j] === '\\') {
           const next = source[j + 1];
-          const map: Record<string, string> = { n: '\n', t: '\t', r: '\r', '\\': '\\', '"': '"', "'": "'" };
-          if (next === undefined || !(next in map)) throw new Error('series.js has an escape that is not read');
+          const map: Record<string, string> = {
+            n: '\n',
+            t: '\t',
+            r: '\r',
+            '\\': '\\',
+            '"': '"',
+            "'": "'",
+          };
+          if (next === undefined || !(next in map))
+            throw new Error('series.js has an escape that is not read');
           value += map[next];
           j += 2;
           continue;
@@ -361,7 +388,12 @@ export function parseLittleGex(source: string): LittleGexSeries[] {
       })
       .filter((f) => f.name !== '' && f.codes.length > 0);
     const set = str(s.set, 10);
-    out.push({ key, name: str(s.name, 80) ?? key, set: set && /^\d{4,7}$/.test(set) ? set : null, figures });
+    out.push({
+      key,
+      name: str(s.name, 80) ?? key,
+      set: set && /^\d{4,7}$/.test(set) ? set : null,
+      figures,
+    });
   }
   return out;
 }
@@ -383,7 +415,9 @@ const nameKey = (name: string): string => slugOf(name).replace(/_/g, '');
 export const sameFigureName = (a: string, b: string): boolean => {
   const x = nameKey(a);
   const y = nameKey(b);
-  return x !== '' && (x === y || (Math.min(x.length, y.length) >= 5 && (x.includes(y) || y.includes(x))));
+  return (
+    x !== '' && (x === y || (Math.min(x.length, y.length) >= 5 && (x.includes(y) || y.includes(x))))
+  );
 };
 
 /**
@@ -445,7 +479,9 @@ export function addNewCodes(
     let touched = false;
     const figures = held.figures.map((f) => ({ ...f, codes: f.codes.map((c) => ({ ...c })) }));
     for (const incFigure of inc.figures) {
-      let figure = figures.find((f) => f.slug === incFigure.slug || sameFigureName(f.name, incFigure.name));
+      let figure = figures.find(
+        (f) => f.slug === incFigure.slug || sameFigureName(f.name, incFigure.name)
+      );
       if (!figure) {
         if (figures.length >= MAX_FIGURES_PER_SERIES) continue;
         figure = { ...incFigure, codes: [] };
@@ -483,7 +519,10 @@ export function addNewCodes(
 
 /** The newest `updatedAt` of the table, for "codes updated ...". */
 export const tableDate = (table: readonly TableSeries[]): string | null =>
-  table.reduce<string | null>((best, s) => (best == null || s.updatedAt > best ? s.updatedAt : best), null);
+  table.reduce<string | null>(
+    (best, s) => (best == null || s.updatedAt > best ? s.updatedAt : best),
+    null
+  );
 
 /** A table series read back from storage (Firestore or the device), checked field by field; null when unusable. */
 export function toTableSeries(id: string, value: unknown): TableSeries | null {
@@ -513,7 +552,12 @@ export function toTableSeries(id: string, value: unknown): TableSeries | null {
       })
       .filter((c) => /^\d{7}$/.test(c.code));
     const image = str(f.image, 300);
-    figures.push({ slug, name: fname, image: image && image.startsWith('https://') ? image : null, codes });
+    figures.push({
+      slug,
+      name: fname,
+      image: image && image.startsWith('https://') ? image : null,
+      codes,
+    });
   }
   return {
     id,

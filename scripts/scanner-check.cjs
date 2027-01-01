@@ -62,7 +62,7 @@ async function guard(context, offsite, sourceCalls) {
       });
     }
     if (u.host === here || u.protocol === 'data:' || u.protocol === 'blob:') return route.continue();
-    if (u.origin + u.pathname.slice(0, 29) === 'https://raw.githubusercontent.com/le0pard/lego-sc') return route.continue();
+    if ((u.origin + u.pathname).startsWith('https://raw.githubusercontent.com/le0pard/lego-scanner/main/src/lib/assets/')) return route.continue();
     offsite.push(u.origin + u.pathname);
     return route.abort();
   });
@@ -185,8 +185,11 @@ async function typeCode(page, code) {
     await page.locator('[data-result-figure] img').first().evaluate((img) => img.decode()).catch(() => {});
     check('phone: the figure has its picture from the source', (await page.locator('[data-result-figure] img').count()) === 1);
     check('phone: the camera read asked no source', sourceCalls.length === 0, sourceCalls.length);
-    await page.locator('[data-scanner-result]').scrollIntoViewIfNeeded();
-    await shot(page, 'phone-camera-result', { fullPage: true });
+    // A viewport shot with the result in view: a full-page one draws the sticky header where the page was scrolled.
+    // Centred, so neither the sticky header nor the bottom bar covers it.
+    await page.locator('[data-scanner-result]').evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    await page.waitForTimeout(300);
+    await shot(page, 'phone-camera-result');
 
     // The typed code, for each result.
     const typed = await typeCode(page, '6472867 S');
@@ -222,14 +225,17 @@ async function typeCode(page, code) {
     for (const width of [360, 320]) {
       await page.setViewportSize({ width, height: 740 });
       await page.waitForTimeout(300);
-      const fits = await bar(page).evaluate((nav) =>
-        [...nav.querySelectorAll('[data-tab]')].every((b) => {
-          const s = b.querySelector('span').getBoundingClientRect();
-          const r = b.getBoundingClientRect();
-          return s.left >= r.left - 0.5 && s.right <= r.right + 0.5;
-        })
+      const over = await bar(page).evaluate((nav) =>
+        [...nav.querySelectorAll('[data-tab]')]
+          .map((b) => {
+            const s = b.querySelector('span').getBoundingClientRect();
+            const r = b.getBoundingClientRect();
+            const fit = s.left >= r.left - 0.5 && s.right <= r.right + 0.5;
+            return fit ? null : `${b.innerText.trim()} ${Math.round(s.width)} in ${Math.round(r.width)}`;
+          })
+          .filter(Boolean)
       );
-      check(`phone: every word fits its cell at ${width} px`, fits);
+      check(`phone: every word fits its cell at ${width} px`, over.length === 0, over.join(', '));
       check(`phone: no sideways scroll at ${width} px`, (await overflow(page)) <= 0, await overflow(page));
       if (width === 320) await shot(page, 'phone-320-bar');
     }
@@ -266,7 +272,9 @@ async function typeCode(page, code) {
     await openDemo(page);
     check('PC: no bottom bar on the PC layout', !(await bar(page).isVisible()));
     check('PC: no Scanner anywhere on the page', (await page.getByText('Scanner', { exact: true }).count()) === 0 && (await page.locator('[data-tab-scanner]').count()) === 0);
-    check('PC: the toolbar switch has All, Planned and Purchased only', (await page.locator('[data-status-filter="switch"] button').allInnerTexts()).join(',') === 'All,Planned,Purchased', (await page.locator('[data-status-filter="switch"] button').allInnerTexts()).join(','));
+    // innerText follows the buttons' CSS uppercase, so the words are compared without case.
+    const switchWords = (await page.locator('[data-status-filter="switch"] button').allInnerTexts()).join(',');
+    check('PC: the toolbar switch has All, Planned and Purchased only', switchWords.toLowerCase() === 'all,planned,purchased', switchWords);
     await shot(page, 'pc-sets-no-scanner');
     await openDemo(page, '/scanner');
     check('PC: /scanner shows the sets list, not the Scanner', (await scannerView(page).count()) === 0 && (await page.locator('[data-status-filter="switch"]').isVisible()), pathOf(page));

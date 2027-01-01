@@ -1,4 +1,11 @@
-import { BookOpen, LayoutGrid, ListTodo, PackageCheck, ScanBarcode, type LucideIcon } from 'lucide-react';
+import {
+  BookOpen,
+  LayoutGrid,
+  ListTodo,
+  PackageCheck,
+  ScanBarcode,
+  type LucideIcon,
+} from 'lucide-react';
 import { STATUS_FILTERS, type StatusFilter } from '../lib/statusFilter';
 
 /**
@@ -70,6 +77,8 @@ export function StatusFilterSwitch({ filter, onChange }: Props) {
  * called Scanner"): the optional scanner prop adds a fifth cell, Scanner. App passes it only on a phone or a tablet
  * (isPhoneDevice, by the device, never the width), so a PC's Chrome app in a narrow window has no Scanner either; the
  * toolbar's switch (the PC layout) never has one. PWA-only by the user's choice: docs/parity/LT.SCANNER-parity.md.
+ * Five cells at 320 px leave about 57 px inside a cell, less than "PURCHASED" or "MAGAZINES" takes at 10 px, so below
+ * 360 px the words are 9 px with no extra spacing and the gaps are narrower (scripts/scanner-check.cjs measures it).
  */
 export function StatusFilterBottomBar({
   filter,
@@ -84,9 +93,15 @@ export function StatusFilterBottomBar({
 }) {
   return (
     <nav
-      aria-label={scanner ? 'Sets, magazines and scanner' : magazines ? 'Sets and magazines' : 'Filter sets by status'}
+      aria-label={
+        scanner
+          ? 'Sets, magazines and scanner'
+          : magazines
+            ? 'Sets and magazines'
+            : 'Filter sets by status'
+      }
       data-status-filter="bar"
-      className="md:hidden fixed inset-x-0 bottom-0 z-40 flex items-center gap-1 px-1.5 pt-1 pb-[max(0.875rem,env(safe-area-inset-bottom))] bg-white border-t-4 border-black shadow-[0_-4px_8px_rgba(0,0,0,0.12)]"
+      className="md:hidden fixed inset-x-0 bottom-0 z-40 flex items-center gap-1 px-1.5 max-[359px]:gap-0.5 max-[359px]:px-1 pt-1 pb-[max(0.875rem,env(safe-area-inset-bottom))] bg-white border-t-4 border-black shadow-[0_-4px_8px_rgba(0,0,0,0.12)]"
     >
       {STATUS_FILTERS.map((option) => {
         const Icon = ICONS[option.id];
@@ -98,7 +113,7 @@ export function StatusFilterBottomBar({
             data-tab=""
             onClick={() => onChange(option.id)}
             aria-pressed={on}
-            className={`flex flex-1 min-w-0 flex-col items-center justify-center gap-[3px] min-h-12 px-0 py-1 rounded-lg border-2 font-black uppercase whitespace-nowrap text-[10px] tracking-[0.01em] transition-colors ${on ? `${ACTIVE[option.id]} border-black` : 'border-transparent text-gray-600 active:bg-gray-100'}`}
+            className={`flex flex-1 min-w-0 flex-col items-center justify-center gap-[3px] min-h-12 px-0 py-1 rounded-lg border-2 font-black uppercase whitespace-nowrap text-[10px] tracking-[0.01em] max-[359px]:text-[9px] max-[359px]:tracking-normal transition-colors ${on ? `${ACTIVE[option.id]} border-black` : 'border-transparent text-gray-600 active:bg-gray-100'}`}
           >
             <Icon className="shrink-0 size-5" aria-hidden="true" />
             <span>{option.label}</span>
@@ -112,7 +127,7 @@ export function StatusFilterBottomBar({
           data-tab-magazines=""
           onClick={magazines.onPress}
           aria-pressed={magazines.active}
-          className={`flex flex-1 min-w-0 flex-col items-center justify-center gap-[3px] min-h-12 px-0 py-1 rounded-lg border-2 font-black uppercase whitespace-nowrap text-[10px] tracking-[0.01em] transition-colors ${magazines.active ? 'bg-lego-red text-white border-black' : 'border-transparent text-gray-600 active:bg-gray-100'}`}
+          className={`flex flex-1 min-w-0 flex-col items-center justify-center gap-[3px] min-h-12 px-0 py-1 rounded-lg border-2 font-black uppercase whitespace-nowrap text-[10px] tracking-[0.01em] max-[359px]:text-[9px] max-[359px]:tracking-normal transition-colors ${magazines.active ? 'bg-lego-red text-white border-black' : 'border-transparent text-gray-600 active:bg-gray-100'}`}
         >
           <BookOpen className="shrink-0 size-5" aria-hidden="true" />
           <span>Magazines</span>
@@ -125,7 +140,7 @@ export function StatusFilterBottomBar({
           data-tab-scanner=""
           onClick={scanner.onPress}
           aria-pressed={scanner.active}
-          className={`flex flex-1 min-w-0 flex-col items-center justify-center gap-[3px] min-h-12 px-0 py-1 rounded-lg border-2 font-black uppercase whitespace-nowrap text-[10px] tracking-[0.01em] transition-colors ${scanner.active ? 'bg-black text-white border-black' : 'border-transparent text-gray-600 active:bg-gray-100'}`}
+          className={`flex flex-1 min-w-0 flex-col items-center justify-center gap-[3px] min-h-12 px-0 py-1 rounded-lg border-2 font-black uppercase whitespace-nowrap text-[10px] tracking-[0.01em] max-[359px]:text-[9px] max-[359px]:tracking-normal transition-colors ${scanner.active ? 'bg-black text-white border-black' : 'border-transparent text-gray-600 active:bg-gray-100'}`}
         >
           <ScanBarcode className="shrink-0 size-5" aria-hidden="true" />
           <span>Scanner</span>

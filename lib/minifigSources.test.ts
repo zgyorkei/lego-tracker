@@ -1,7 +1,13 @@
 import express from 'express';
 import type { AddressInfo } from 'node:net';
 import { describe, expect, it } from 'vitest';
-import { LE0PARD_DATA_URL, LE0PARD_KNOWN_FILES, LE0PARD_LIST_URL, LITTLEGEX_URL, type TableSeries } from './minifigCodes';
+import {
+  LE0PARD_DATA_URL,
+  LE0PARD_KNOWN_FILES,
+  LE0PARD_LIST_URL,
+  LITTLEGEX_URL,
+  type TableSeries,
+} from './minifigCodes';
 import { readMinifigSources, type TextGetter } from './minifigSources';
 import { registerApiRoutes } from './server-api';
 
@@ -35,7 +41,14 @@ const SERIES_JS = `window.SERIES = [
 function fakeGitHub(over: Record<string, { status: number; text: string } | Error> = {}) {
   const calls: string[] = [];
   const pages: Record<string, { status: number; text: string } | Error> = {
-    [LE0PARD_LIST_URL]: { status: 200, text: JSON.stringify([{ name: 'series-30.json' }, { name: '../x.json' }, { name: 'README.md' }]) },
+    [LE0PARD_LIST_URL]: {
+      status: 200,
+      text: JSON.stringify([
+        { name: 'series-30.json' },
+        { name: '../x.json' },
+        { name: 'README.md' },
+      ]),
+    },
     [LE0PARD_DATA_URL + 'series-30.json']: { status: 200, text: JSON.stringify(S30) },
     [LITTLEGEX_URL]: { status: 200, text: SERIES_JS },
     ...over,
@@ -53,7 +66,11 @@ describe('reading the sources', () => {
   it("reads le0pard's listed files (checked names only) and littleGex's list", async () => {
     const gh = fakeGitHub();
     const read = await readMinifigSources(gh.get, '2027-01-01T10:00:00.000Z');
-    expect(gh.calls).toEqual([LE0PARD_LIST_URL, LE0PARD_DATA_URL + 'series-30.json', LITTLEGEX_URL]);
+    expect(gh.calls).toEqual([
+      LE0PARD_LIST_URL,
+      LE0PARD_DATA_URL + 'series-30.json',
+      LITTLEGEX_URL,
+    ]);
     expect(read.le0pard.map((s) => s.id)).toEqual(['series-30']);
     expect(read.littleGex.map((s) => s.key)).toEqual(['s30']);
     expect(read.problems).toEqual([]);
@@ -62,14 +79,19 @@ describe('reading the sources', () => {
   it('falls back to the known file list when the listing cannot be read, and names what failed', async () => {
     const gh = fakeGitHub({ [LE0PARD_LIST_URL]: { status: 403, text: 'rate limited' } });
     const read = await readMinifigSources(gh.get, 'now');
-    expect(gh.calls.filter((u) => u.startsWith(LE0PARD_DATA_URL))).toHaveLength(LE0PARD_KNOWN_FILES.length);
+    expect(gh.calls.filter((u) => u.startsWith(LE0PARD_DATA_URL))).toHaveLength(
+      LE0PARD_KNOWN_FILES.length
+    );
     expect(read.le0pard.map((s) => s.id)).toEqual(['series-30']);
     expect(read.problems[0]).toBe('le0pard listing: 403');
     expect(read.problems).toContain('le0pard series-25.json: 404');
   });
 
   it('keeps going when one source throws', async () => {
-    const read = await readMinifigSources(fakeGitHub({ [LITTLEGEX_URL]: new Error('timeout') }).get, 'now');
+    const read = await readMinifigSources(
+      fakeGitHub({ [LITTLEGEX_URL]: new Error('timeout') }).get,
+      'now'
+    );
     expect(read.le0pard).toHaveLength(1);
     expect(read.littleGex).toEqual([]);
     expect(read.problems).toEqual(['littleGex: timeout']);

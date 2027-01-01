@@ -32,7 +32,12 @@ export function firestoreMinifigTable(uid: string): RemoteTable {
             slug: f.slug,
             name: f.name,
             image: f.image,
-            codes: f.codes.map((c) => ({ code: c.code, factory: c.factory, year: c.year, sources: c.sources })),
+            codes: f.codes.map((c) => ({
+              code: c.code,
+              factory: c.factory,
+              year: c.year,
+              sources: c.sources,
+            })),
           })),
           updatedAt: s.updatedAt,
         });

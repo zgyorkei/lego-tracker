@@ -178,7 +178,9 @@ export function ScannerView({
       reader = await createBarcodeReader();
     } catch (err) {
       stopCamera();
-      setReaderNote(`The code reader could not start${err instanceof Error ? `: ${err.message}` : ''}. Type the code instead.`);
+      setReaderNote(
+        `The code reader could not start${err instanceof Error ? `: ${err.message}` : ''}. Type the code instead.`
+      );
       return;
     }
     if (!streamRef.current) return;
@@ -213,7 +215,9 @@ export function ScannerView({
       }
       await lookUp(best.rawValue, 'photo');
     } catch (err) {
-      setReaderNote(`The photo could not be read${err instanceof Error ? `: ${err.message}` : ''}. Type the code instead.`);
+      setReaderNote(
+        `The photo could not be read${err instanceof Error ? `: ${err.message}` : ''}. Type the code instead.`
+      );
     } finally {
       setBusy(false);
       if (photoRef.current) photoRef.current.value = '';
@@ -223,7 +227,10 @@ export function ScannerView({
   const onTyped = async (e: FormEvent) => {
     e.preventDefault();
     const value = typed.trim();
-    if (!value) return setTypedNote('Type the seven digits of the box code (the first group of the square code).');
+    if (!value)
+      return setTypedNote(
+        'Type the seven digits of the box code (the first group of the square code).'
+      );
     setTypedNote(null);
     await lookUp(value, 'typed');
   };
@@ -252,8 +259,8 @@ export function ScannerView({
       </button>
       <h2 className="m-0 mb-1 text-lg sm:text-2xl font-black uppercase tracking-tight">Scanner</h2>
       <p className="m-0 mb-3 text-xs font-bold text-gray-600">
-        Which collectible minifigure is in the box: scan the large square code on the bottom of a cardboard box (Series
-        25 and later).
+        Which collectible minifigure is in the box: scan the large square code on the bottom of a
+        cardboard box (Series 25 and later).
       </p>
 
       <div className="lego-card p-3 mb-3">
@@ -272,7 +279,11 @@ export function ScannerView({
             />
           ) : (
             <div className="absolute inset-0 flex items-center justify-center text-white/70">
-              {cameraProblemShown ? <CameraOff size={44} aria-hidden="true" /> : <Camera size={44} aria-hidden="true" />}
+              {cameraProblemShown ? (
+                <CameraOff size={44} aria-hidden="true" />
+              ) : (
+                <Camera size={44} aria-hidden="true" />
+              )}
             </div>
           )}
         </div>
@@ -368,9 +379,12 @@ export function ScannerView({
       </form>
 
       {busy && (
-        <p data-scanner-busy="" className="flex items-center gap-2 m-0 mb-3 text-xs font-bold text-gray-700">
-          <Loader2 size={14} className="animate-spin" /> Looking the code up, and checking the trusted sources if it is
-          new...
+        <p
+          data-scanner-busy=""
+          className="flex items-center gap-2 m-0 mb-3 text-xs font-bold text-gray-700"
+        >
+          <Loader2 size={14} className="animate-spin" /> Looking the code up, and checking the
+          trusted sources if it is new...
         </p>
       )}
 
@@ -380,7 +394,11 @@ export function ScannerView({
         {loadError ? `The box codes could not be loaded: ${loadError}` : tableLine(table)}
       </p>
       {table?.problem && (
-        <p role="alert" data-table-problem="" className="m-0 mt-1 text-[11px] font-bold text-lego-red">
+        <p
+          role="alert"
+          data-table-problem=""
+          className="m-0 mt-1 text-[11px] font-bold text-lego-red"
+        >
           {table.problem}
         </p>
       )}
@@ -413,7 +431,11 @@ function ScanResult({ shown }: { shown: Shown }) {
       {view.figures.length > 0 && (
         <ul className="list-none m-0 mt-2 p-0 grid gap-2">
           {view.figures.map((f) => (
-            <li key={f.key} data-result-figure={f.key} className="flex items-center gap-3 bg-white border-2 border-black rounded-lg p-2">
+            <li
+              key={f.key}
+              data-result-figure={f.key}
+              className="flex items-center gap-3 bg-white border-2 border-black rounded-lg p-2"
+            >
               {f.image ? (
                 <img
                   src={f.image}
@@ -428,8 +450,12 @@ function ScanResult({ shown }: { shown: Shown }) {
               <span className="min-w-0">
                 <span className="block text-sm font-black">{f.name}</span>
                 <span className="block text-[11px] font-bold text-gray-600">{f.series}</span>
-                {f.codeLine && <span className="block text-[11px] font-bold text-gray-700">{f.codeLine}</span>}
-                {f.sourceLine && <span className="block text-[11px] font-bold text-gray-500">{f.sourceLine}</span>}
+                {f.codeLine && (
+                  <span className="block text-[11px] font-bold text-gray-700">{f.codeLine}</span>
+                )}
+                {f.sourceLine && (
+                  <span className="block text-[11px] font-bold text-gray-500">{f.sourceLine}</span>
+                )}
               </span>
             </li>
           ))}
@@ -441,7 +467,12 @@ function ScanResult({ shown }: { shown: Shown }) {
         </p>
       )}
       <p className="m-0 mt-2 text-[11px] font-bold text-gray-500 break-all">
-        {shown.from === 'typed' ? 'Typed' : shown.from === 'photo' ? 'Read from the photo' : 'Read by the camera'}: {shown.raw}
+        {shown.from === 'typed'
+          ? 'Typed'
+          : shown.from === 'photo'
+            ? 'Read from the photo'
+            : 'Read by the camera'}
+        : {shown.raw}
       </p>
     </div>
   );

@@ -1,0 +1,237 @@
+[
+  {
+    "name": "phone: the page sees a phone",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "phone: the bottom bar has five cells",
+    "ok": true,
+    "detail": "5"
+  },
+  {
+    "name": "phone: Scanner is the last cell, after Magazines",
+    "ok": true,
+    "detail": "SCANNER"
+  },
+  {
+    "name": "phone: the header has no Scanner button",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "phone: no sideways scroll on the sets",
+    "ok": true,
+    "detail": "0"
+  },
+  {
+    "name": "phone: every word fits its cell at 390 px",
+    "ok": true,
+    "detail": "true,true,true,true,true"
+  },
+  {
+    "name": "phone: the Scanner cell opens /scanner",
+    "ok": true,
+    "detail": "/scanner"
+  },
+  {
+    "name": "phone: the Scanner cell is lit there",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "phone: no other cell is lit in the Scanner",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "phone: the table line names the sources and that it is community data",
+    "ok": true,
+    "detail": "376 box codes in 11 series: community data from le0pard/lego-scanner (MIT) and littleGex/minifig-scanner, not LEGO's, the copy built into the app, updated Jan 1, 2027."
+  },
+  {
+    "name": "phone: the camera waits for a press",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "phone: no sideways scroll in the Scanner",
+    "ok": true,
+    "detail": "0"
+  },
+  {
+    "name": "phone: the camera starts and the reader looks for a code",
+    "ok": true,
+    "detail": "idle"
+  },
+  {
+    "name": "phone: the camera read names Cyber Samurai of Series 30",
+    "ok": true,
+    "detail": "This is Cyber Samurai"
+  },
+  {
+    "name": "phone: the result shows the factory and that both sources list it",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "phone: the camera read says where it came from",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "phone: the camera stops after a figure code",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "phone: the figure has its picture from the source",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "phone: the camera read asked no source",
+    "ok": true,
+    "detail": "0"
+  },
+  {
+    "name": "phone: typed 6472867 S is Sprinter of Series 25 (71045)",
+    "ok": true,
+    "detail": "found: This is Sprinter"
+  },
+  {
+    "name": "phone: a box from the other factory is flagged as less certain",
+    "ok": true,
+    "detail": "This is Sprinter\n\nSeries 25 (71045).\n\nThe box code matched one figure in the tab"
+  },
+  {
+    "name": "phone: the product barcode names the series and lists every figure, not one",
+    "ok": true,
+    "detail": "Series 25 (71045), 12 figures"
+  },
+  {
+    "name": "phone: a figure code that is not in the table is said so",
+    "ok": true,
+    "detail": "Figure not recognised"
+  },
+  {
+    "name": "phone: the missing code checked the trusted sources once",
+    "ok": true,
+    "detail": "1"
+  },
+  {
+    "name": "phone: the result says what the check did",
+    "ok": true,
+    "detail": ", or try again when the sources have it.\n\nThe trusted sources were checked just now and have no new code that both agree on.\n\nTyped: 6999999"
+  },
+  {
+    "name": "phone: a second missing code within the hour does not ask again",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "phone: text that is no box code is not recognised",
+    "ok": true,
+    "detail": "Code not recognised"
+  },
+  {
+    "name": "phone: Back returns to the sets",
+    "ok": true,
+    "detail": "/"
+  },
+  {
+    "name": "phone: a direct load of /scanner opens the Scanner",
+    "ok": true,
+    "detail": "/scanner"
+  },
+  {
+    "name": "phone: a status cell goes back to the sets",
+    "ok": true,
+    "detail": "/"
+  },
+  {
+    "name": "phone: every word fits its cell at 360 px",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "phone: no sideways scroll at 360 px",
+    "ok": true,
+    "detail": "0"
+  },
+  {
+    "name": "phone: every word fits its cell at 320 px",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "phone: no sideways scroll at 320 px",
+    "ok": true,
+    "detail": "0"
+  },
+  {
+    "name": "phone: no page errors",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "phone: a refused camera is said, with the way out",
+    "ok": true,
+    "detail": "The camera is blocked for this app. Allow the camera in the browser or the phone settings for this site, then press Start camera again. You can also take a photo or type the code."
+  },
+  {
+    "name": "phone: the refusal is an alert",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "phone: Start camera is offered again",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "PC: no bottom bar on the PC layout",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "PC: no Scanner anywhere on the page",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "PC: the toolbar switch has All, Planned and Purchased only",
+    "ok": true,
+    "detail": "ALL,PLANNED,PURCHASED"
+  },
+  {
+    "name": "PC: /scanner shows the sets list, not the Scanner",
+    "ok": true,
+    "detail": "/scanner"
+  },
+  {
+    "name": "PC: no page errors",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "PC narrow: the bottom bar shows (below 768 px)",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "PC narrow: four cells, no Scanner (by the device, not the width)",
+    "ok": true,
+    "detail": "4"
+  },
+  {
+    "name": "PC narrow: /scanner shows the sets list",
+    "ok": true,
+    "detail": "/scanner"
+  },
+  {
+    "name": "nothing but Demo Mode's known requests left the dev server",
+    "ok": true,
+    "detail": ""
+  }
+]

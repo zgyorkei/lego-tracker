@@ -14,7 +14,10 @@ const bell = readFileSync(new URL('./components/RetiringNotices.tsx', import.met
 
 describe('the Deals view in App', () => {
   it('is a view of its own from a Deals button beside Magazines', () => {
-    expect(app).toMatch(/const \[view, setView\] = useViewRoute\(\)/);
+    // LT.SCANNER.MAKE: the address's view goes through shownView (the Scanner is a phone's view only).
+    expect(app).toMatch(
+      /const \[routeView, setView\] = useViewRoute\(\);\s+const view = shownView\(routeView, onPhone\);/
+    );
     expect(app).toMatch(
       /aria-label="Magazines"[\s\S]*?<\/button>[\s\S]*?onClick=\{showDeals \? closeDeals : openDeals\}/
     );
