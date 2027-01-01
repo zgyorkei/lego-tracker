@@ -18,7 +18,7 @@ import {
 } from '../lib/dealWatch';
 
 export interface DealWatch {
-  /** When each current deal began on this device (the Deals order). */
+  /** When each current deal began on this device (not the Deals order since LT.DEALS.PRICE-ORDER: that is by price). */
   since: Record<string, string>;
   /** The bell's deal entries, newest first. */
   inbox: DealNotice[];
@@ -30,8 +30,8 @@ const NO_INBOX: DealNotice[] = [];
 
 /**
  * Watches the planned sets as they load and change (no read of its own) and
- * notes when each becomes a deal: the time for the Deals order, and one bell
- * entry per crossing (src/lib/dealWatch.ts). Kept per account on this device.
+ * notes when each becomes a deal: the time it began, and one bell entry per
+ * crossing (src/lib/dealWatch.ts). Kept per account on this device.
  * `uid` null (signed out, Demo Mode, sets still loading) watches nothing.
  */
 export function useDealWatch(

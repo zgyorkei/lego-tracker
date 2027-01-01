@@ -26,6 +26,12 @@ describe('the Deals view in App', () => {
     expect(app).toMatch(/onThemeChoice=\{setThemeFilter\}/);
   });
 
+  it('orders by price alone: the device\'s "deal since" times no longer reach dealLists', () => {
+    expect(app).not.toMatch(/dealLists\([^)]*dealWatch\.since/);
+    expect(view).toMatch(/data-deals-grid className="grid grid-cols-1 md:grid-cols-2/);
+    expect(view).not.toMatch(/columns-1|md:columns-2/);
+  });
+
   it('gives every card the global percentage, and the Deals cards the chip', () => {
     // the list's cards, the Deals view's cards and the Settings view's stepper (LT.PHONE.SETTINGS.MAKE)
     expect(app.match(/dealThreshold=\{dealThreshold\}/g)?.length).toBe(3);
@@ -74,5 +80,12 @@ describe('Demo Mode', () => {
     expect(lists.deals.some((d) => d.own)).toBe(true);
     expect(lists.near.length).toBeGreaterThan(0);
     expect(lists.savedTotalHuf).toBeGreaterThan(0);
+  });
+
+  it('lists its deals lowest price first, then ascending (LT.DEALS.PRICE-ORDER)', () => {
+    const { deals } = dealLists(DEMO_SETS, DEFAULT_PRICE_SOURCES, DEFAULT_DEAL_THRESHOLD);
+    const prices = deals.map((d) => d.priceHuf);
+    expect(prices).toEqual([...prices].sort((a, b) => a - b));
+    expect(new Set(prices).size).toBeGreaterThanOrEqual(3);
   });
 });

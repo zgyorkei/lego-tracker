@@ -95,7 +95,7 @@ export function stepDealWatch(
   return changed ? { state: { seeded: true, sets }, crossed } : { state, crossed };
 }
 
-/** When each deal began, for the Deals order (newest first). */
+/** When each current deal began on this device (it no longer orders the Deals list: LT.DEALS.PRICE-ORDER). */
 export function dealSince(state: DealWatchState): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [id, seen] of Object.entries(state.sets))

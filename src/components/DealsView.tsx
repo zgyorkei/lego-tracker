@@ -34,6 +34,13 @@ interface Props {
  * many sets could not be compared, the near misses, and what the purchased sets
  * saved against lego.com (no alerts for those, the user's answer 2). Works on
  * the sets as loaded: no read of its own.
+ *
+ * LT.DEALS.PRICE-ORDER: the deals come lowest price first, the rest ascending
+ * (`compareDeals`), drawn in a grid (one column below 768 px, two from there), not
+ * in CSS columns: columns fill the left one top to bottom before the right, so the
+ * lowest price first would read down the left and then jump. A grid reads row by row,
+ * left to right, the lowest price top left, and the DOM order is the reading order.
+ * `items-start` keeps each card its own height (no stretching to the row's tallest).
  */
 export function DealsView({
   lists,
@@ -124,10 +131,10 @@ export function DealsView({
           Building bricks...
         </p>
       ) : lists.deals.length ? (
-        <div className="columns-1 md:columns-2 gap-6">
+        <div data-deals-grid className="grid grid-cols-1 md:grid-cols-2 items-start gap-x-6">
           <AnimatePresence mode="popLayout">
             {lists.deals.map((d) => (
-              <div key={d.set.id} className="break-inside-avoid mb-6 deal-card">
+              <div key={d.set.id} data-deal-set={d.set.id} className="mb-6 deal-card">
                 {/* Fades with the card when it leaves the list (a stepper or theme change). */}
                 <motion.span
                   className="deal-flag"

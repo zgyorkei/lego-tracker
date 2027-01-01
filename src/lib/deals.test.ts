@@ -240,7 +240,7 @@ describe('dealLists', () => {
   ];
 
   it('splits the planned sets and counts the ones left out', () => {
-    const lists = dealLists(sets, sources, 20, {}, NOW);
+    const lists = dealLists(sets, sources, 20, NOW);
     expect(lists.deals.map((d) => d.set.id)).toEqual(['b', 'a']);
     expect(lists.near.map((d) => d.set.id)).toEqual(['d', 'c']);
     expect(lists.planned).toBe(7);
@@ -250,17 +250,17 @@ describe('dealLists', () => {
   });
 
   it('lists purchased savings newest first with their total', () => {
-    const lists = dealLists(sets, sources, 20, {}, NOW);
+    const lists = dealLists(sets, sources, 20, NOW);
     expect(lists.purchased.map((p) => p.set.id)).toEqual(['i', 'h']);
     expect(lists.purchasedLeftOut).toBe(1);
     expect(lists.savedTotalHuf).toBe(50000);
   });
 
-  it('puts the newest deal first, then priority, then the discount', () => {
-    const since = { a: '2026-12-24T00:00:00Z', b: '2026-12-20T00:00:00Z' };
-    expect(dealLists(sets, sources, 20, since, NOW).deals.map((d) => d.set.id)).toEqual(['a', 'b']);
-    const byPriority = [...dealLists(sets, sources, 20, {}, NOW).deals].sort(compareDeals({}));
-    expect(byPriority[0].set.priority).toBe('high');
+  it('puts the lowest price first and the rest in ascending order (LT.DEALS.PRICE-ORDER)', () => {
+    // a (70000) is the lowest, though b is the higher priority: priority no longer orders the list.
+    const deals = dealLists(sets, sources, 20, NOW).deals;
+    expect(deals.map((d) => d.set.id)).toEqual(['a', 'b']);
+    expect(deals.map((d) => d.priceHuf)).toEqual([70000, 78000]);
   });
 
   it('keeps at most four near misses', () => {
@@ -271,7 +271,7 @@ describe('dealLists', () => {
         marketPrices: { arukereso: quote(95000 - i * 1000) },
       })
     );
-    const near = dealLists(many, sources, 20, {}, NOW).near;
+    const near = dealLists(many, sources, 20, NOW).near;
     expect(near).toHaveLength(4);
     expect(near[0].set.id).toBe('n5');
   });
@@ -279,6 +279,88 @@ describe('dealLists', () => {
   it('counts the deals for the header button', () => {
     expect(countDeals(sets, sources, 20, NOW)).toBe(2);
     expect(countDeals(sets, sources, 10, NOW)).toBe(4);
+  });
+});
+
+describe('the Deals order (LT.DEALS.PRICE-ORDER)', () => {
+  // The user, 1 Jan 2027: "lego tracker deals should show the lowest price at the first, and the
+  // rest in ascending order". It replaces "newest deal first, also consider priority".
+  const priced = (id: string, setNumber: string, priceHuf: number, extra: Partial<LegoSet> = {}) =>
+    makeSet({ id, setNumber, marketPrices: { arukereso: quote(priceHuf) }, ...extra });
+
+  it('lists five deals lowest price first, then ascending, whatever order they arrive in', () => {
+    const arrival = [
+      priced('f', '6', 80000),
+      priced('c', '3', 72000, { priority: 'low' }),
+      priced('e', '5', 60000, { priority: 'low' }),
+      priced('g', '7', 66000, { priority: 'high' }),
+      priced('d', '4', 75000, { priority: 'high' }),
+    ];
+    const deals = dealLists(arrival, sources, 20, NOW).deals;
+    expect(deals.map((d) => d.set.id)).toEqual(['e', 'g', 'c', 'd', 'f']);
+    expect(deals.map((d) => d.priceHuf)).toEqual([60000, 66000, 72000, 75000, 80000]);
+    // The same input the other way round gives the same list.
+    expect(
+      dealLists([...arrival].reverse(), sources, 20, NOW).deals.map((d) => d.set.id)
+    ).toEqual(['e', 'g', 'c', 'd', 'f']);
+  });
+
+  it('puts the lowest price first even when it is the smaller discount', () => {
+    // A cheap set with a small discount against one that is dearer with a big discount.
+    const cheap = priced('cheap', '1', 40000, { legoPriceHuf: 50000 }); // 20% off, 40000
+    const dear = priced('dear', '2', 100000, { legoPriceHuf: 200000 }); // 50% off, 100000
+    const deals = dealLists([dear, cheap], sources, 20, NOW).deals;
+    expect(deals.map((d) => d.set.id)).toEqual(['cheap', 'dear']);
+    expect(deals[0].discount).toBeLessThan(deals[1].discount);
+  });
+
+  it('counts a running Clubcard price as the set price', () => {
+    const club = makeSet({
+      id: 'club',
+      setNumber: '8',
+      marketPrices: {
+        tesco: quote(95000, {
+          clubcardPrice: 61000,
+          clubcardPriceHuf: 61000,
+          clubcardUntil: '2026-12-31T00:00:00Z',
+        }),
+      },
+    });
+    const deals = dealLists([priced('p', '9', 62000), club, priced('q', '10', 70000)], sources, 20, NOW)
+      .deals;
+    expect(deals.map((d) => d.set.id)).toEqual(['club', 'p', 'q']);
+    expect(deals[0]).toMatchObject({ priceHuf: 61000, clubcard: true });
+  });
+
+  it('breaks an equal price by the bigger discount, then the set number', () => {
+    const lowDiscount = priced('x', '9', 70000); // 30% off 100000
+    const bigDiscount = priced('y', '8', 70000, { legoPriceHuf: 120000 }); // 41.7% off
+    const sameDiscountLowerNumber = priced('z', '5', 70000);
+    const deals = dealLists([lowDiscount, sameDiscountLowerNumber, bigDiscount], sources, 20, NOW)
+      .deals;
+    expect(deals.map((d) => d.set.id)).toEqual(['y', 'z', 'x']);
+    // The order is a pure comparison of the two deals: a tie never depends on the input order.
+    expect([...deals].reverse().sort(compareDeals).map((d) => d.set.id)).toEqual(['y', 'z', 'x']);
+    expect(compareDeals(deals[0], deals[0])).toBe(0);
+  });
+
+  it('leaves the near misses and the purchased list as they were', () => {
+    const lists = dealLists(
+      [
+        priced('d1', '1', 70000),
+        priced('n1', '2', 90000), // 10% off: not a deal at 20%, a near miss
+        priced('n2', '3', 85000), // 15% off: nearer
+        makeSet({ id: 'p1', setNumber: '4', status: 'ordered', orderedPriceHuf: 90000, orderedDate: '2026-11-01' }),
+        makeSet({ id: 'p2', setNumber: '5', status: 'ordered', orderedPriceHuf: 60000, orderedDate: '2026-12-01' }),
+      ],
+      sources,
+      20,
+      NOW
+    );
+    // Near misses: nearest to their percentage first, not by price.
+    expect(lists.near.map((d) => d.set.id)).toEqual(['n2', 'n1']);
+    // Purchased: newest purchase first.
+    expect(lists.purchased.map((p) => p.set.id)).toEqual(['p2', 'p1']);
   });
 });
 

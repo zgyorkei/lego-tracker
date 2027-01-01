@@ -591,14 +591,9 @@ export default function App() {
   const dealViewLists = useMemo(
     () =>
       showDeals
-        ? dealLists(
-            filterSetsByTheme(activeSets, themeChoice),
-            priceSources,
-            dealThreshold,
-            dealWatch.since
-          )
+        ? dealLists(filterSetsByTheme(activeSets, themeChoice), priceSources, dealThreshold)
         : null,
-    [showDeals, activeSets, themeChoice, priceSources, dealThreshold, dealWatch.since]
+    [showDeals, activeSets, themeChoice, priceSources, dealThreshold]
   );
   const dealThemeOptions = useMemo(
     () =>

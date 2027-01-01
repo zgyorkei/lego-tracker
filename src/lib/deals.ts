@@ -137,29 +137,28 @@ export function savingInfo(set: LegoSet): SavingInfo | null {
   };
 }
 
-const PRIORITY_RANK: Record<string, number> = { high: 0, medium: 1, low: 2 };
-const rank = (set: LegoSet) => PRIORITY_RANK[set.priority] ?? 3;
 const time = (iso: string | undefined) => {
   const t = iso ? Date.parse(iso) : NaN;
   return Number.isNaN(t) ? 0 : t;
 };
 
 /**
- * The Deals list's order (the user's answer 11, "newest deal first", with his
- * comment "also consider priority"): the newest deal first, then the higher
- * priority, then the bigger discount. `since` maps a set's id to when it became
- * a deal on this device; a set without one sorts as the oldest.
+ * The Deals list's order (LT.DEALS.PRICE-ORDER): the lowest deal price first and
+ * the rest in ascending order, by `priceHuf` (the lowest tracked source's, a live
+ * Clubcard price counts). Equal prices keep a fixed order: the bigger discount,
+ * then the set number. The user changed it on 1 Jan 2027 ("lego tracker deals
+ * should show the lowest price at the first, and the rest in ascending order");
+ * it replaces his earlier answer 11 ("newest deal first", with "also consider
+ * priority"), so neither when a set became a deal nor its priority orders the
+ * list any more.
  */
-export function compareDeals(since: Readonly<Record<string, string>>) {
-  return (a: DealInfo, b: DealInfo): number =>
-    time(since[b.set.id]) - time(since[a.set.id]) ||
-    rank(a.set) - rank(b.set) ||
-    b.discount - a.discount ||
-    a.set.setNumber.localeCompare(b.set.setNumber);
-}
+export const compareDeals = (a: DealInfo, b: DealInfo): number =>
+  a.priceHuf - b.priceHuf ||
+  b.discount - a.discount ||
+  a.set.setNumber.localeCompare(b.set.setNumber);
 
 export interface DealLists {
-  /** Planned deals, in the Deals order. */
+  /** Planned deals, the lowest price first and the rest ascending (`compareDeals`). */
   deals: DealInfo[];
   /** Planned sets under their percentage but below lego.com, nearest first. */
   near: DealInfo[];
@@ -184,7 +183,6 @@ export function dealLists(
   sets: readonly LegoSet[],
   priceSources: PriceSource[],
   global: number,
-  since: Readonly<Record<string, string>> = {},
   now: number = Date.now()
 ): DealLists {
   const deals: DealInfo[] = [];
@@ -211,7 +209,7 @@ export function dealLists(
     else if (info.deal) deals.push(info);
     else if (info.discount > 0) near.push(info);
   }
-  deals.sort(compareDeals(since));
+  deals.sort(compareDeals);
   near.sort((a, b) => a.threshold - a.discount - (b.threshold - b.discount));
   purchased.sort(
     (a, b) =>

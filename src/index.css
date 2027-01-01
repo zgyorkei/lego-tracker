@@ -184,8 +184,8 @@ button.deal-chip:hover {
 }
 /* The red flag on a card in the Deals view: how far below lego.com. It sits on the card's top
    edge, in the middle, clear of the priority badge (left) and the refresh and delete buttons
-   (right), and lets clicks through. Its wrapper (.deal-card) has the room above the card, since
-   CSS columns clip whatever sticks out above a column. */
+   (right), and lets clicks through. Its wrapper (.deal-card) has the room above the card, so the
+   flag sits inside the wrapper and is never clipped or pushed onto the card above it. */
 .deal-card {
   position: relative;
   padding-top: 12px;
