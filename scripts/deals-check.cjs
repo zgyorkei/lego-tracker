@@ -6,8 +6,12 @@
 //   node scripts/deals-check.cjs [baseUrl]                                         (default http://localhost:3143)
 //
 // Uses the service package's playwright-core (npm --prefix service ci); Playwright starts Edge itself, over its pipe
-// (no remote debugging port). Every request off the dev server is stopped. Writes docs/screens/LT.DEALS/*.png.
-// Not in CI.
+// (no remote debugging port). Every request off the dev server is stopped. Writes docs/screens/LT.DEALS/*.png and, for
+// the order, docs/screens/LT.DEALS.PRICE-ORDER/*.png. Not in CI.
+//
+// LT.DEALS.PRICE-ORDER: the deals come lowest price first, the rest ascending, and the grid reads row by row, left to
+// right. The expected order is `dealLists` over the demo sets, run in the page itself (the dev server serves the
+// source modules), so it is the app's own rule and not a copy of it here.
 const path = require('path');
 const fs = require('fs');
 
@@ -15,7 +19,9 @@ const root = path.resolve(__dirname, '..');
 const { chromium } = require(path.join(root, 'service', 'node_modules', 'playwright-core'));
 const base = (process.argv[2] || 'http://localhost:3143').replace(/\/+$/, '');
 const out = path.join(root, 'docs', 'screens', 'LT.DEALS');
+const outOrder = path.join(root, 'docs', 'screens', 'LT.DEALS.PRICE-ORDER');
 fs.mkdirSync(out, { recursive: true });
+fs.mkdirSync(outOrder, { recursive: true });
 
 let failed = 0;
 const check = (name, ok, detail = '') => {
@@ -47,6 +53,46 @@ async function guard(context, offsite) {
 
 const flags = (page) => page.locator('.deal-flag');
 const noScroll = (page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
+
+// The deals the app's own rule gives for the demo sets at the default percentage: ids and deal prices, in order.
+const expectedDeals = (page) =>
+  page.evaluate(async () => {
+    const deals = await import('/src/lib/deals.ts');
+    const demo = await import('/src/demoData.ts');
+    const types = await import('/src/types.ts');
+    return deals
+      .dealLists(demo.DEMO_SETS, types.DEFAULT_PRICE_SOURCES, deals.DEFAULT_DEAL_THRESHOLD)
+      .deals.map((d) => ({ id: d.set.id, priceHuf: d.priceHuf }));
+  });
+
+// Where each deal card sits on the page, in the DOM's order.
+const cardBoxes = (page) =>
+  page.locator('[data-deal-set]').evaluateAll((els) =>
+    els.map((el) => {
+      const r = el.getBoundingClientRect();
+      return {
+        id: el.getAttribute('data-deal-set'),
+        top: Math.round(r.top + window.scrollY),
+        left: Math.round(r.left + window.scrollX),
+      };
+    })
+  );
+
+// The order checks: the cards stand in the price order (`wantIds`), reading them row by row and left to right (top,
+// then left) gives that same order, and they stand in `columns` columns (fewer when there are fewer cards).
+async function checkOrder(page, label, what, wantIds, columns) {
+  const boxes = await cardBoxes(page);
+  const dom = boxes.map((b) => b.id);
+  const reading = [...boxes].sort((a, b) => a.top - b.top || a.left - b.left).map((b) => b.id);
+  check(`${label}: ${what}: the cards are in the price order`, dom.join(',') === wantIds.join(','), `page ${dom.join(',')}, rule ${wantIds.join(',')}`);
+  check(`${label}: ${what}: reading row by row, left to right, gives the same order`, reading.join(',') === dom.join(','), `reading ${reading.join(',')}, page ${dom.join(',')}`);
+  const lefts = new Set(boxes.map((b) => b.left));
+  check(`${label}: ${what}: ${columns} column(s)`, lefts.size === Math.min(columns, boxes.length), `${lefts.size} left edge(s)`);
+  if (boxes.length > 0) {
+    const first = boxes[0];
+    check(`${label}: ${what}: the lowest price is top left`, boxes.every((b) => b.top >= first.top && b.left >= first.left), `${first.top}/${first.left}`);
+  }
+}
 
 (async () => {
   const browser = await chromium.launch({ channel: 'msedge', headless: true });
@@ -83,7 +129,17 @@ const noScroll = (page) => page.evaluate(() => document.documentElement.scrollWi
     check(`${label}: Close, not yet`, (await page.getByText('Close, not yet').count()) === 1);
     check(`${label}: purchased savings`, (await page.getByText(/Purchased: saved/).count()) === 1);
     check(`${label}: no horizontal scrolling`, await noScroll(page));
+
+    // LT.DEALS.PRICE-ORDER: the lowest price first, the rest ascending, reading row by row.
+    const columns = label === 'pc' ? 2 : 1;
+    const rule = await expectedDeals(page);
+    const ruleIds = rule.map((d) => d.id);
+    const prices = rule.map((d) => d.priceHuf);
+    check(`${label}: the rule gives 4 deals at 3 or more different prices, ascending`, rule.length === 4 && new Set(prices).size >= 3 && prices.join(',') === [...prices].sort((a, b) => a - b).join(','), prices.join(','));
+    check(`${label}: the grid holds the cards (not CSS columns)`, (await page.locator('[data-deals-grid]').evaluate((el) => getComputedStyle(el).display)) === 'grid');
+    await checkOrder(page, label, 'the deals', ruleIds, columns);
     await shot(page, `${label}-deals`, { fullPage: label === 'pc' });
+    await page.screenshot({ path: path.join(outOrder, `${label}-deals-order.png`), fullPage: true });
 
     // The global stepper: typing 30 leaves Barad-dur (31%) and the set with its own 10%.
     const input = page.getByRole('textbox', { name: 'global deal percentage' });
@@ -91,6 +147,9 @@ const noScroll = (page) => page.evaluate(() => document.documentElement.scrollWi
     await input.blur();
     await settle(page, 500);
     check(`${label}: at 30% two deals are left`, (await flags(page).count()) === 2, `${await flags(page).count()} flags`);
+    // The two that are left keep the price order (the rule's order with the others taken out).
+    const left30 = (await cardBoxes(page)).map((b) => b.id);
+    await checkOrder(page, label, 'at 30%', ruleIds.filter((id) => left30.includes(id)), columns);
     await page.getByRole('button', { name: 'Lower global deal percentage' }).click();
     await settle(page, 300);
     check(`${label}: minus lowers it by one`, (await input.inputValue()) === '29', await input.inputValue());
@@ -103,6 +162,8 @@ const noScroll = (page) => page.evaluate(() => document.documentElement.scrollWi
     await select.selectOption({ label: 'IDEAS (2)' });
     await settle(page, 500);
     check(`${label}: IDEAS shows its 2 deals`, (await flags(page).count()) === 2, `${await flags(page).count()} flags`);
+    const ideas = (await cardBoxes(page)).map((b) => b.id);
+    await checkOrder(page, label, 'IDEAS', ruleIds.filter((id) => ideas.includes(id)), columns);
     await shot(page, `${label}-deals-ideas`, { fullPage: false });
     await select.selectOption({ value: '' });
     await settle(page, 400);

@@ -512,10 +512,27 @@ the sets. `server.ts` and `vercel.json` already send every path to `index.html`.
   the purchased sets' saving against lego.com (no alerts). The phone's bottom bar stays with
   no cell lit (`filter` null); a tap goes back to the sets. **The bell:** `useDealWatch`
   (`src/lib/dealWatch.ts`, per account on the device, `bt.deals.watch.v1.<uid>` and
-  `bt.deals.inbox.v1.<uid>`) notes when each deal began (the view's order: newest first, then
-  priority, then discount) and adds one bell entry per crossing; the device's first look is
+  `bt.deals.inbox.v1.<uid>`) notes when each deal began (its `since` no longer orders the view,
+  see below) and adds one bell entry per crossing; the device's first look is
   silent, a crossing caused by the user moving the percentage is silent, and a set that drops
   out and comes back counts again. `src/dealsWiring.test.ts` reads the wiring.
+  **The deals read lowest price first** (LT.DEALS.PRICE-ORDER; the user, 1 Jan 2027: "lego tracker
+  deals should show the lowest price at the first, and the rest in ascending order"). It
+  replaces the order of the user's earlier answer 11 (newest deal first, then priority, then
+  discount), so neither the time a set became a deal nor its priority orders the list now.
+  `compareDeals` (`src/lib/deals.ts`) is a plain comparator on `DealInfo.priceHuf`, the deal
+  price (the lowest tracked source's, a live Clubcard price counts), ascending; equal prices go
+  by the bigger discount, then the set number, so the order is fixed. `dealLists(sets, sources,
+  global, now)` has no `since` parameter any more (`useDealWatch` still returns `since` and
+  `dealSince` exists, but nothing reads them for the order), and the near misses and the
+  purchased list keep their own orders. **The cards read row by row, left to right:**
+  `DealsView` draws them in `data-deals-grid`, a CSS grid (`grid-cols-1 md:grid-cols-2`,
+  `items-start`), each card in a `data-deal-set=<id>` wrapper, where it used CSS columns
+  (`columns-1 md:columns-2`), which fill the left column top to bottom and then the right, so
+  ascending prices would have read down the left and jumped. Do not go back to `columns-*` for
+  the deals. The sets list in `App.tsx` still uses CSS columns (its own order, not changed).
+  Specs: `deals.test.ts` ("the Deals order"), `DealsView.test.ts` (card order and the grid
+  classes), `dealsWiring.test.ts`; `scripts/deals-check.cjs` checks the reading order in Edge.
 - **Sign-in can be limited to listed accounts.** `isSignedIn()` in
   `firestore.rules` also requires `isAllowedUser()`: when the
   `access/allowlist` doc exists (console-only, `emails` in lower case), other
