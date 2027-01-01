@@ -241,7 +241,7 @@ describe('dealLists', () => {
 
   it('splits the planned sets and counts the ones left out', () => {
     const lists = dealLists(sets, sources, 20, NOW);
-    expect(lists.deals.map((d) => d.set.id)).toEqual(['b', 'a']);
+    expect(lists.deals.map((d) => d.set.id)).toEqual(['a', 'b']);
     expect(lists.near.map((d) => d.set.id)).toEqual(['d', 'c']);
     expect(lists.planned).toBe(7);
     expect(lists.noLegoPrice).toBe(1);
@@ -300,9 +300,13 @@ describe('the Deals order (LT.DEALS.PRICE-ORDER)', () => {
     expect(deals.map((d) => d.set.id)).toEqual(['e', 'g', 'c', 'd', 'f']);
     expect(deals.map((d) => d.priceHuf)).toEqual([60000, 66000, 72000, 75000, 80000]);
     // The same input the other way round gives the same list.
-    expect(
-      dealLists([...arrival].reverse(), sources, 20, NOW).deals.map((d) => d.set.id)
-    ).toEqual(['e', 'g', 'c', 'd', 'f']);
+    expect(dealLists([...arrival].reverse(), sources, 20, NOW).deals.map((d) => d.set.id)).toEqual([
+      'e',
+      'g',
+      'c',
+      'd',
+      'f',
+    ]);
   });
 
   it('puts the lowest price first even when it is the smaller discount', () => {
@@ -326,8 +330,12 @@ describe('the Deals order (LT.DEALS.PRICE-ORDER)', () => {
         }),
       },
     });
-    const deals = dealLists([priced('p', '9', 62000), club, priced('q', '10', 70000)], sources, 20, NOW)
-      .deals;
+    const deals = dealLists(
+      [priced('p', '9', 62000), club, priced('q', '10', 70000)],
+      sources,
+      20,
+      NOW
+    ).deals;
     expect(deals.map((d) => d.set.id)).toEqual(['club', 'p', 'q']);
     expect(deals[0]).toMatchObject({ priceHuf: 61000, clubcard: true });
   });
@@ -336,11 +344,20 @@ describe('the Deals order (LT.DEALS.PRICE-ORDER)', () => {
     const lowDiscount = priced('x', '9', 70000); // 30% off 100000
     const bigDiscount = priced('y', '8', 70000, { legoPriceHuf: 120000 }); // 41.7% off
     const sameDiscountLowerNumber = priced('z', '5', 70000);
-    const deals = dealLists([lowDiscount, sameDiscountLowerNumber, bigDiscount], sources, 20, NOW)
-      .deals;
+    const deals = dealLists(
+      [lowDiscount, sameDiscountLowerNumber, bigDiscount],
+      sources,
+      20,
+      NOW
+    ).deals;
     expect(deals.map((d) => d.set.id)).toEqual(['y', 'z', 'x']);
     // The order is a pure comparison of the two deals: a tie never depends on the input order.
-    expect([...deals].reverse().sort(compareDeals).map((d) => d.set.id)).toEqual(['y', 'z', 'x']);
+    expect(
+      [...deals]
+        .reverse()
+        .sort(compareDeals)
+        .map((d) => d.set.id)
+    ).toEqual(['y', 'z', 'x']);
     expect(compareDeals(deals[0], deals[0])).toBe(0);
   });
 
@@ -350,8 +367,20 @@ describe('the Deals order (LT.DEALS.PRICE-ORDER)', () => {
         priced('d1', '1', 70000),
         priced('n1', '2', 90000), // 10% off: not a deal at 20%, a near miss
         priced('n2', '3', 85000), // 15% off: nearer
-        makeSet({ id: 'p1', setNumber: '4', status: 'ordered', orderedPriceHuf: 90000, orderedDate: '2026-11-01' }),
-        makeSet({ id: 'p2', setNumber: '5', status: 'ordered', orderedPriceHuf: 60000, orderedDate: '2026-12-01' }),
+        makeSet({
+          id: 'p1',
+          setNumber: '4',
+          status: 'ordered',
+          orderedPriceHuf: 90000,
+          orderedDate: '2026-11-01',
+        }),
+        makeSet({
+          id: 'p2',
+          setNumber: '5',
+          status: 'ordered',
+          orderedPriceHuf: 60000,
+          orderedDate: '2026-12-01',
+        }),
       ],
       sources,
       20,

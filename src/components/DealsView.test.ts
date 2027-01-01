@@ -87,16 +87,18 @@ describe('the Deals view order (LT.DEALS.PRICE-ORDER)', () => {
   });
 
   it('puts the cards in a grid that reads row by row: one column on a phone, two from 768 px', () => {
-    const grid = html.match(/<div data-deals-grid class="([^"]*)"/);
+    const grid = html.match(/<div\b[^>]*\bdata-deals-grid\b[^>]*>/);
     expect(grid).not.toBeNull();
-    const classes = grid![1].split(/\s+/);
+    const classes = (grid![0].match(/\bclass="([^"]*)"/)?.[1] ?? '').split(/\s+/);
     expect(classes).toEqual(expect.arrayContaining(['grid', 'grid-cols-1', 'md:grid-cols-2']));
     // CSS columns fill the left column first: the order would read down, then jump.
     expect(html).not.toMatch(/\bcolumns-\d|md:columns-/);
     expect(html).not.toContain('break-inside-avoid');
     // Every card is a direct child of the grid, so the DOM order is the reading order.
     const gridHtml = html.slice(html.indexOf('data-deals-grid'));
-    expect(gridHtml.indexOf('data-deal-set="a"')).toBeLessThan(gridHtml.indexOf('data-deal-set="b"'));
+    expect(gridHtml.indexOf('data-deal-set="a"')).toBeLessThan(
+      gridHtml.indexOf('data-deal-set="b"')
+    );
   });
 
   it('keeps the order when the sets arrive the other way round', () => {
